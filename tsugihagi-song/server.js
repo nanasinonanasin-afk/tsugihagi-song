@@ -29,6 +29,25 @@ CREATE TABLE IF NOT EXISTS likes (
   song_id TEXT NOT NULL, user_token TEXT NOT NULL,
   PRIMARY KEY (song_id, user_token)
 );
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL, display_name TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY, user_token TEXT NOT NULL, type TEXT NOT NULL,
+  song_id TEXT, message TEXT NOT NULL,
+  is_read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY, song_id TEXT NOT NULL, reporter_token TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+  UNIQUE(song_id, reporter_token)
+);
 `);
 // 既存DBへのマイグレーション：ギャラリー新着順用の公開日時
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'published_at')) {
@@ -65,6 +84,136 @@ function songView(song, token) {
   };
 }
 const getSong = sid => db.prepare('SELECT * FROM songs WHERE id=?').get(sid);
+
+// ---------- 認証（メールアドレス＋パスワード） ----------
+// ログイン済みユーザーの識別子は 'user:<id>'。旧・匿名トークン方式のデータは
+// 登録／ログイン時にこの識別子へ付け替えて引き継ぐ（下の claimAnonymousData）。
+const userToken = user => 'user:' + user.id;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const normalizeEmail = e => esc(e, 254).toLowerCase();
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  return ['scrypt', 16384, 8, 1, salt.toString('base64'), hash.toString('base64')].join('$');
+}
+function verifyPassword(password, stored) {
+  try {
+    const [kind, n, r, p, saltB64, hashB64] = String(stored).split('$');
+    if (kind !== 'scrypt') return false;
+    const expected = Buffer.from(hashB64, 'base64');
+    const actual = crypto.scryptSync(password, Buffer.from(saltB64, 'base64'), expected.length,
+      { N: Number(n), r: Number(r), p: Number(p) });
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+// 存在しないメールでも同じ重さの計算をして、応答時間から登録有無が漏れにくくする
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+
+const SESSION_DAYS = 30;
+const sessionHash = t => crypto.createHash('sha256').update(t).digest('hex');
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+function sessionCookie(req, token, maxAgeSec) {
+  // Caddy等の前段でHTTPS終端する構成では x-forwarded-proto で判定する
+  const secure = process.env.COOKIE_SECURE === '1' || req.headers['x-forwarded-proto'] === 'https';
+  return `tsugi_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
+}
+function currentUser(req) {
+  const t = parseCookies(req).tsugi_session;
+  if (!t) return null;
+  const row = db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash=? AND s.expires_at > ?`).get(sessionHash(t), Date.now());
+  return row || null;
+}
+function startSession(req, res, user) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  db.prepare('INSERT INTO sessions VALUES (?,?,?,?)')
+    .run(sessionHash(token), user.id, now, now + SESSION_DAYS * 86400e3);
+  // 期限切れセッションの掃除（ついでに）
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
+  res.setHeader('Set-Cookie', sessionCookie(req, token, SESSION_DAYS * 86400));
+}
+// 旧・匿名トークンの曲・担当・いいねをアカウントへ引き継ぐ。
+// 匿名トークンは「持っている人が本人」という従来仕様のままなので、
+// そのトークンを提示して登録／ログインしたアカウントが引き継ぐ。
+function claimAnonymousData(user, anonToken) {
+  if (!anonToken || anonToken.startsWith('user:')) return;
+  const mine = userToken(user);
+  if (anonToken === mine) return;
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE songs SET creator_token=? WHERE creator_token=?').run(mine, anonToken);
+    db.prepare('UPDATE sections SET assignee_token=? WHERE assignee_token=?').run(mine, anonToken);
+    // いいねは主キー重複を避けて移し、残りは消す
+    db.prepare('INSERT OR IGNORE INTO likes SELECT song_id, ? FROM likes WHERE user_token=?').run(mine, anonToken);
+    db.prepare('DELETE FROM likes WHERE user_token=?').run(anonToken);
+    // 表示名もアカウントの名前に揃える
+    db.prepare('UPDATE songs SET creator_name=? WHERE creator_token=?').run(user.display_name, mine);
+    db.prepare('UPDATE sections SET assignee_name=? WHERE assignee_token=?').run(user.display_name, mine);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+// ログイン失敗のレート制限（メモリ内・簡易）。メール＋IPごとに15分で10回失敗したら止める
+const loginFails = new Map();
+function loginBlocked(key) {
+  const rec = loginFails.get(key);
+  return !!rec && rec.count >= 10 && Date.now() - rec.first < 15 * 60e3;
+}
+function recordLoginFail(key) {
+  const now = Date.now();
+  const rec = loginFails.get(key);
+  if (!rec || now - rec.first >= 15 * 60e3) loginFails.set(key, { count: 1, first: now });
+  else rec.count++;
+  if (loginFails.size > 10000) loginFails.clear(); // 肥大化防止
+}
+const publicUser = user => user ? { email: user.email, displayName: user.display_name, isAdmin: isAdmin(user) } : null;
+
+// ---------- 荒らし対策 ----------
+// 管理者は環境変数 ADMIN_EMAILS（カンマ区切り）で指定したメールアドレスのアカウント
+const ADMIN_EMAILS = new Set(String(process.env.ADMIN_EMAILS || '')
+  .split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+function isAdmin(user) { return !!user && ADMIN_EMAILS.has(user.email); }
+
+// 簡易NGワード（表示名・曲名）。完全な対策ではないが、露骨なものは弾く。
+// 運用で増やしたい場合は環境変数 NG_WORDS（カンマ区切り）で追加できる。
+const NG_WORDS = ['死ね', '殺す', 'レイプ', 'fuck', 'shit', 'bitch', 'nigger',
+  ...String(process.env.NG_WORDS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)];
+function hasNgWord(text) {
+  const t = String(text || '').toLowerCase().replace(/[\s　・._\-]/g, '');
+  return NG_WORDS.some(w => t.includes(w.replace(/[\s　・._\-]/g, '')));
+}
+
+// 書き込み系のレート制限（メモリ内・簡易）。キーごとに時間窓内の回数を数える
+// アプリ内通知。メール通知は送信基盤がないため対象外
+function notify(userTokens, type, songId, message, excludeToken) {
+  const ins = db.prepare('INSERT INTO notifications VALUES (?,?,?,?,?,0,?)');
+  for (const t of new Set(userTokens)) {
+    if (!t || t === excludeToken || !String(t).startsWith('user:')) continue;
+    ins.run(id(), t, type, songId || null, message, Date.now());
+  }
+}
+function songParticipants(song) {
+  const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
+  return [song.creator_token, ...secs.map(x => x.assignee_token).filter(Boolean)];
+}
+const rateBuckets = new Map();
+function rateLimited(key, limit, windowMs) {
+  const now = Date.now();
+  const arr = (rateBuckets.get(key) || []).filter(t => now - t < windowMs);
+  if (arr.length >= limit) { rateBuckets.set(key, arr); return true; }
+  arr.push(now);
+  rateBuckets.set(key, arr);
+  if (rateBuckets.size > 10000) rateBuckets.clear(); // 肥大化防止
+  return false;
+}
 
 // 保存される音符データの検証。音色は音符ごとに持てる（旧データの音色なしもそのまま通る）
 const TIMBRES = ['piano', 'square', 'sine', 'saw', 'strings', 'organ', 'epiano', 'koto', 'shaku', 'sub', 'slap', 'pulse', 'tri8', 'noise'];
@@ -115,19 +264,104 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  const token = esc(req.headers['x-user-token'], 100);
-  const name = esc(decodeURIComponent(req.headers['x-user-name'] || 'すん'), 30) || 'すん';
+  // 旧・匿名トークン（登録／ログイン時の引き継ぎにだけ使う）
+  const anonToken = esc(req.headers['x-user-token'], 100);
+  const user = currentUser(req);
+  const token = user ? userToken(user) : null;
+  const name = user ? user.display_name : 'すん';
   try {
     if (url.pathname.startsWith('/api/')) {
-      if (!token) return send(res, 400, { error: 'token required' });
       const body = req.method === 'POST' ? await readBody(req) : {};
 
+      // ----- 認証 -----
+      if (url.pathname === '/api/auth/me' && req.method === 'GET') {
+        return send(res, 200, { user: publicUser(user) });
+      }
+      if (url.pathname === '/api/auth/register' && req.method === 'POST') {
+        const email = normalizeEmail(body.email);
+        const password = String(body.password || '');
+        const displayName = esc(body.displayName, 30) || 'すん';
+        if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'メールアドレスの形式が正しくありません' });
+        if (password.length < 8) return send(res, 400, { error: 'パスワードは8文字以上にしてください' });
+        if (password.length > 200) return send(res, 400, { error: 'パスワードが長すぎます' });
+        if (hasNgWord(displayName)) return send(res, 400, { error: 'その表示名は使えません' });
+        if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email))
+          return send(res, 409, { error: 'このメールアドレスはすでに登録されています。ログインしてください' });
+        const newUser = { id: id(), email, display_name: displayName };
+        db.prepare('INSERT INTO users VALUES (?,?,?,?,?)')
+          .run(newUser.id, email, hashPassword(password), displayName, Date.now());
+        claimAnonymousData(newUser, anonToken);
+        startSession(req, res, newUser);
+        return send(res, 200, { user: publicUser(newUser) });
+      }
+      if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+        const email = normalizeEmail(body.email);
+        const password = String(body.password || '');
+        const failKey = email + '|' + (req.socket.remoteAddress || '');
+        if (loginBlocked(failKey))
+          return send(res, 429, { error: 'ログインの失敗が続いています。しばらく待ってから試してください' });
+        const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+        const ok = verifyPassword(password, found ? found.password_hash : DUMMY_HASH) && !!found;
+        if (!ok) {
+          recordLoginFail(failKey);
+          return send(res, 401, { error: 'メールアドレスかパスワードが違います' });
+        }
+        loginFails.delete(failKey);
+        claimAnonymousData(found, anonToken);
+        startSession(req, res, found);
+        return send(res, 200, { user: publicUser(found) });
+      }
+      if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+        const t = parseCookies(req).tsugi_session;
+        if (t) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sessionHash(t));
+        res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+        return send(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/auth/display-name' && req.method === 'POST') {
+        if (!user) return send(res, 401, { error: 'ログインが必要です' });
+        const displayName = esc(body.displayName, 30);
+        if (!displayName) return send(res, 400, { error: '表示名を入力してください' });
+        if (hasNgWord(displayName)) return send(res, 400, { error: 'その表示名は使えません' });
+        db.prepare('UPDATE users SET display_name=? WHERE id=?').run(displayName, user.id);
+        // 既存の曲・担当の表示名も揃える
+        db.prepare('UPDATE songs SET creator_name=? WHERE creator_token=?').run(displayName, token);
+        db.prepare('UPDATE sections SET assignee_name=? WHERE assignee_token=?').run(displayName, token);
+        return send(res, 200, { user: { email: user.email, displayName } });
+      }
+
+      // ----- 曲 -----
+      // 未ログインでできるのは公開曲（ギャラリー）の閲覧だけ。
+      // 曲作成・担当・いいね等の書き込みは、荒らし対策と担当責任の明確化のためログイン必須。
       if (url.pathname === '/api/songs' && req.method === 'GET') {
-        const songs = db.prepare('SELECT * FROM songs ORDER BY created_at DESC').all();
+        const songs = user
+          ? db.prepare('SELECT * FROM songs ORDER BY created_at DESC').all()
+          : db.prepare('SELECT * FROM songs WHERE published=1 ORDER BY created_at DESC').all();
         return send(res, 200, songs.map(s => songView(s, token)));
       }
+      if (!user) return send(res, 401, { error: 'ログインが必要です', code: 'auth_required' });
+
+      // ----- 通知 -----
+      if (url.pathname === '/api/notifications' && req.method === 'GET') {
+        const rows = db.prepare('SELECT * FROM notifications WHERE user_token=? ORDER BY created_at DESC LIMIT 50').all(token);
+        const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_token=? AND is_read=0').get(token).c;
+        return send(res, 200, {
+          unread,
+          notifications: rows.map(n => ({
+            id: n.id, type: n.type, songId: n.song_id, message: n.message,
+            read: !!n.is_read, createdAt: n.created_at,
+          })),
+        });
+      }
+      if (url.pathname === '/api/notifications/read' && req.method === 'POST') {
+        db.prepare('UPDATE notifications SET is_read=1 WHERE user_token=?').run(token);
+        return send(res, 200, { ok: true, unread: 0 });
+      }
+
       if (url.pathname === '/api/songs' && req.method === 'POST') {
+        if (rateLimited('create:' + token, 10, 60 * 60e3))
+          return send(res, 429, { error: '曲の作成が続いています。しばらく待ってから試してください' });
         const title = esc(body.title, 60) || '無題の曲';
+        if (hasNgWord(title)) return send(res, 400, { error: 'その曲名は使えません' });
         const mode = body.mode === 'solo' ? 'solo' : 'tsugihagi';
         const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
         const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
@@ -146,7 +380,47 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, songView(getSong(sid), token));
       }
 
-      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|like|delete|bpm|reorder|download)$/);
+      // ----- 管理者（ADMIN_EMAILS のアカウントだけ） -----
+      if (url.pathname.startsWith('/api/admin/')) {
+        if (!isAdmin(user)) return send(res, 403, { error: '管理者だけが使えます' });
+        if (url.pathname === '/api/admin/reports' && req.method === 'GET') {
+          const rows = db.prepare(`
+            SELECT r.song_id, r.reason, r.created_at, s.title, s.creator_name, s.published
+            FROM reports r LEFT JOIN songs s ON s.id = r.song_id
+            ORDER BY r.created_at DESC LIMIT 200`).all();
+          const bySong = new Map();
+          for (const r of rows) {
+            if (!bySong.has(r.song_id)) bySong.set(r.song_id, {
+              songId: r.song_id, title: r.title, creatorName: r.creator_name,
+              published: !!r.published, count: 0, reasons: [], latestAt: r.created_at,
+            });
+            const g = bySong.get(r.song_id);
+            g.count++; if (r.reason) g.reasons.push(r.reason);
+          }
+          return send(res, 200, [...bySong.values()]);
+        }
+        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|delete|dismiss-reports)$/);
+        if (am && req.method === 'POST') {
+          const song = getSong(am[1]);
+          if (!song && am[2] !== 'dismiss-reports') return send(res, 404, { error: 'not found' });
+          if (am[2] === 'unpublish') {
+            db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
+          } else if (am[2] === 'delete') {
+            db.prepare('DELETE FROM reports WHERE song_id=?').run(song.id);
+            db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
+            db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
+            db.prepare('DELETE FROM songs WHERE id=?').run(song.id);
+            return send(res, 200, { ok: true });
+          } else {
+            db.prepare('DELETE FROM reports WHERE song_id=?').run(am[1]);
+            return send(res, 200, { ok: true });
+          }
+          return send(res, 200, songView(getSong(song.id), token));
+        }
+        return send(res, 404, { error: 'not found' });
+      }
+
+      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|like|delete|bpm|reorder|download|report)$/);
       if (m && req.method === 'POST') {
         const song = getSong(m[1]);
         if (!song) return send(res, 404, { error: 'not found' });
@@ -163,6 +437,8 @@ const server = http.createServer(async (req, res) => {
             if (mine >= 1) return send(res, 409, { error: 'つぎはぎモードは1人1セクションまでです' });
           }
           db.prepare('UPDATE sections SET assignee_token=?, assignee_name=? WHERE id=?').run(token, name, sec.id);
+          notify([song.creator_token], 'claim', song.id,
+            `${name}さんが「${song.title}」の${sec.name}を担当しました`, token);
         } else if (action === 'release') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが外せます' });
           db.prepare('UPDATE sections SET assignee_token=NULL, assignee_name=NULL, done=0, notes=NULL WHERE id=?').run(sec.id);
@@ -172,6 +448,13 @@ const server = http.createServer(async (req, res) => {
         } else if (action === 'done') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが変更できます' });
           db.prepare('UPDATE sections SET done=? WHERE id=?').run(body.done ? 1 : 0, sec.id);
+          if (body.done) {
+            const secs = db.prepare('SELECT * FROM sections WHERE song_id=?').all(song.id);
+            if (secs.every(x => x.assignee_token && x.done) && !song.revealed) {
+              notify(songParticipants(song), 'all_done', song.id,
+                `「${song.title}」が全員完成しました！答え合わせできます`, token);
+            }
+          }
         } else if (action === 'reveal') {
           const secs = db.prepare('SELECT * FROM sections WHERE song_id=?').all(song.id);
           const allDone = secs.every(s => s.assignee_token && s.done);
@@ -179,6 +462,8 @@ const server = http.createServer(async (req, res) => {
           if (!participant) return send(res, 403, { error: '参加者だけが答え合わせできます' });
           if (!allDone) return send(res, 409, { error: '全セクション完成してから答え合わせできます' });
           db.prepare('UPDATE songs SET revealed=1 WHERE id=?').run(song.id);
+          notify(songParticipants(song), 'reveal', song.id,
+            `「${song.title}」が答え合わせされました。通して聞いてみよう`, token);
         } else if (action === 'publish') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが公開できます' });
           if (body.published && !song.revealed) return send(res, 409, { error: '答え合わせ済みの曲だけ公開できます' });
@@ -189,11 +474,17 @@ const server = http.createServer(async (req, res) => {
             db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
           }
         } else if (action === 'like') {
+          if (rateLimited('like:' + token, 60, 10 * 60e3))
+            return send(res, 429, { error: 'いいねが続いています。しばらく待ってから試してください' });
           if (!song.published) return send(res, 409, { error: '公開中の曲だけいいねできます' });
           if (song.creator_token === token) return send(res, 409, { error: '自分の曲にはいいねできません' });
           const has = db.prepare('SELECT 1 FROM likes WHERE song_id=? AND user_token=?').get(song.id, token);
           if (has) db.prepare('DELETE FROM likes WHERE song_id=? AND user_token=?').run(song.id, token);
-          else db.prepare('INSERT INTO likes VALUES (?,?)').run(song.id, token);
+          else {
+            db.prepare('INSERT INTO likes VALUES (?,?)').run(song.id, token);
+            notify([song.creator_token], 'like', song.id,
+              `${name}さんが「${song.title}」にいいねしました`, token);
+          }
         } else if (action === 'delete') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが削除できます' });
           db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
@@ -223,6 +514,23 @@ const server = http.createServer(async (req, res) => {
             db.exec('ROLLBACK');
             throw e;
           }
+        } else if (action === 'report') {
+          // ギャラリーの曲への通報。1人1曲1回まで、管理者が確認する
+          if (!song.published) return send(res, 409, { error: '公開中の曲だけ通報できます' });
+          if (song.creator_token === token) return send(res, 409, { error: '自分の曲は通報できません' });
+          if (rateLimited('report:' + token, 10, 24 * 60 * 60e3))
+            return send(res, 429, { error: '通報が続いています。しばらく待ってから試してください' });
+          const reason = esc(body.reason, 200);
+          const info = db.prepare('INSERT OR IGNORE INTO reports VALUES (?,?,?,?,?)')
+            .run(id(), song.id, token, reason, Date.now());
+          if (info.changes > 0 && ADMIN_EMAILS.size) {
+            const admins = db.prepare('SELECT id FROM users').all()
+              .filter(u => ADMIN_EMAILS.has(
+                (db.prepare('SELECT email FROM users WHERE id=?').get(u.id) || {}).email));
+            notify(admins.map(u => 'user:' + u.id), 'report', song.id,
+              `「${song.title}」が通報されました`, token);
+          }
+          return send(res, 200, { ok: true, already: info.changes === 0 });
         } else if (action === 'download') {
           // ダウンロード用データの取得。答え合わせ済みで、作成者か担当参加者のときだけ返す。
           // ギャラリーで他人の曲を聞くための音符データは従来どおり返るが、

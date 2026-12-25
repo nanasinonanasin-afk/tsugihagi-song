@@ -187,6 +187,10 @@ if [ "$OS_FAMILY" = "rhel" ] && command -v restorecon >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- systemd サービス
+# 管理者メール（通報対応用）。未指定なら既存サービス設定の値を引き継ぐ
+if [ -z "${ADMIN_EMAILS:-}" ] && [ -f /etc/systemd/system/tsugihagi-song.service ]; then
+  ADMIN_EMAILS="$(sed -n 's/^Environment=ADMIN_EMAILS=//p' /etc/systemd/system/tsugihagi-song.service | head -1)"
+fi
 log "systemd サービスを登録します"
 cat > /etc/systemd/system/tsugihagi-song.service <<EOF
 [Unit]
@@ -206,6 +210,7 @@ Environment=HOST=127.0.0.1
 Environment=DB_PATH=$DB_PATH
 Environment=NODE_ENV=production
 Environment=NODE_OPTIONS=--max-old-space-size=256
+Environment=ADMIN_EMAILS=${ADMIN_EMAILS:-}
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

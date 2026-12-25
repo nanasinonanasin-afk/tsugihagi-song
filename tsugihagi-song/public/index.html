@@ -94,8 +94,9 @@ a{color:#c45a1e}
     <button data-view="gallery">ギャラリー</button>
     <button data-view="demo">デモ</button>
     <button data-view="terms">利用規約・著作権</button>
+    <button onclick="viewTutorial()">使い方</button>
   </nav>
-  <label class="small">表示名 <input id="myname" size="10" maxlength="30"></label>
+  <span id="auth-area" class="small"></span>
 </header>
 <main id="app"></main>
 <footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
@@ -103,12 +104,40 @@ a{color:#c45a1e}
 <script>
 'use strict';
 // ---------- ユーザー ----------
+// 旧・匿名トークン。登録／ログイン時に、この端末で作った曲をアカウントへ引き継ぐために送る
 let token = localStorage.getItem('tsugi-token');
 if (!token) { token = crypto.randomUUID(); localStorage.setItem('tsugi-token', token); }
-const nameInput = document.getElementById('myname');
-nameInput.value = localStorage.getItem('tsugi-name') || 'すん';
-nameInput.onchange = () => localStorage.setItem('tsugi-name', nameInput.value.trim() || 'すん');
-const myName = () => nameInput.value.trim() || 'すん';
+let me = null; // ログイン中ユーザー {email, displayName, isAdmin}
+const myName = () => (me && me.displayName) || localStorage.getItem('tsugi-name') || 'すん';
+function renderAuthArea() {
+  const area = document.getElementById('auth-area');
+  if (!area) return;
+  if (me) {
+    area.innerHTML = `<label>表示名 <input id="myname" size="10" maxlength="30" value=""></label>
+      <span>${escHtml(me.email)}</span>
+      <button onclick="viewNotifications()">🔔<span id="notif-badge"></span></button>
+      ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
+      <button onclick="logout()">ログアウト</button>`;
+    const input = document.getElementById('myname');
+    input.value = me.displayName;
+    input.onchange = async () => {
+      const displayName = input.value.trim();
+      if (!displayName || displayName === me.displayName) { input.value = me.displayName; return; }
+      try {
+        const r = await api('/api/auth/display-name', { displayName });
+        me = r.user; localStorage.setItem('tsugi-name', me.displayName);
+        await loadSongs(); viewHome();
+      } catch(e) { alert(e.message); input.value = me.displayName; }
+    };
+  } else {
+    area.innerHTML = `<button onclick="viewAuth('login')">ログイン</button>
+      <button class="primary" onclick="viewAuth('register')">新規登録</button>`;
+  }
+}
+window.logout = async () => {
+  try { await api('/api/auth/logout', {}); } catch(e) {}
+  me = null; unreadCount = 0; renderAuthArea(); await loadSongs(); viewHome();
+};
 
 async function api(path, body) {
   const r = await fetch(path, {
@@ -117,7 +146,11 @@ async function api(path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'エラーが起きました');
+  if (!r.ok) {
+    const err = new Error(data.error || 'エラーが起きました');
+    err.code = data.code;
+    throw err;
+  }
   return data;
 }
 const $ = sel => document.querySelector(sel);
@@ -564,11 +597,15 @@ function songCard(s, inGallery) {
     <div class="row">
       <button onclick="openSong('${s.id}')">開く</button>
       ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
-      ${inGallery ? `<button onclick="toggleLike('${s.id}')">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>` : ''}
+      ${inGallery ? `<button onclick="toggleLike('${s.id}')">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>
+      ${s.isCreator ? '' : `<button onclick="reportSong('${s.id}')">🚩 通報</button>`}` : ''}
     </div></div>`;
 }
 window.playSongById = id => { const s = songs.find(x => x.id === id); if (s) playSections(s.sections, s.bpm, {}); };
-window.toggleLike = async id => { try { await api(`/api/songs/${id}/like`, {}); await loadSongs(); viewGallery(); } catch(e){ alert(e.message); } };
+window.toggleLike = async id => {
+  if (!me) return viewAuth('login');
+  try { await api(`/api/songs/${id}/like`, {}); await loadSongs(); viewGallery(); } catch(e){ alert(e.message); }
+};
 
 const PRESETS = {
   '王道進行 (F G Em Am)': ['F','G','Em','Am'],
@@ -588,7 +625,7 @@ async function viewHome() {
     <div class="row"><button class="primary" onclick="playDemo(0)">▶ 試聴する</button>
     <button onclick="stopPlay()">■ 止める</button>
     <button onclick="viewDemo()">デモ一覧へ</button></div></div>
-  <div class="card"><strong>新しい曲を作る</strong>
+  ${me ? `<div class="card"><strong>新しい曲を作る</strong>
     <div class="row"><input id="new-title" placeholder="曲名" maxlength="60">
     <select id="new-mode"><option value="tsugihagi">つぎはぎモード（1人1セクション）</option>
     <option value="solo">ソロモード（一人で全部）</option></select>
@@ -596,9 +633,13 @@ async function viewHome() {
     <div class="row"><label class="small">コード進行プリセット
     <select id="new-preset">${Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('')}</select></label>
     <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションにプリセットを繰り返し適用）</span></div>
-    <div class="row"><button class="primary" onclick="createSong()">曲を作る</button></div></div>
-  <h2>みんなの曲</h2>
-  ${songs.length ? songs.map(s => songCard(s, false)).join('') : '<p class="small">まだ曲がありません。最初の1曲を作ってみよう。</p>'}`;
+    <div class="row"><button class="primary" onclick="createSong()">曲を作る</button></div></div>`
+  : `<div class="card"><strong>曲を作ってみよう</strong>
+    <p class="small">曲の作成・セクション担当・いいねにはログインが必要です。デモの試聴とギャラリーの閲覧はこのままできます。</p>
+    <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
+    <button onclick="viewAuth('login')">ログイン</button></div></div>`}
+  <h2>${me ? 'みんなの曲' : '公開中の曲'}</h2>
+  ${songs.length ? songs.map(s => songCard(s, false)).join('') : `<p class="small">${me ? 'まだ曲がありません。最初の1曲を作ってみよう。' : '公開中の曲はまだありません。デモを聞いてみてね。'}</p>`}`;
 }
 window.createSong = async () => {
   const preset = PRESETS[$('#new-preset').value];
@@ -670,9 +711,140 @@ function viewTerms() {
   <p>・曲の著作権は、作った人たちに帰属します。つぎはぎモードで作られた曲は、担当したみんなの共同著作物です。</p>
   <p>・アプリ内での再生やギャラリー公開のために必要な範囲で、運営側に曲の利用を許諾するものとします。</p>
   <p>・他人の曲を真似した投稿、権利を侵害する投稿は禁止です。</p>
-  <p>・問題のある投稿は、運営側で削除できるものとします。</p>
+  <p>・問題のある投稿は、運営側で削除できるものとします。ギャラリーの曲は通報ボタンから知らせることができます。</p>
+  <p>・アカウントはメールアドレスとパスワードで管理します。パスワードは他人に教えないでください。なりすましや、他人のアカウントの無断使用は禁止です。</p>
+  <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
 }
+
+
+
+// ---------- 通知 ----------
+let unreadCount = 0;
+function renderNotifBadge() {
+  const b = document.getElementById('notif-badge');
+  if (b) b.textContent = unreadCount ? ' ' + unreadCount : '';
+}
+async function refreshNotifications() {
+  if (!me) { unreadCount = 0; renderNotifBadge(); return; }
+  try {
+    const r = await api('/api/notifications');
+    unreadCount = r.unread; renderNotifBadge();
+    return r.notifications;
+  } catch(e) { return []; }
+}
+async function viewNotifications() {
+  stopPlay();
+  const list = await refreshNotifications() || [];
+  app.innerHTML = '<h2>通知</h2>'
+    + (list.length ? list.map(n =>
+        '<div class="card" style="' + (n.read ? 'opacity:.65' : '') + '">'
+        + '<div>' + (n.read ? '' : '🆕 ') + escHtml(n.message) + '</div>'
+        + '<div class="row"><span class="small">' + new Date(n.createdAt).toLocaleString('ja-JP') + '</span>'
+        + (n.songId ? '<button onclick="openSong(\'' + n.songId + '\')">曲を開く</button>' : '')
+        + '</div></div>').join('')
+      : '<p class="small">通知はまだありません。</p>')
+    + (list.length ? '<div class="row"><button onclick="markNotificationsRead()">すべて既読にする</button></div>' : '');
+}
+window.viewNotifications = viewNotifications;
+window.markNotificationsRead = async () => {
+  try { await api('/api/notifications/read', {}); } catch(e) {}
+  unreadCount = 0; renderNotifBadge(); viewNotifications();
+};
+// ---------- チュートリアル（使い方ガイド） ----------
+function viewTutorial() {
+  stopPlay();
+  const steps = [
+    ['まずはデモを聞いてみよう', '「デモ」タブに公式デモが6曲あります。王道ポップスから8bit、和風、ジャズ風まで。こんな曲がこのアプリだけで作れます。セクションごとの再生もできます。'],
+    ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['セクションを担当しよう', '曲を開いて、未担当のセクションの「担当する」を押すと自分の担当になります。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。'],
+    ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
+    ['完成にして答え合わせ', 'できたら「完成にする」。全セクションが完成すると「答え合わせ」ボタンが押せるようになり、みんなの音符が開示されて曲を通して聞けます。予想外の展開がつぎはぎソングの醍醐味です。全員完成や答え合わせは通知（🔔）でもお知らせします。'],
+    ['ギャラリーに公開しよう', '答え合わせ済みの曲は、作成者がギャラリーに公開できます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。'],
+    ['ダウンロード', '自分の関わった曲（作成者と担当参加者）は、曲の詳細からWAVとMIDIでダウンロードできます。MIDIはDAWに取り込んで再アレンジしたり、声を重ねたりできます。他人の曲はダウンロードできません。'],
+  ];
+  app.innerHTML = '<h2>使い方</h2>'
+    + '<p class="small">つぎはぎソングは、Aメロ・Bメロ・サビをみんなで分担して作る作曲リレーです。コード進行だけを共有して、お互いの展開は答え合わせまで秘密。完成したら通して聞いて、ギャラリーに公開できます。</p>'
+    + steps.map((st, i) => '<div class="card"><strong>' + (i + 1) + '. ' + st[0] + '</strong><p class="small" style="font-size:14px">' + st[1] + '</p></div>').join('')
+    + '<div class="row"><button class="primary" onclick="viewHome()">ホームへ</button>'
+    + '<button onclick="viewDemo()">デモを聞く</button></div>';
+  localStorage.setItem('tsugi-tutorial-seen', '1');
+}
+window.viewTutorial = viewTutorial;
+// ---------- 認証画面 ----------
+function viewAuth(mode) {
+  stopPlay();
+  const isReg = mode === 'register';
+  app.innerHTML = `<div class="card"><h2>${isReg ? '新規登録' : 'ログイン'}</h2>
+  <p class="small">曲を作ったり担当したりするにはログインが必要です。デモの試聴とギャラリーの閲覧はログインなしでできます。</p>
+  ${isReg ? '<p class="small">この端末で今まで作った曲・担当は、アカウントに引き継がれます。</p>' : ''}
+  <div class="row"><label class="small">メールアドレス <input id="auth-email" type="email" autocomplete="email" size="28"></label></div>
+  <div class="row"><label class="small">パスワード <input id="auth-password" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" size="28"></label>
+  ${isReg ? '<span class="small">8文字以上</span>' : ''}</div>
+  ${isReg ? `<div class="row"><label class="small">表示名 <input id="auth-name" maxlength="30" size="16" value=""></label>
+  <span class="small">みんなに見える名前です（本名でなくてOK）</span></div>` : ''}
+  <p class="small" id="auth-error" style="color:#c0392b"></p>
+  <div class="row"><button class="primary" onclick="submitAuth('${mode}')">${isReg ? '登録する' : 'ログインする'}</button>
+  <button onclick="viewAuth('${isReg ? 'login' : 'register'}')">${isReg ? 'ログインはこちら' : '新規登録はこちら'}</button></div>
+  ${isReg ? '' : '<p class="small">パスワードを忘れた場合は、運営まで連絡してください。</p>'}
+  </div>`;
+  const nameEl = document.getElementById('auth-name');
+  if (nameEl) nameEl.value = localStorage.getItem('tsugi-name') || 'すん';
+  document.getElementById('auth-password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitAuth(mode);
+  });
+}
+window.viewAuth = viewAuth;
+window.submitAuth = async mode => {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const errEl = document.getElementById('auth-error');
+  try {
+    const body = { email, password };
+    if (mode === 'register') body.displayName = document.getElementById('auth-name').value.trim() || 'すん';
+    const r = await api('/api/auth/' + mode, body);
+    me = r.user;
+    localStorage.setItem('tsugi-name', me.displayName);
+    renderAuthArea();
+    await refreshNotifications();
+    await loadSongs(); viewHome();
+  } catch(e) { errEl.textContent = e.message; }
+};
+// ---------- 通報・管理 ----------
+window.reportSong = async id => {
+  if (!me) return viewAuth('login');
+  const reason = prompt('通報の理由を書いてください（任意）。問題のある曲は運営が確認します。');
+  if (reason === null) return;
+  try {
+    const r = await api(`/api/songs/${id}/report`, { reason });
+    alert(r.already ? 'この曲はすでに通報済みです。ありがとうございます。' : '通報しました。ありがとうございます。');
+  } catch(e) { alert(e.message); }
+};
+async function viewAdmin() {
+  stopPlay();
+  let reports = [];
+  try { reports = await api('/api/admin/reports'); }
+  catch(e) { alert(e.message); return viewHome(); }
+  app.innerHTML = `<h2>管理：通報一覧</h2>
+  ${reports.length ? reports.map(r => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(削除済み)')}</strong>
+    <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'} ／ 通報 ${r.count}件</span></div>
+    ${r.reasons.length ? `<div class="small">${r.reasons.map(x => '・' + escHtml(x)).join('<br>')}</div>` : ''}
+    <div class="row">
+      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>` : ''}
+      <button onclick="adminAct('${r.songId}','delete')">曲を削除</button>
+      <button onclick="adminAct('${r.songId}','dismiss-reports')">問題なし（通報を消す）</button>
+    </div></div>`).join('')
+    : '<p class="small">通報はありません。</p>'}`;
+}
+window.viewAdmin = viewAdmin;
+window.adminAct = async (songId, action) => {
+  if (action === 'delete' && !confirm('この曲を削除しますか？元に戻せません。')) return;
+  try { await api(`/api/admin/songs/${songId}/${action}`, {}); await loadSongs(); viewAdmin(); }
+  catch(e) { alert(e.message); }
+};
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   ({ home: viewHome, gallery: async () => { await loadSongs(); viewGallery(); }, demo: viewDemo, terms: viewTerms })[b.dataset.view]();
 });
@@ -701,7 +873,9 @@ window.openSong = async id => {
     </div>` : ''}
     <div>${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
     <div class="row">
-      ${!sec.assigneeName ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>` : ''}
+      ${!sec.assigneeName ? (me
+        ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>`
+        : `<button class="primary" onclick="viewAuth('login')">ログインして担当する</button>`) : ''}
       ${sec.mine ? `<button class="primary" onclick="openEditor('${s.id}','${sec.id}')">作曲する</button>
         <button onclick="toggleDone('${s.id}','${sec.id}',${!sec.done})">${sec.done ? '未完成に戻す' : '完成にする'}</button>
         <button onclick="releaseSec('${s.id}','${sec.id}')">担当を外す</button>` : ''}
@@ -720,7 +894,7 @@ window.openSong = async id => {
 };
 async function act(path, body, after) {
   try { await api(path, body); await loadSongs(); after && after(); }
-  catch(e){ alert(e.message); }
+  catch(e){ if (e.code === 'auth_required') viewAuth('login'); else alert(e.message); }
 }
 window.claim = (sid, secid) => act(`/api/songs/${sid}/claim`, { sectionId: secid }, () => openSong(sid));
 // セクション構成の入れ替え（作成者のみ。サーバー側でも権限チェックする）
@@ -1052,6 +1226,12 @@ window.downloadSong = async (id, format) => {
     saveBlob(blob, safeFileName(song.title) + (format === 'midi' ? '.mid' : '.wav'));
   } catch(e){ alert(e.message); }
 };
-viewHome();
+(async () => {
+  try { me = (await api('/api/auth/me')).user; } catch(e) { me = null; }
+  renderAuthArea();
+  await refreshNotifications();
+  if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial();
+  else viewHome();
+})();
 </script>
 </body></html>
