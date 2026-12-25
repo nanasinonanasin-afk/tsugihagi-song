@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # つぎはぎソング セットアップスクリプト
 # 対応OS: Ubuntu 22.04 / 24.04（Debian系）、Rocky Linux 9 / 10（RHEL系）
-#         ※さくらのVPSでは Rocky Linux 10 x86_64 / 大阪第3 / 512MB で使用
+#         ※さくらのVPSでは Rocky Linux 10 x86_64 / 大阪第3 / 1GB で使用（512MBでも動作）
 #
 # 使い方:
 #   GitHubから取得する場合:
@@ -17,6 +17,11 @@
 #   SSH_PORT      SSHのポート（既定: 22）
 #   APP_DIR       アプリ配置先（既定: /opt/tsugihagi-song）
 #   SWAP_SIZE_MB  メモリーが少ない場合に作るスワップのサイズMB（既定: 2048、0で無効）
+#   ADMIN_EMAILS  管理者アカウントのメールアドレス（カンマ区切り）
+#   SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / MAIL_FROM / SMTP_SECURE / APP_URL
+#                 パスワード再設定メール用SMTP設定（未設定なら再設定メールは無効）
+#                 ※秘密情報を含むため /etc/tsugihagi-song.env（600）に保存されます
+#   BACKUP_KEEP   DBバックアップの世代数（既定: 14。毎日1回cronで実行）
 #
 # 何度実行しても壊れない（冪等に近い）作りにしてあります。
 # データベースは /var/lib/tsugihagi-song/tsugihagi.db に置き、更新で消えません。
@@ -67,12 +72,13 @@ fi
 [ -n "$OS_FAMILY" ] || die "対応していないOSです（Ubuntu / Debian 系か、Rocky Linux / RHEL 系で実行してください）。"
 log "OS: ${PRETTY_NAME:-$OS_ID}（$OS_FAMILY 系としてセットアップします）"
 
-# ---------------------------------------------------------------- スワップ（512MBプラン対策）
-# メモリーが1GB未満で、スワップがほぼ無い場合はスワップファイルを追加する
+# ---------------------------------------------------------------- スワップ（小さいプラン対策）
+# 1GBプランが前提。メモリーが約1.5GB未満でスワップがほぼ無い場合は、
+# 突発的なメモリー不足でアプリが落ちないようスワップファイルを追加する
 if [ "$SWAP_SIZE_MB" -gt 0 ] 2>/dev/null; then
   mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
   swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)"
-  if [ "${mem_kb:-0}" -lt 1048576 ] && [ "${swap_kb:-0}" -lt 524288 ]; then
+  if [ "${mem_kb:-0}" -lt 1572864 ] && [ "${swap_kb:-0}" -lt 524288 ]; then
     if [ ! -f /swapfile ]; then
       log "メモリーが少ないため ${SWAP_SIZE_MB}MB のスワップファイルを作成します"
       if ! fallocate -l "${SWAP_SIZE_MB}M" /swapfile 2>/dev/null; then
@@ -97,11 +103,11 @@ log "基本パッケージをインストールします"
 if [ "$OS_FAMILY" = "debian" ]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -y
-  apt-get install -y curl ca-certificates gnupg git unzip rsync ufw \
+  apt-get install -y curl ca-certificates gnupg git unzip rsync ufw sqlite3 cron \
     debian-keyring debian-archive-keyring apt-transport-https
 else
   # Rocky Linux / RHEL系。最小構成でも入るものだけに絞る
-  dnf install -y curl ca-certificates git unzip rsync firewalld policycoreutils
+  dnf install -y curl ca-certificates git unzip rsync firewalld policycoreutils sqlite cronie
 fi
 
 # ---------------------------------------------------------------- Node.js 22
@@ -186,11 +192,47 @@ if [ "$OS_FAMILY" = "rhel" ] && command -v restorecon >/dev/null 2>&1; then
   restorecon -R "$APP_DIR" "$DATA_DIR" 2>/dev/null || true
 fi
 
-# ---------------------------------------------------------------- systemd サービス
-# 管理者メール（通報対応用）。未指定なら既存サービス設定の値を引き継ぐ
-if [ -z "${ADMIN_EMAILS:-}" ] && [ -f /etc/systemd/system/tsugihagi-song.service ]; then
-  ADMIN_EMAILS="$(sed -n 's/^Environment=ADMIN_EMAILS=//p' /etc/systemd/system/tsugihagi-song.service | head -1)"
+# ---------------------------------------------------------------- 環境変数ファイル
+# 管理者メールやSMTPパスワード等の秘密情報は、systemdユニット（誰でも読める）
+# ではなく /etc/tsugihagi-song.env（rootのみ読める600）に置く。
+# 未指定の値は既存ファイル（旧形式ではユニット）から引き継ぐので、
+# 更新のために setup.sh を再実行しても設定は消えない。
+ENV_FILE=/etc/tsugihagi-song.env
+env_get() {
+  local key="$1" val=""
+  if [ -f "$ENV_FILE" ]; then
+    val="$(sed -n "s/^${key}=//p" "$ENV_FILE" | head -1)"
+  fi
+  if [ -z "$val" ] && [ -f /etc/systemd/system/tsugihagi-song.service ]; then
+    val="$(sed -n "s/^Environment=${key}=//p" /etc/systemd/system/tsugihagi-song.service | head -1)"
+  fi
+  printf '%s' "$val"
+}
+for key in ADMIN_EMAILS SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_FROM SMTP_SECURE APP_URL NG_WORDS; do
+  if [ -z "${!key:-}" ]; then
+    printf -v "$key" '%s' "$(env_get "$key")"
+  fi
+done
+{
+  echo "# つぎはぎソング 環境変数（setup.sh が生成。手で編集してもOK）"
+  echo "ADMIN_EMAILS=${ADMIN_EMAILS:-}"
+  echo "SMTP_HOST=${SMTP_HOST:-}"
+  echo "SMTP_PORT=${SMTP_PORT:-587}"
+  echo "SMTP_USER=${SMTP_USER:-}"
+  echo "SMTP_PASS=${SMTP_PASS:-}"
+  echo "MAIL_FROM=${MAIL_FROM:-}"
+  echo "SMTP_SECURE=${SMTP_SECURE:-}"
+  echo "APP_URL=${APP_URL:-https://$DOMAIN}"
+  echo "NG_WORDS=${NG_WORDS:-}"
+} > "$ENV_FILE"
+chmod 600 "$ENV_FILE"
+if [ -n "${SMTP_HOST:-}" ]; then
+  log "パスワード再設定メール: SMTP設定あり（$SMTP_HOST）"
+else
+  log "パスワード再設定メール: SMTP未設定のため無効（設定方法はREADME参照）"
 fi
+
+# ---------------------------------------------------------------- systemd サービス
 log "systemd サービスを登録します"
 cat > /etc/systemd/system/tsugihagi-song.service <<EOF
 [Unit]
@@ -209,8 +251,8 @@ Environment=PORT=$APP_PORT
 Environment=HOST=127.0.0.1
 Environment=DB_PATH=$DB_PATH
 Environment=NODE_ENV=production
-Environment=NODE_OPTIONS=--max-old-space-size=256
-Environment=ADMIN_EMAILS=${ADMIN_EMAILS:-}
+Environment=NODE_OPTIONS=--max-old-space-size=512
+EnvironmentFile=$ENV_FILE
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
@@ -232,6 +274,29 @@ for _ in $(seq 1 30); do
 done
 [ "$ok" -eq 1 ] || die "アプリが起動しませんでした。journalctl -u tsugihagi-song -n 50 でログを確認してください。"
 log "アプリの起動を確認しました"
+
+# ---------------------------------------------------------------- DBバックアップ（cron）
+# 毎日04:17に backup.sh を実行し、14世代（BACKUP_KEEPで変更可）残す。
+# バックアップ先は $DATA_DIR/backups（DBと同じディスクなので、
+# サーバー自体の故障に備えて、ときどき手元へコピーすること。README参照）
+BACKUP_KEEP="${BACKUP_KEEP:-14}"
+mkdir -p "$DATA_DIR/backups"
+chown "$APP_USER:$APP_USER" "$DATA_DIR/backups"
+chmod 750 "$DATA_DIR/backups"
+if [ -f "$APP_DIR/backup.sh" ]; then
+  chmod +x "$APP_DIR/backup.sh"
+  CRON_FILE=/etc/cron.d/tsugihagi-song-backup
+  cat > "$CRON_FILE" <<EOF
+# つぎはぎソング DBバックアップ（setup.sh が生成）
+17 4 * * * root DB_PATH=$DB_PATH BACKUP_DIR=$DATA_DIR/backups BACKUP_KEEP=$BACKUP_KEEP $APP_DIR/backup.sh >> /var/log/tsugihagi-song-backup.log 2>&1
+EOF
+  chmod 644 "$CRON_FILE"
+  # cronデーモンを有効化（Rockyはcrond、Ubuntuはcron）
+  systemctl enable --now crond >/dev/null 2>&1 || systemctl enable --now cron >/dev/null 2>&1 || true
+  log "DBバックアップを登録しました（毎日04:17、${BACKUP_KEEP}世代保持）"
+else
+  log "注意: backup.sh が無いためバックアップcronは登録しませんでした"
+fi
 
 # ---------------------------------------------------------------- Caddy（HTTPS）
 if ! command -v caddy >/dev/null 2>&1; then
@@ -332,6 +397,9 @@ cat <<EOF
   ※ さくらのVPSでは、コントロールパネルの「パケットフィルター設定」で
     22 / 80 / 443 が許可されているかも確認してください。
     許可されていないと、サーバー側で開けていても外からつながりません。
+
+  バックアップ: 毎日04:17に $DATA_DIR/backups へ自動保存（${BACKUP_KEEP}世代）
+                手動実行: sudo $APP_DIR/backup.sh
 
   よく使うコマンド:
     状態確認:   systemctl status tsugihagi-song

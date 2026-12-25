@@ -4,6 +4,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const net = require('net');
+const tls = require('tls');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = process.env.PORT || 3000;
@@ -42,6 +44,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY, user_token TEXT NOT NULL, type TEXT NOT NULL,
   song_id TEXT, message TEXT NOT NULL,
   is_read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS reports (
   id TEXT PRIMARY KEY, song_id TEXT NOT NULL, reporter_token TEXT NOT NULL,
@@ -161,6 +167,160 @@ function claimAnonymousData(user, anonToken) {
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
+
+// ---------- パスワード再設定（メール送信） ----------
+// SMTP設定は環境変数で受け取る。未設定の場合は再設定メールを無効化し、
+// 管理者による手動リセット（README参照）に案内する。
+//   SMTP_HOST / SMTP_PORT（既定587） / SMTP_USER / SMTP_PASS / MAIL_FROM
+//   SMTP_SECURE=1 で最初からTLS（465番ポート向け）。587ではSTARTTLSを使う。
+//   APP_URL は再設定リンクの基底URL（既定 https://tsugihagi-song.com）
+const SMTP = {
+  host: process.env.SMTP_HOST || '',
+  port: Number(process.env.SMTP_PORT) || 587,
+  user: process.env.SMTP_USER || '',
+  pass: process.env.SMTP_PASS || '',
+  from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
+  secure: process.env.SMTP_SECURE === '1' || Number(process.env.SMTP_PORT) === 465,
+};
+const APP_URL = (process.env.APP_URL || 'https://tsugihagi-song.com').replace(/\/+$/, '');
+const mailConfigured = () => !!(SMTP.host && SMTP.from);
+
+// 外部パッケージなしの最小SMTPクライアント（net/tls のみ）。
+// AUTH LOGIN / PLAIN、STARTTLS、暗黙TLS（465）に対応する。
+function sendMail(to, subject, text) {
+  return new Promise((resolve, reject) => {
+    const timeoutMs = 20000;
+    let socket = null;
+    let buffer = '';
+    let step = 0;
+    let settled = false;
+    const fail = e => { if (!settled) { settled = true; try { socket && socket.destroy(); } catch {} reject(e); } };
+    const done = () => { if (!settled) { settled = true; try { socket && socket.end(); } catch {} resolve(); } };
+    const timer = setTimeout(() => fail(new Error('SMTP timeout')), timeoutMs);
+    const finish = fn => v => { clearTimeout(timer); fn(v); };
+
+    // 件名は日本語を含むので RFC2047 の encoded-word にする
+    const encSubject = '=?UTF-8?B?' + Buffer.from(subject, 'utf8').toString('base64') + '?=';
+    const body = [
+      `From: ${SMTP.from}`,
+      `To: ${to}`,
+      `Subject: ${encSubject}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+      '.',
+    ].join('\r\n') + '\r\n';
+
+    const commands = [];
+    // 応答コードを見ながら1つずつコマンドを送る状態機械
+    function send(line) { socket.write(line + '\r\n'); }
+    function onResponse(code, lines) {
+      const ehloName = 'tsugihagi-song';
+      try {
+        switch (step) {
+          case 0: // 接続直後の挨拶
+            if (code !== 220) return fail(new Error('SMTP greeting ' + code));
+            step = 1; send('EHLO ' + ehloName); break;
+          case 1: // EHLO応答。STARTTLS可能で未暗号化なら切り替える
+            if (code !== 250) return fail(new Error('SMTP EHLO ' + code));
+            if (!SMTP.secure && /STARTTLS/i.test(lines)) {
+              step = 2; send('STARTTLS');
+            } else { step = 4; nextAuth(); }
+            break;
+          case 2: // STARTTLS開始 → TLSにアップグレードして再度EHLO
+            if (code !== 220) return fail(new Error('SMTP STARTTLS ' + code));
+            socket.removeAllListeners('data');
+            socket = tls.connect({ socket, servername: SMTP.host }, () => {
+              attach();
+              step = 3; send('EHLO ' + ehloName);
+            });
+            socket.on('error', fail);
+            break;
+          case 3:
+            if (code !== 250) return fail(new Error('SMTP EHLO(TLS) ' + code));
+            step = 4; nextAuth(); break;
+          case 4: // AUTH LOGIN のユーザー名要求
+            if (code === 235) { step = 7; send(`MAIL FROM:<${SMTP.from}>`); break; }
+            if (code !== 334) return fail(new Error('SMTP AUTH ' + code));
+            step = 5; send(Buffer.from(SMTP.user, 'utf8').toString('base64')); break;
+          case 5: // パスワード要求
+            if (code !== 334) return fail(new Error('SMTP AUTH user ' + code));
+            step = 6; send(Buffer.from(SMTP.pass, 'utf8').toString('base64')); break;
+          case 6:
+            if (code !== 235) return fail(new Error('SMTP AUTH pass ' + code));
+            step = 7; send(`MAIL FROM:<${SMTP.from}>`); break;
+          case 7:
+            if (code !== 250) return fail(new Error('SMTP MAIL FROM ' + code));
+            step = 8; send(`RCPT TO:<${to}>`); break;
+          case 8:
+            if (code !== 250 && code !== 251) return fail(new Error('SMTP RCPT TO ' + code));
+            step = 9; send('DATA'); break;
+          case 9:
+            if (code !== 354) return fail(new Error('SMTP DATA ' + code));
+            step = 10; socket.write(body); break;
+          case 10:
+            if (code !== 250) return fail(new Error('SMTP send ' + code));
+            step = 11; send('QUIT'); break;
+          default:
+            finish(done)();
+        }
+      } catch (e) { fail(e); }
+    }
+    function nextAuth() {
+      if (SMTP.user) send('AUTH LOGIN');
+      else { step = 7; send(`MAIL FROM:<${SMTP.from}>`); }
+    }
+    function attach() {
+      socket.setEncoding('utf8');
+      socket.on('data', chunk => {
+        buffer += chunk;
+        let idx;
+        while ((idx = buffer.indexOf('\r\n')) >= 0) {
+          const line = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          // 複数行応答は "250-..." が続き、最後が "250 ..." になる
+          const m = line.match(/^(\d{3})([ -])(.*)$/);
+          if (!m) continue;
+          commands.push(line);
+          if (m[2] === ' ') {
+            const lines = commands.join('\n');
+            commands.length = 0;
+            onResponse(Number(m[1]), lines);
+          }
+        }
+      });
+    }
+    const connectOpts = { host: SMTP.host, port: SMTP.port, servername: SMTP.host };
+    socket = SMTP.secure ? tls.connect(connectOpts) : net.connect(connectOpts);
+    socket.on('error', e => { clearTimeout(timer); fail(e); });
+    attach();
+  });
+}
+
+const RESET_TOKEN_HOURS = 1;
+async function requestPasswordReset(email) {
+  const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+  if (!found) return; // 登録有無を漏らさないため、応答は呼び出し側で常に同じにする
+  const token = crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  // 古いトークンは無効化してから新しいものを発行する
+  db.prepare('DELETE FROM password_resets WHERE user_id=? OR expires_at<=?').run(found.id, now);
+  db.prepare('INSERT INTO password_resets VALUES (?,?,?,?)')
+    .run(sessionHash(token), found.id, now, now + RESET_TOKEN_HOURS * 3600e3);
+  const link = `${APP_URL}/?reset_token=${token}`;
+  await sendMail(found.email, 'つぎはぎソング パスワード再設定のお知らせ', [
+    'つぎはぎソングのパスワード再設定のリクエストを受け付けました。',
+    '',
+    '下のリンクを開いて、新しいパスワードを設定してください。',
+    link,
+    '',
+    `リンクの有効期限は${RESET_TOKEN_HOURS}時間で、1回だけ使えます。`,
+    '心当たりがない場合は、このメールを無視してください。パスワードは変更されません。',
+  ].join('\n'));
+}
+
 // ログイン失敗のレート制限（メモリ内・簡易）。メール＋IPごとに15分で10回失敗したら止める
 const loginFails = new Map();
 function loginBlocked(key) {
@@ -260,7 +420,7 @@ function readBody(req) {
   });
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -315,6 +475,36 @@ const server = http.createServer(async (req, res) => {
         const t = parseCookies(req).tsugi_session;
         if (t) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sessionHash(t));
         res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+        return send(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/auth/forgot-password' && req.method === 'POST') {
+        if (!mailConfigured())
+          return send(res, 503, { error: 'パスワード再設定メールは現在使えません。運営まで連絡してください', code: 'mail_not_configured' });
+        const email = normalizeEmail(body.email);
+        if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'メールアドレスの形式が正しくありません' });
+        // メール爆撃・列挙対策：メール＋IPごとに1時間で3回まで
+        if (rateLimited('forgot:' + email + '|' + (req.socket.remoteAddress || ''), 3, 60 * 60e3))
+          return send(res, 429, { error: '再設定メールの送信が続いています。しばらく待ってから試してください' });
+        try { await requestPasswordReset(email); }
+        catch (e) { console.error('password reset mail failed:', e.message); }
+        // 登録の有無にかかわらず同じ応答にする
+        return send(res, 200, { ok: true, message: '登録済みのメールアドレスであれば、再設定リンクを送信しました' });
+      }
+      if (url.pathname === '/api/auth/reset-password' && req.method === 'POST') {
+        const token = esc(body.token, 200);
+        const password = String(body.password || '');
+        if (password.length < 8) return send(res, 400, { error: 'パスワードは8文字以上にしてください' });
+        if (password.length > 200) return send(res, 400, { error: 'パスワードが長すぎます' });
+        const row = token && db.prepare(
+          'SELECT * FROM password_resets WHERE token_hash=? AND expires_at>?').get(sessionHash(token), Date.now());
+        if (!row) return send(res, 400, { error: '再設定リンクが無効か、期限切れです。もう一度リクエストしてください' });
+        db.exec('BEGIN');
+        try {
+          db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(password), row.user_id);
+          db.prepare('DELETE FROM password_resets WHERE user_id=?').run(row.user_id); // 一度きり
+          db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id); // 既存ログインを全て切る
+          db.exec('COMMIT');
+        } catch (e) { db.exec('ROLLBACK'); throw e; }
         return send(res, 200, { ok: true });
       }
       if (url.pathname === '/api/auth/display-name' && req.method === 'POST') {
@@ -551,7 +741,11 @@ const server = http.createServer(async (req, res) => {
     if (!fp.startsWith(path.join(__dirname, 'public')) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
       res.writeHead(404); return res.end('not found');
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
+    const ext = path.extname(fp);
+    const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
+    // OGP画像とfaviconはシェア時にクローラが取りに来るので、少し長めにキャッシュさせる
+    if (['.png', '.ico', '.jpg', '.webp', '.svg'].includes(ext)) headers['Cache-Control'] = 'public, max-age=86400';
+    res.writeHead(200, headers);
     fs.createReadStream(fp).pipe(res);
   } catch (e) {
     console.error(e);

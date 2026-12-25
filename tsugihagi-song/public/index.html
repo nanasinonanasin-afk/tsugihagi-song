@@ -2,6 +2,24 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>つぎはぎソング</title>
+<meta name="description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="つぎはぎソング">
+<meta property="og:title" content="つぎはぎソング">
+<meta property="og:description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
+<meta property="og:url" content="https://tsugihagi-song.com/">
+<meta property="og:image" content="https://tsugihagi-song.com/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="つぎはぎソング">
+<meta name="twitter:description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
+<meta name="twitter:image" content="https://tsugihagi-song.com/ogp.png">
+<meta name="theme-color" content="#fdf6ec">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:#3a2e2a;
 background:
@@ -77,10 +95,16 @@ table.seq td.cell.note.t-hat{background:#ffd166}
 .legend{display:inline-flex;gap:4px;align-items:center;margin-right:10px}
 .legend i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.25)}
 table.seq td.cell.playing{outline:2px solid #e2703a}
-table.seq td.lbl{font-size:11px;text-align:right;padding-right:6px;white-space:nowrap;color:#8a6a4a;
-  position:sticky;left:0;background:rgba(255,248,239,.96);z-index:1;border-radius:5px}
-table.seq td.lbl.sharp{color:#fff;background:#3a2e2a;font-weight:bold}
-table.seq td.lbl.c-row{color:#c45a1e;font-weight:bold}
+table.seq td.lbl{width:68px;min-width:68px;max-width:68px;height:20px;padding:0 7px;font-size:11px;line-height:20px;
+  white-space:nowrap;color:#6f5138;position:sticky;left:0;background:#fff8ef;z-index:1;border-radius:5px;
+  box-shadow:inset 0 0 0 1px #ecd9bd}
+table.seq td.lbl.oct-odd{background:#f7ead7}
+table.seq td.lbl .lbl-inner{display:flex;align-items:center;justify-content:space-between;width:100%;height:20px}
+table.seq td.lbl .pitch-name{display:inline-block;min-width:38px;text-align:left;letter-spacing:.02em}
+table.seq td.lbl .pitch-octave{display:inline-block;min-width:12px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;opacity:.72}
+table.seq td.lbl.sharp{color:#fff;background:#3a2e2a;font-weight:bold;box-shadow:inset 0 0 0 1px #3a2e2a}
+table.seq td.lbl.sharp.oct-odd{background:#4a3931}
+table.seq td.lbl.c-row{color:#c45a1e;font-weight:bold;box-shadow:inset 0 2px 0 #d9a066,inset 0 0 0 1px #ecd9bd}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .small{font-size:13px;color:#7a5c42}
 footer{text-align:center;padding:20px;font-size:13px}
@@ -788,7 +812,7 @@ function viewAuth(mode) {
   <p class="small" id="auth-error" style="color:#c0392b"></p>
   <div class="row"><button class="primary" onclick="submitAuth('${mode}')">${isReg ? '登録する' : 'ログインする'}</button>
   <button onclick="viewAuth('${isReg ? 'login' : 'register'}')">${isReg ? 'ログインはこちら' : '新規登録はこちら'}</button></div>
-  ${isReg ? '' : '<p class="small">パスワードを忘れた場合は、運営まで連絡してください。</p>'}
+  ${isReg ? '' : '<p class="small"><a href="#" onclick="viewForgot();return false;">パスワードを忘れた場合はこちら</a></p>'}
   </div>`;
   const nameEl = document.getElementById('auth-name');
   if (nameEl) nameEl.value = localStorage.getItem('tsugi-name') || 'すん';
@@ -811,6 +835,54 @@ window.submitAuth = async mode => {
     await refreshNotifications();
     await loadSongs(); viewHome();
   } catch(e) { errEl.textContent = e.message; }
+};
+// ---------- パスワード再設定 ----------
+function viewForgot() {
+  stopPlay();
+  app.innerHTML = `<div class="card"><h2>パスワード再設定</h2>
+  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります。</p>
+  <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
+  <p class="small" id="forgot-msg"></p>
+  <div class="row"><button class="primary" onclick="submitForgot()">再設定リンクを送る</button>
+  <button onclick="viewAuth('login')">ログインに戻る</button></div></div>`;
+  document.getElementById('forgot-email').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitForgot();
+  });
+}
+window.viewForgot = viewForgot;
+window.submitForgot = async () => {
+  const email = document.getElementById('forgot-email').value.trim();
+  const msg = document.getElementById('forgot-msg');
+  try {
+    const r = await api('/api/auth/forgot-password', { email });
+    msg.style.color = '#2e7d32';
+    msg.textContent = r.message || '再設定リンクを送信しました。メールを確認してください。';
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
+function viewResetPassword(token) {
+  stopPlay();
+  app.innerHTML = `<div class="card"><h2>新しいパスワードの設定</h2>
+  <p class="small">新しいパスワードを入力してください（8文字以上）。設定すると、他の端末のログインは切れます。</p>
+  <div class="row"><label class="small">新しいパスワード <input id="reset-password" type="password" autocomplete="new-password" size="28"></label></div>
+  <div class="row"><label class="small">もう一度 <input id="reset-password2" type="password" autocomplete="new-password" size="28"></label></div>
+  <p class="small" id="reset-msg"></p>
+  <div class="row"><button class="primary" onclick="submitReset()">パスワードを設定する</button></div></div>`;
+  window._resetToken = token;
+}
+window.viewResetPassword = viewResetPassword;
+window.submitReset = async () => {
+  const password = document.getElementById('reset-password').value;
+  const password2 = document.getElementById('reset-password2').value;
+  const msg = document.getElementById('reset-msg');
+  if (password !== password2) { msg.style.color = '#c0392b'; msg.textContent = 'パスワードが一致しません'; return; }
+  try {
+    await api('/api/auth/reset-password', { token: window._resetToken, password });
+    // URLからトークンを消してログイン画面へ
+    history.replaceState(null, '', location.pathname);
+    viewAuth('login');
+    const errEl = document.getElementById('auth-error');
+    if (errEl) { errEl.style.color = '#2e7d32'; errEl.textContent = 'パスワードを設定しました。新しいパスワードでログインしてください。'; }
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
 };
 // ---------- 通報・管理 ----------
 window.reportSong = async id => {
@@ -920,7 +992,16 @@ window.playOneSection = (sid, secid) => {
 const MEL_ROWS = []; for (let p = 84; p >= 60; p--) MEL_ROWS.push(p);
 const BASS_ROWS = []; for (let p = 55; p >= 36; p--) BASS_ROWS.push(p);
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const pitchName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
+const DOREMI_NAMES = ['ド','ド#','レ','レ#','ミ','ファ','ファ#','ソ','ソ#','ラ','ラ#','シ'];
+// 音名表記：ドレミ／CDEを切り替え可能（メロディ・ベース共通、端末に保存）
+const notation = () => localStorage.getItem('tsugi-notation') === 'doremi' ? 'doremi' : 'cde';
+const pitchName = p => (notation() === 'doremi' ? DOREMI_NAMES : NOTE_NAMES)[p % 12] + (Math.floor(p / 12) - 1);
+// 音名とオクターブ番号を分けて固定幅で並べ、行ごとに文字位置がずれないようにする
+const pitchLabel = p => {
+  const name = (notation() === 'doremi' ? DOREMI_NAMES : NOTE_NAMES)[p % 12];
+  const octave = Math.floor(p / 12) - 1;
+  return `<span class="lbl-inner" title="${name}${octave}"><span class="pitch-name">${name}</span><span class="pitch-octave">${octave}</span></span>`;
+};
 const isSharp = p => NOTE_NAMES[p % 12].includes('#'); // C# D# F# G# A#
 const TIMBRE_GROUPS = [
   ['基本', [['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6']]],
@@ -959,7 +1040,8 @@ function renderEditor() {
   rows.forEach(key => {
     const sharp = tab !== 'drums' && isSharp(key);
     const cRow = tab !== 'drums' && key % 12 === 0;
-    table += `<tr><td class="lbl ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''}">${tab === 'drums' ? {kick:'キック',snare:'スネア',hat:'ハット'}[key] : pitchName(key)}</td>`;
+    const octaveClass = tab === 'drums' ? '' : ((Math.floor(key / 12) - 1) % 2 ? 'oct-odd' : 'oct-even');
+    table += `<tr><td class="lbl ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${octaveClass}">${tab === 'drums' ? `<span class="lbl-inner"><span class="pitch-name">${{kick:'キック',snare:'スネア',hat:'ハット'}[key]}</span></span>` : pitchLabel(key)}</td>`;
     for (let step = 0; step < steps; step++) {
       const n = findNote(step, key);
       const t = n ? (tab === 'drums' ? key : noteTimbre(tab, n, notes)) : '';
@@ -977,7 +1059,9 @@ function renderEditor() {
   <div class="row">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
       `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
-    ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>` : ''}
+    ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>
+    <span class="small">音名：</span>${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
+      `<button class="${notation()===v?'on':''}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}` : ''}
   </div>
   ${tab !== 'drums' ? TIMBRE_GROUPS.map(([gname, list]) => `<div class="row"><span class="small">${gname}：</span>
     ${list.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}"
@@ -1005,7 +1089,7 @@ function renderEditor() {
     <button class="primary" onclick="saveEditor()">保存する</button>
     <span class="small" id="save-msg"></span>
   </div>
-  <p class="small">マスをタップ／ドラッグで、選んだ音色の音符を置けます。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（C#・D#・F#・G#・A#）です。ガイドコードは完成曲には入りません。</p>`;
+  <p class="small">マスをタップ／ドラッグで、選んだ音色の音符を置けます。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p>`;
   const sharpsBox = $('#sharps');
   if (sharpsBox) sharpsBox.onchange = e => { localStorage.setItem('tsugi-sharps', e.target.checked ? 'on' : 'off'); renderEditor(); };
   $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
@@ -1230,7 +1314,9 @@ window.downloadSong = async (id, format) => {
   try { me = (await api('/api/auth/me')).user; } catch(e) { me = null; }
   renderAuthArea();
   await refreshNotifications();
-  if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial();
+  const resetToken = new URLSearchParams(location.search).get('reset_token');
+  if (resetToken) viewResetPassword(resetToken);
+  else if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial();
   else viewHome();
 })();
 </script>
