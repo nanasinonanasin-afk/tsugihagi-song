@@ -16,6 +16,8 @@ nav{display:flex;gap:8px;flex-wrap:wrap}
 button{font:inherit;border:2px dashed #c98a5e;background:#fff8ef;border-radius:999px;padding:7px 16px;cursor:pointer}
 button:hover{background:#ffe9d2}button.primary{background:#ff9e7d;border-color:#e2703a;color:#fff;font-weight:bold}
 button.on{background:#ffd9a8}
+button:disabled{opacity:.35;cursor:default}
+button.move-sec{padding:7px 12px;font-weight:bold;min-width:44px}
 main{max-width:960px;margin:0 auto;padding:8px 14px 60px}
 .card{background:rgba(255,252,246,.92);border:2px dashed #d9a066;border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 4px 14px rgba(180,120,60,.15)}
 .badge{display:inline-block;background:#ffe0ec;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
@@ -134,6 +136,16 @@ function audio() {
   return AC;
 }
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+// ダウンロード用レンダリング中は OfflineAudioContext を使う（通常再生は AC）
+let RENDER_AC = null, OUT_NODE = null;
+function outNode(ac) { // 音割れ防止のコンプレッサー経由で出力する
+  if (!OUT_NODE || OUT_NODE.context !== ac) {
+    const comp = ac.createDynamicsCompressor(), g = ac.createGain();
+    g.gain.value = 0.9; comp.connect(g); g.connect(ac.destination);
+    OUT_NODE = comp;
+  }
+  return OUT_NODE;
+}
 function noiseSource(ac, at, dur) {
   const len = Math.max(1, Math.floor(ac.sampleRate * dur));
   const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
@@ -142,8 +154,8 @@ function noiseSource(ac, at, dur) {
   return src;
 }
 function tone(midi, at, dur, timbre, vol = 0.22) {
-  const ac = AC, f = midiHz(midi), out = ac.createGain();
-  out.connect(ac.destination);
+  const ac = RENDER_AC || AC, f = midiHz(midi), out = ac.createGain();
+  out.connect(outNode(ac));
   const env = (peak, attack, decayTo = 0.001, sustain = null) => {
     const g = ac.createGain();
     g.gain.setValueAtTime(0.0001, at);
@@ -251,13 +263,13 @@ function tone(midi, at, dur, timbre, vol = 0.22) {
   }
 }
 function drum(kind, at, kit = 'standard') {
-  const ac = AC;
+  const ac = RENDER_AC || AC;
   const hit = (type, f0, f1, dur, vol) => {
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, at);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
     g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + 0.05);
+    o.connect(g).connect(outNode(ac)); o.start(at); o.stop(at + dur + 0.05);
   };
   const noiseHit = (dur, vol, filterType, freq, q = 0.7) => {
     const buf = ac.createBuffer(1, Math.max(1, ac.sampleRate * dur), ac.sampleRate), d = buf.getChannelData(0);
@@ -265,7 +277,7 @@ function drum(kind, at, kit = 'standard') {
     const src = ac.createBufferSource(); src.buffer = buf;
     const fl = ac.createBiquadFilter(); fl.type = filterType; fl.frequency.value = freq; fl.Q.value = q;
     const g = ac.createGain(); g.gain.value = vol;
-    src.connect(fl).connect(g).connect(ac.destination); src.start(at);
+    src.connect(fl).connect(g).connect(outNode(ac)); src.start(at);
   };
   if (kit === 'electronic') { // 808/909風
     if (kind === 'kick') hit('sine', 190, 38, 0.42, 0.55);
@@ -679,9 +691,14 @@ window.openSong = async id => {
   <div class="row"><button onclick="viewHome()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${modeBadge(s)}</div>
   <p class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}
   ${s.revealed ? '／ 答え合わせ済み' : '／ 他人の音符は答え合わせまで秘密です'}</p>
-  ${s.sections.map(sec => `<div class="card">
-    <div class="row" style="justify-content:space-between"><strong>${escHtml(sec.name)}</strong>
+  ${s.isCreator && s.sections.length > 1 ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）</p>' : ''}
+  ${s.sections.map((sec, idx) => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${idx + 1}. ${escHtml(sec.name)}</strong>
     <span class="small">${sec.assigneeName ? '担当：' + escHtml(sec.assigneeName) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
+    ${s.isCreator && s.sections.length > 1 ? `<div class="row">
+      <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
+      <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
+    </div>` : ''}
     <div>${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
     <div class="row">
       ${!sec.assigneeName ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>` : ''}
@@ -694,6 +711,9 @@ window.openSong = async id => {
     ${!s.revealed ? `<button class="primary" ${allDone ? '' : 'disabled'} onclick="reveal('${s.id}')">🎉 答え合わせ</button>
       <span class="small">${allDone ? '全員完成！開示できます' : '全セクション完成すると答え合わせできます'}</span>` : ''}
     ${s.revealed ? `<button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : ''}
+    ${s.canDownload ? `<button onclick="downloadSong('${s.id}','wav')">⬇ WAVダウンロード</button>
+      <button onclick="downloadSong('${s.id}','midi')">⬇ MIDIダウンロード</button>
+      <span class="small">ダウンロードは作成者と担当参加者だけができます</span>` : ''}
     ${s.isCreator && s.revealed ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
     ${s.isCreator ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
   </div></div>`;
@@ -703,6 +723,15 @@ async function act(path, body, after) {
   catch(e){ alert(e.message); }
 }
 window.claim = (sid, secid) => act(`/api/songs/${sid}/claim`, { sectionId: secid }, () => openSong(sid));
+// セクション構成の入れ替え（作成者のみ。サーバー側でも権限チェックする）
+window.moveSection = (sid, secid, dir) => {
+  const s = songs.find(x => x.id === sid); if (!s) return;
+  const ids = s.sections.map(x => x.id);
+  const i = ids.indexOf(secid), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  act(`/api/songs/${sid}/reorder`, { sectionIds: ids }, () => openSong(sid));
+};
 window.releaseSec = (sid, secid) => { if (confirm('担当を外すと打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => openSong(sid)); };
 window.toggleDone = (sid, secid, done) => act(`/api/songs/${sid}/done`, { sectionId: secid, done }, () => openSong(sid));
 window.reveal = sid => act(`/api/songs/${sid}/reveal`, {}, () => openSong(sid));
@@ -907,6 +936,122 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); playTimer ? stopPlay() : playEditor();
   }
 });
+
+// ---------- ダウンロード（自分の関わった答え合わせ済みの曲だけ） ----------
+// サーバー側でも権限を検証してからデータを受け取る。他人の曲にはボタンを出さない。
+const TIMBRE_PROGRAM = { piano:0, epiano:4, organ:16, strings:48, sine:80, saw:81, square:80, pulse:80,
+  tri8:38, noise:122, koto:107, shaku:77, sub:38, slap:36 };
+function safeFileName(title) {
+  return (String(title || 'つぎはぎソング').replace(/[\\/:*?"<>|]/g, '_').trim() || 'つぎはぎソング').slice(0, 60);
+}
+function saveBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function renderWav(song) {
+  const stepDur = 60 / song.bpm / 2;
+  const totalSteps = song.sections.reduce((a, x) => a + x.bars * 8, 0);
+  const dur = totalSteps * stepDur + 1.2; // 余韻のぶん長めに
+  const sampleRate = 44100;
+  const offline = new OfflineAudioContext(2, Math.ceil(dur * sampleRate), sampleRate);
+  RENDER_AC = offline;
+  try {
+    let offset = 0;
+    song.sections.forEach(sec => {
+      const notes = sec.notes || {};
+      (notes.melody || []).forEach(n => tone(n.pitch, 0.05 + (offset + n.step) * stepDur,
+        stepDur * (n.len || 1) * 0.95, n.timbre || notes.timbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
+      (notes.bass || []).forEach(n => tone(n.pitch, 0.05 + (offset + n.step) * stepDur,
+        stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
+      (notes.drums || []).forEach(n => drum(n.type, 0.05 + (offset + n.step) * stepDur, n.kit || 'standard'));
+      offset += sec.bars * 8;
+    });
+    const buffer = await offline.startRendering();
+    return wavBlob(buffer);
+  } finally { RENDER_AC = null; }
+}
+function wavBlob(buffer) { // 16bit PCM WAV
+  const ch = Math.min(2, buffer.numberOfChannels), rate = buffer.sampleRate, len = buffer.length;
+  const bytes = 44 + len * ch * 2, buf = new ArrayBuffer(bytes), v = new DataView(buf);
+  const wstr = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, bytes - 8, true); wstr(8, 'WAVE'); wstr(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true);
+  v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  wstr(36, 'data'); v.setUint32(40, len * ch * 2, true);
+  const chans = Array.from({ length: ch }, (_, i) => buffer.getChannelData(i));
+  let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) {
+    const x = Math.max(-1, Math.min(1, chans[c][i]));
+    v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2;
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+function midiBlob(song) { // Standard MIDI File (format 1)。8分音符=240tick
+  const PPQ = 480, STEP = PPQ / 2;
+  const vlq = n => { const b = [n & 0x7f]; n >>= 7; while (n) { b.unshift((n & 0x7f) | 0x80); n >>= 7; } return b; };
+  const strBytes = t => [...new TextEncoder().encode(t)];
+  const track = events => { // events: [tick, bytes[]] をデルタタイム形式に
+    events.sort((a, b) => a[0] - b[0]);
+    const out = []; let last = 0;
+    events.forEach(([tick, bytes]) => { out.push(...vlq(tick - last), ...bytes); last = tick; });
+    out.push(0, 0xff, 0x2f, 0);
+    return [0x4d,0x54,0x72,0x6b, (out.length>>>24)&255, (out.length>>>16)&255, (out.length>>>8)&255, out.length&255, ...out];
+  };
+  const meta = (type, text) => { const b = strBytes(text); return [0xff, type, ...vlq(b.length), ...b]; };
+  const tempo = Math.round(60000000 / song.bpm);
+  const tracks = [track([[0, meta(0x03, song.title)],
+    [0, [0xff, 0x51, 0x03, (tempo>>16)&255, (tempo>>8)&255, tempo&255]]])];
+  // パート×音色ごとにトラックを分け、チャンネルを割り当てる（ドラムはch10）
+  const groups = new Map();
+  let offset = 0;
+  song.sections.forEach(sec => {
+    const notes = sec.notes || {};
+    [['melody', notes.melody || []], ['bass', notes.bass || []]].forEach(([part, list]) =>
+      list.forEach(n => {
+        const timbre = n.timbre || (part === 'bass' ? 'sine' : (notes.timbre || 'piano'));
+        const key = part + ':' + timbre;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ ...n, step: offset + n.step });
+      }));
+    (notes.drums || []).forEach(n => {
+      if (!groups.has('drums')) groups.set('drums', []);
+      groups.get('drums').push({ ...n, step: offset + n.step });
+    });
+    offset += sec.bars * 8;
+  });
+  let channel = 0;
+  groups.forEach((list, key) => {
+    const isDrums = key === 'drums';
+    const ch = isDrums ? 9 : (channel === 9 ? ++channel : channel++);
+    const events = [[0, meta(0x03, key)]];
+    if (!isDrums) events.push([0, [0xc0 | ch, TIMBRE_PROGRAM[key.split(':')[1]] ?? 0]]);
+    list.forEach(n => {
+      const start = n.step * STEP;
+      if (isDrums) {
+        const pitch = { kick:36, snare:38, hat:42 }[n.type] || 36;
+        events.push([start, [0x90 | ch, pitch, 100]], [start + STEP / 2, [0x80 | ch, pitch, 0]]);
+      } else {
+        const vel = Math.max(1, Math.min(127, Math.round((typeof n.vol === 'number' ? n.vol : 0.22) * 400)));
+        const end = start + Math.max(STEP / 2, (n.len || 1) * STEP - 10);
+        events.push([start, [0x90 | ch, n.pitch, vel]], [end, [0x80 | ch, n.pitch, 0]]);
+      }
+    });
+    tracks.push(track(events));
+  });
+  const header = [0x4d,0x54,0x68,0x64, 0,0,0,6, 0,1, (tracks.length>>8)&255, tracks.length&255, (PPQ>>8)&255, PPQ&255];
+  return new Blob([new Uint8Array([...header, ...tracks.flat()])], { type: 'audio/midi' });
+}
+window.downloadSong = async (id, format) => {
+  try {
+    // サーバー側で「答え合わせ済み＋作成者か担当参加者」を検証してから受け取る
+    const song = await api(`/api/songs/${id}/download`, {});
+    const blob = format === 'midi' ? midiBlob(song) : await renderWav(song);
+    saveBlob(blob, safeFileName(song.title) + (format === 'midi' ? '.mid' : '.wav'));
+  } catch(e){ alert(e.message); }
+};
 viewHome();
 </script>
 </body></html>

@@ -42,9 +42,12 @@ function songView(song, token) {
   const sections = db.prepare('SELECT * FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
   const likeCount = db.prepare('SELECT COUNT(*) c FROM likes WHERE song_id=?').get(song.id).c;
   const liked = token ? !!db.prepare('SELECT 1 FROM likes WHERE song_id=? AND user_token=?').get(song.id, token) : false;
+  // ダウンロードできるのは、答え合わせ済みの曲の作成者と担当参加者だけ
+  const isParticipant = song.creator_token === token || sections.some(x => x.assignee_token && x.assignee_token === token);
   return {
     id: song.id, title: song.title, mode: song.mode, bpm: song.bpm,
     creatorName: song.creator_name, isCreator: song.creator_token === token,
+    canDownload: !!song.revealed && isParticipant,
     revealed: !!song.revealed, published: !!song.published,
     createdAt: song.created_at,
     // 公開日時が無い既存の公開曲は作成日時で代用し、新着順でも埋もれないようにする
@@ -143,7 +146,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, songView(getSong(sid), token));
       }
 
-      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|like|delete|bpm)$/);
+      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|like|delete|bpm|reorder|download)$/);
       if (m && req.method === 'POST') {
         const song = getSong(m[1]);
         if (!song) return send(res, 404, { error: 'not found' });
@@ -200,6 +203,34 @@ const server = http.createServer(async (req, res) => {
         } else if (action === 'bpm') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが変更できます' });
           db.prepare('UPDATE songs SET bpm=? WHERE id=?').run(Math.min(200, Math.max(60, Number(body.bpm) || 120)), song.id);
+        } else if (action === 'reorder') {
+          // セクション構成の入れ替え。作成者だけが、答え合わせ前後どちらでも変更できる。
+          // 担当者・音符・コード進行はセクション行に付いたまま ord だけを更新するので、
+          // 秘匿（他人の音符を返さない仕組み）にも影響しない。
+          if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが構成を変更できます' });
+          const secs = db.prepare('SELECT id FROM sections WHERE song_id=?').all(song.id);
+          const ids = Array.isArray(body.sectionIds) ? body.sectionIds.map(x => String(x)) : [];
+          const valid = ids.length === secs.length
+            && new Set(ids).size === ids.length
+            && ids.every(id => secs.some(s => s.id === id));
+          if (!valid) return send(res, 400, { error: 'セクションの並びが正しくありません' });
+          const upd = db.prepare('UPDATE sections SET ord=? WHERE id=? AND song_id=?');
+          db.exec('BEGIN');
+          try {
+            ids.forEach((id, i) => upd.run(i, id, song.id));
+            db.exec('COMMIT');
+          } catch (e) {
+            db.exec('ROLLBACK');
+            throw e;
+          }
+        } else if (action === 'download') {
+          // ダウンロード用データの取得。答え合わせ済みで、作成者か担当参加者のときだけ返す。
+          // ギャラリーで他人の曲を聞くための音符データは従来どおり返るが、
+          // ダウンロード手段（このエンドポイントとUI）は関係者以外には提供しない。
+          if (!song.revealed) return send(res, 409, { error: '答え合わせ済みの曲だけダウンロードできます' });
+          const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
+          const participant = song.creator_token === token || secs.some(x => x.assignee_token && x.assignee_token === token);
+          if (!participant) return send(res, 403, { error: '自分の関わった曲だけダウンロードできます' });
         }
         return send(res, 200, songView(getSong(song.id), token));
       }
