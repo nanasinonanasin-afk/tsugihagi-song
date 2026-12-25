@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>つぎはぎソング</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:#3a2e2a;
+background:
+ radial-gradient(circle at 15% 20%,rgba(255,183,197,.55),transparent 40%),
+ radial-gradient(circle at 85% 10%,rgba(255,223,186,.6),transparent 40%),
+ radial-gradient(circle at 80% 85%,rgba(186,225,255,.55),transparent 45%),
+ radial-gradient(circle at 10% 90%,rgba(186,255,201,.5),transparent 40%),
+ repeating-linear-gradient(45deg,#fdf6ec 0 60px,#fbeedd 60px 120px);min-height:100vh}
+header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:26px;letter-spacing:.05em}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;border:2px dashed #c98a5e;background:#fff8ef;border-radius:999px;padding:7px 16px;cursor:pointer}
+button:hover{background:#ffe9d2}button.primary{background:#ff9e7d;border-color:#e2703a;color:#fff;font-weight:bold}
+button.on{background:#ffd9a8}
+main{max-width:960px;margin:0 auto;padding:8px 14px 60px}
+.card{background:rgba(255,252,246,.92);border:2px dashed #d9a066;border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 4px 14px rgba(180,120,60,.15)}
+.badge{display:inline-block;background:#ffe0ec;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+.badge.blue{background:#d6ecff}.badge.green{background:#d9f5d0}
+input,select{font:inherit;padding:7px 10px;border:2px solid #e3c39a;border-radius:10px;background:#fff}
+.grid-wrap{overflow-x:auto;padding-bottom:6px}
+table.seq{border-collapse:separate;border-spacing:2px}
+table.seq td.cell{width:26px;height:22px;min-width:26px;background:#fff;border:1px solid #ecd9bd;border-radius:5px;cursor:pointer;padding:0}
+table.seq td.cell.bar-start{border-left:3px solid #d9a066}
+table.seq td.cell.beat{background:#fdf3e3}
+table.seq td.cell.note{background:#ff9e7d}
+table.seq td.cell.playing{outline:2px solid #e2703a}
+table.seq td.lbl{font-size:11px;text-align:right;padding-right:6px;white-space:nowrap;color:#8a6a4a}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.small{font-size:13px;color:#7a5c42}
+footer{text-align:center;padding:20px;font-size:13px}
+a{color:#c45a1e}
+.chord{display:inline-block;background:#fff;border:2px solid #e3c39a;border-radius:8px;padding:2px 8px;margin:2px;font-weight:bold}
+</style></head><body>
+<header>
+  <h1>🧵 つぎはぎソング</h1>
+  <nav>
+    <button data-view="home">ホーム</button>
+    <button data-view="gallery">ギャラリー</button>
+    <button data-view="demo">デモ</button>
+    <button data-view="terms">利用規約・著作権</button>
+  </nav>
+  <label class="small">表示名 <input id="myname" size="10" maxlength="30"></label>
+</header>
+<main id="app"></main>
+<footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
+<a href="#" id="foot-terms">利用規約・著作権</a></footer>
+<script>
+'use strict';
+// ---------- ユーザー ----------
+let token = localStorage.getItem('tsugi-token');
+if (!token) { token = crypto.randomUUID(); localStorage.setItem('tsugi-token', token); }
+const nameInput = document.getElementById('myname');
+nameInput.value = localStorage.getItem('tsugi-name') || 'すん';
+nameInput.onchange = () => localStorage.setItem('tsugi-name', nameInput.value.trim() || 'すん');
+const myName = () => nameInput.value.trim() || 'すん';
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-User-Token': token, 'X-User-Name': encodeURIComponent(myName()) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'エラーが起きました');
+  return data;
+}
+const $ = sel => document.querySelector(sel);
+const app = $('#app');
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- 音声 ----------
+let AC = null;
+function audio() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state !== 'running') AC.resume();
+  // iOSアンロック：無音バッファをタップの中で鳴らす
+  const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource();
+  s.buffer = b; s.connect(AC.destination); s.start(0);
+  if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch(e){} }
+  return AC;
+}
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+function tone(midi, at, dur, timbre, vol = 0.22) {
+  const ac = AC, o = ac.createOscillator(), g = ac.createGain();
+  o.type = { piano:'triangle', square:'square', sine:'sine', saw:'sawtooth' }[timbre] || 'triangle';
+  o.frequency.value = midiHz(midi);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+  o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + 0.05);
+}
+function drum(kind, at) {
+  const ac = AC;
+  if (kind === 'kick') {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(150, at); o.frequency.exponentialRampToValueAtTime(45, at + 0.12);
+    g.gain.setValueAtTime(0.5, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+    o.connect(g).connect(ac.destination); o.start(at); o.stop(at + 0.2);
+  } else {
+    const len = ac.sampleRate * (kind === 'snare' ? 0.12 : 0.04);
+    const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const s = ac.createBufferSource(); s.buffer = buf;
+    const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = kind === 'snare' ? 1200 : 7000;
+    const g = ac.createGain(); g.gain.value = kind === 'snare' ? 0.35 : 0.15;
+    s.connect(f).connect(g).connect(ac.destination); s.start(at);
+  }
+}
+const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:[67,71,74], A:[69,73,76], B:[71,75,78],
+  Am:[57,60,64], Bm:[59,62,66], Cm:[60,63,67], Dm:[62,65,69], Em:[64,67,71], Fm:[65,68,72], Gm:[67,70,74],
+  'C#m':[61,64,68], 'F#m':[66,69,73], 'G#m':[68,71,75], Bb:[70,74,77], Eb:[63,67,70], Ab:[68,72,75] };
+function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }
+
+// 再生エンジン：sections=[{bars,chords,notes}], opts={guide,metronome,loop,onStep}
+let playTimer = null;
+function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing')); }
+function playSections(sections, bpm, opts = {}) {
+  audio(); stopPlay();
+  const stepDur = 60 / bpm / 2; // 8分音符
+  const totalSteps = sections.reduce((a, s) => a + s.bars * 8, 0);
+  let step = 0, nextAt = AC.currentTime + 0.06;
+  const offsets = []; let acc = 0;
+  sections.forEach(s => { offsets.push(acc); acc += s.bars * 8; });
+  playTimer = setInterval(() => {
+    while (nextAt < AC.currentTime + 0.15) {
+      const si = sections.findIndex((s, i) => step >= offsets[i] && step < offsets[i] + s.bars * 8);
+      if (si < 0) { if (opts.loop) { step = 0; continue; } stopPlay(); opts.onEnd && opts.onEnd(); return; }
+      const local = step - offsets[si], sec = sections[si], notes = sec.notes || {};
+      (notes.melody || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, notes.timbre || 'piano'));
+      (notes.bass || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, 'sine', 0.3));
+      (notes.drums || []).filter(n => n.step === local).forEach(n => drum(n.type, nextAt));
+      if (opts.guide && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
+      if (opts.metronome && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
+      const cur = step, delay = Math.max(0, (nextAt - AC.currentTime) * 1000);
+      setTimeout(() => opts.onStep && opts.onStep(cur, si, local), delay);
+      step++; nextAt += stepDur;
+    }
+  }, 40);
+}
+</script>
+<script>
+'use strict';
+// ---------- デモソング ----------
+function demoNotes(mel, bassRoot, drumPattern, timbre) {
+  const melody = mel.map(([step, pitch, len]) => ({ step, pitch, len: len || 1 }));
+  const bass = [], drums = [];
+  for (let bar = 0; bar < 4; bar++) {
+    const r = bassRoot[bar];
+    [0, 4].forEach(o => bass.push({ step: bar * 8 + o, pitch: r, len: 2 }));
+    bass.push({ step: bar * 8 + 6, pitch: r + 7, len: 1 });
+    drumPattern.forEach(([o, t]) => drums.push({ step: bar * 8 + o, type: t }));
+  }
+  return { melody, bass, drums, timbre };
+}
+const POP_DRUMS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']];
+const DEMOS = [
+  { title:'パッチワーク・パレード', desc:'王道ポップス', bpm:132, sections:[
+    { name:'Aメロ', bars:4, chords:['F','G','Em','Am'], notes:demoNotes([[0,69],[2,72],[4,74],[6,72],[8,71],[10,74],[12,76,2],[16,76],[18,74],[20,72],[22,71],[24,69,4]], [41,43,40,45], POP_DRUMS, 'piano') },
+    { name:'Bメロ', bars:4, chords:['Dm','G','C','Am'], notes:demoNotes([[0,74],[2,72],[4,71],[6,69],[8,71],[10,74],[12,79,2],[16,76],[18,74],[20,72],[24,69,4]], [38,43,36,45], POP_DRUMS, 'piano') },
+    { name:'サビ', bars:4, chords:['F','G','C','Am'], notes:demoNotes([[0,77],[2,76],[4,74],[6,76],[8,79,2],[12,76],[16,74],[18,72],[20,74],[22,71],[24,72,4]], [41,43,36,45], [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'kick']], 'square') },
+  ]},
+  { title:'夕凪のシグナル', desc:'夜のバラード', bpm:84, sections:[
+    { name:'Aメロ', bars:4, chords:['Am','F','C','G'], notes:demoNotes([[0,69,2],[4,72,2],[8,71,2],[12,69,2],[16,67,2],[20,69,2],[24,64,4]], [45,41,36,43], [[0,'kick'],[4,'hat']], 'sine') },
+    { name:'サビ', bars:4, chords:['F','G','Em','Am'], notes:demoNotes([[0,72,2],[4,76,2],[8,74,2],[12,71,2],[16,72,2],[20,69,2],[24,69,4]], [41,43,40,45], [[0,'kick'],[4,'snare']], 'sine') },
+  ]},
+  { title:'ネオン・ステップ', desc:'ダンス・シンセ', bpm:140, sections:[
+    { name:'Aメロ', bars:4, chords:['Am','Am','F','G'], notes:demoNotes([[0,69],[1,69],[2,72],[3,69],[4,76],[6,74],[8,69],[9,69],[10,72],[12,74],[14,72],[16,77],[18,76],[20,74],[22,72],[24,71],[26,74],[28,76,2]], [45,45,41,43], [[0,'kick'],[2,'hat'],[4,'kick'],[4,'snare'],[6,'hat']], 'saw') },
+    { name:'サビ', bars:4, chords:['F','G','Am','Am'], notes:demoNotes([[0,77],[2,79],[4,81],[6,79],[8,76],[10,74],[12,76,2],[16,72],[18,74],[20,76],[22,74],[24,69,4]], [41,43,45,45], [[0,'kick'],[2,'hat'],[4,'kick'],[4,'snare'],[6,'hat'],[7,'snare']], 'square') },
+  ]},
+];
+
+// ---------- 画面 ----------
+let songs = [];
+async function loadSongs() { songs = await api('/api/songs'); }
+function modeBadge(s) { return `<span class="badge ${s.mode==='solo'?'blue':'green'}">${s.mode==='solo'?'ソロ':'つぎはぎ'}</span>`; }
+function songCard(s, inGallery) {
+  const done = s.sections.filter(x => x.done).length;
+  return `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
+    <span>${modeBadge(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}</span></span></div>
+    <div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>
+    <div class="row">
+      <button onclick="openSong('${s.id}')">開く</button>
+      ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
+      ${inGallery ? `<button onclick="toggleLike('${s.id}')">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>` : ''}
+    </div></div>`;
+}
+window.playSongById = id => { const s = songs.find(x => x.id === id); if (s) playSections(s.sections, s.bpm, {}); };
+window.toggleLike = async id => { try { await api(`/api/songs/${id}/like`, {}); await loadSongs(); viewGallery(); } catch(e){ alert(e.message); } };
+
+const PRESETS = {
+  '王道進行 (F G Em Am)': ['F','G','Em','Am'],
+  'カノン進行 (C G Am Em F C F G)': ['C','G','Am','Em','F','C','F','G'],
+  '小室進行 (Am F G C)': ['Am','F','G','C'],
+  'ポップ (C Am F G)': ['C','Am','F','G'],
+  '切ない (Am Em F G)': ['Am','Em','F','G'],
+};
+const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
+
+async function viewHome() {
+  stopPlay(); await loadSongs();
+  const demo = DEMOS[0];
+  app.innerHTML = `
+  <div class="card"><strong>🎧 公式デモ「${demo.title}」</strong>
+    <span class="small">${demo.desc}。こんな曲も作れちゃいます。</span>
+    <div class="row"><button class="primary" onclick="playDemo(0)">▶ 試聴する</button>
+    <button onclick="stopPlay()">■ 止める</button>
+    <button onclick="viewDemo()">デモ一覧へ</button></div></div>
+  <div class="card"><strong>新しい曲を作る</strong>
+    <div class="row"><input id="new-title" placeholder="曲名" maxlength="60">
+    <select id="new-mode"><option value="tsugihagi">つぎはぎモード（1人1セクション）</option>
+    <option value="solo">ソロモード（一人で全部）</option></select>
+    <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
+    <div class="row"><label class="small">コード進行プリセット
+    <select id="new-preset">${Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('')}</select></label>
+    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションにプリセットを繰り返し適用）</span></div>
+    <div class="row"><button class="primary" onclick="createSong()">曲を作る</button></div></div>
+  <h2>みんなの曲</h2>
+  ${songs.length ? songs.map(s => songCard(s, false)).join('') : '<p class="small">まだ曲がありません。最初の1曲を作ってみよう。</p>'}`;
+}
+window.createSong = async () => {
+  const preset = PRESETS[$('#new-preset').value];
+  const chords4 = [0,1,2,3].map(i => preset[i % preset.length]);
+  try {
+    const s = await api('/api/songs', {
+      title: $('#new-title').value, mode: $('#new-mode').value, bpm: Number($('#new-bpm').value),
+      sections: ['Aメロ','Bメロ','サビ'].map(name => ({ name, bars: 4, chords: chords4 })),
+    });
+    await loadSongs(); openSong(s.id);
+  } catch(e){ alert(e.message); }
+};
+function viewGallery(filter = 'all') {
+  stopPlay();
+  const pub = songs.filter(s => s.published && (filter === 'all' || s.mode === filter))
+    .sort((a, b) => b.likeCount - a.likeCount);
+  app.innerHTML = `<h2>ギャラリー（いいねランキング）</h2>
+  <div class="row">${[['all','すべて'],['solo','ソロ'],['tsugihagi','つぎはぎ']].map(([v,l]) =>
+    `<button class="${filter===v?'on':''}" onclick="viewGallery('${v}')">${l}</button>`).join('')}</div>
+  ${pub.length ? pub.map((s, i) => `<div class="small" style="margin-top:10px">${i+1}位</div>` + songCard(s, true)).join('')
+    : '<p class="small">公開中の曲はまだありません。</p>'}`;
+}
+window.viewGallery = viewGallery;
+window.playDemo = i => playSections(DEMOS[i].sections, DEMOS[i].bpm, {});
+function viewDemo() {
+  stopPlay();
+  app.innerHTML = `<h2>公式デモソング</h2>` + DEMOS.map((d, i) => `
+    <div class="card"><strong>${d.title}</strong> <span class="small">${d.desc} ／ BPM ${d.bpm}</span>
+    <div class="row"><button class="primary" onclick="playDemo(${i})">▶ 通して聞く</button>
+    <button onclick="stopPlay()">■ 止める</button></div>
+    ${d.sections.map((s, j) => `<div class="row"><span class="small">${s.name}</span>
+      ${s.chords.map(c => `<span class="chord">${c}</span>`).join('')}
+      <button onclick="playSections([DEMOS[${i}].sections[${j}]], DEMOS[${i}].bpm, {})">このセクションだけ</button></div>`).join('')}
+    </div>`).join('');
+}
+window.viewDemo = viewDemo;
+function viewTerms() {
+  stopPlay();
+  app.innerHTML = `<div class="card"><h2>利用規約・著作権</h2>
+  <p>・曲の著作権は、作った人たちに帰属します。つぎはぎモードで作られた曲は、担当したみんなの共同著作物です。</p>
+  <p>・アプリ内での再生やギャラリー公開のために必要な範囲で、運営側に曲の利用を許諾するものとします。</p>
+  <p>・他人の曲を真似した投稿、権利を侵害する投稿は禁止です。</p>
+  <p>・問題のある投稿は、運営側で削除できるものとします。</p>
+  <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  ({ home: viewHome, gallery: async () => { await loadSongs(); viewGallery(); }, demo: viewDemo, terms: viewTerms })[b.dataset.view]();
+});
+$('#foot-terms').onclick = e => { e.preventDefault(); viewTerms(); };
+</script>
+<script>
+'use strict';
+// ---------- 曲詳細 ----------
+let currentSong = null;
+window.openSong = async id => {
+  stopPlay(); await loadSongs();
+  const s = songs.find(x => x.id === id); if (!s) return viewHome();
+  currentSong = s;
+  const allDone = s.sections.every(x => x.assigneeName && x.done);
+  app.innerHTML = `
+  <div class="row"><button onclick="viewHome()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${modeBadge(s)}</div>
+  <p class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}
+  ${s.revealed ? '／ 答え合わせ済み' : '／ 他人の音符は答え合わせまで秘密です'}</p>
+  ${s.sections.map(sec => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(sec.name)}</strong>
+    <span class="small">${sec.assigneeName ? '担当：' + escHtml(sec.assigneeName) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
+    <div>${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
+    <div class="row">
+      ${!sec.assigneeName ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>` : ''}
+      ${sec.mine ? `<button class="primary" onclick="openEditor('${s.id}','${sec.id}')">作曲する</button>
+        <button onclick="toggleDone('${s.id}','${sec.id}',${!sec.done})">${sec.done ? '未完成に戻す' : '完成にする'}</button>
+        <button onclick="releaseSec('${s.id}','${sec.id}')">担当を外す</button>` : ''}
+      ${s.revealed && sec.notes ? `<button onclick="playOneSection('${s.id}','${sec.id}')">▶ このセクションを聞く</button>` : ''}
+    </div></div>`).join('')}
+  <div class="card"><div class="row">
+    ${!s.revealed ? `<button class="primary" ${allDone ? '' : 'disabled'} onclick="reveal('${s.id}')">🎉 答え合わせ</button>
+      <span class="small">${allDone ? '全員完成！開示できます' : '全セクション完成すると答え合わせできます'}</span>` : ''}
+    ${s.revealed ? `<button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : ''}
+    ${s.isCreator && s.revealed ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${s.isCreator ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
+  </div></div>`;
+};
+async function act(path, body, after) {
+  try { await api(path, body); await loadSongs(); after && after(); }
+  catch(e){ alert(e.message); }
+}
+window.claim = (sid, secid) => act(`/api/songs/${sid}/claim`, { sectionId: secid }, () => openSong(sid));
+window.releaseSec = (sid, secid) => { if (confirm('担当を外すと打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => openSong(sid)); };
+window.toggleDone = (sid, secid, done) => act(`/api/songs/${sid}/done`, { sectionId: secid, done }, () => openSong(sid));
+window.reveal = sid => act(`/api/songs/${sid}/reveal`, {}, () => openSong(sid));
+window.publishSong = (sid, published) => act(`/api/songs/${sid}/publish`, { published }, () => openSong(sid));
+window.deleteSong = sid => { if (confirm('この曲を削除しますか？')) act(`/api/songs/${sid}/delete`, {}, viewHome); };
+window.playOneSection = (sid, secid) => {
+  const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
+  playSections([sec], s.bpm, {});
+};
+
+// ---------- エディタ ----------
+const MEL_ROWS = []; for (let p = 84; p >= 60; p--) MEL_ROWS.push(p);
+const BASS_ROWS = []; for (let p = 55; p >= 36; p--) BASS_ROWS.push(p);
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const pitchName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
+let ed = null; // {song, sec, notes, tab, undoStack, redoStack}
+window.openEditor = (sid, secid) => {
+  stopPlay();
+  const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
+  const notes = sec.notes ? JSON.parse(JSON.stringify(sec.notes)) : { melody: [], bass: [], drums: [], timbre: 'piano' };
+  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [] };
+  renderEditor();
+};
+function edSnapshot() { ed.undo.push(JSON.stringify(ed.notes)); if (ed.undo.length > 50) ed.undo.shift(); ed.redo = []; }
+function renderEditor() {
+  const { song: s, sec, notes, tab } = ed;
+  const steps = sec.bars * 8;
+  const guideOn = localStorage.getItem('tsugi-guide') !== 'off';
+  const rows = tab === 'melody' ? MEL_ROWS : tab === 'bass' ? BASS_ROWS : ['kick','snare','hat'];
+  const has = (step, key) => tab === 'drums'
+    ? notes.drums.some(n => n.step === step && n.type === key)
+    : notes[tab].some(n => n.step === step && n.pitch === key);
+  let table = '<table class="seq">';
+  rows.forEach(key => {
+    table += `<tr><td class="lbl">${tab === 'drums' ? {kick:'キック',snare:'スネア',hat:'ハット'}[key] : pitchName(key)}</td>`;
+    for (let step = 0; step < steps; step++) {
+      table += `<td class="cell ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${has(step, key) ? 'note' : ''}"
+        data-step="${step}" data-key="${key}"></td>`;
+    }
+    table += '</tr>';
+  });
+  table += '</table>';
+  app.innerHTML = `
+  <div class="row"><button onclick="openSong('${s.id}')">← 戻る</button>
+    <h2 style="margin:0">${escHtml(s.title)} ／ ${escHtml(sec.name)}</h2></div>
+  <div class="row">${sec.chords.map((c, i) => `<button onclick="previewChord('${c}')">${i+1}小節目 ${c} 🔊</button>`).join('')}</div>
+  <div class="row">
+    ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
+      `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
+    <label class="small">音色 <select id="timbre">
+      ${[['piano','ピアノ風'],['square','ピコピコ'],['sine','やわらか'],['saw','シンセ']].map(([v,l]) =>
+        `<option value="${v}" ${notes.timbre===v?'selected':''}>${l}</option>`).join('')}</select></label>
+  </div>
+  <div class="grid-wrap">${table}</div>
+  <div class="row">
+    <button class="primary" onclick="playEditor()">▶ ループ再生</button>
+    <button onclick="stopPlay()">■ 止める</button>
+    <label class="small"><input type="checkbox" id="guide" ${guideOn ? 'checked' : ''}> ガイドコード（作曲中のみ）</label>
+    <label class="small"><input type="checkbox" id="metro"> メトロノーム</label>
+  </div>
+  <div class="row">
+    <button onclick="edUndo()">元に戻す</button><button onclick="edRedo()">やり直す</button>
+    <button onclick="copyBar()">1小節目を次にコピー</button>
+    ${tab === 'drums' ? '<button onclick="drumPattern()">ドラム基本パターン</button>' : ''}
+    <button onclick="clearTab()">このパートを消す</button>
+    <button class="primary" onclick="saveEditor()">保存する</button>
+    <span class="small" id="save-msg"></span>
+  </div>
+  <p class="small">マスをタップ／ドラッグで音符を置く・消す。ガイドコードは完成曲には入りません。</p>`;
+  $('#timbre').onchange = e => { notes.timbre = e.target.value; };
+  $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
+  // セル操作（ドラッグ対応）
+  let painting = null;
+  app.querySelectorAll('td.cell').forEach(td => {
+    const apply = () => {
+      const step = Number(td.dataset.step), key = tab === 'drums' ? td.dataset.key : Number(td.dataset.key);
+      const list = tab === 'drums' ? notes.drums : notes[tab];
+      const idx = list.findIndex(n => n.step === step && (tab === 'drums' ? n.type === key : n.pitch === key));
+      if (painting === 'add' && idx < 0) {
+        list.push(tab === 'drums' ? { step, type: key } : { step, pitch: key, len: 1 });
+        td.classList.add('note');
+        audio(); if (tab === 'drums') drum(key, AC.currentTime); else tone(key, AC.currentTime, 0.3, notes.timbre);
+      } else if (painting === 'erase' && idx >= 0) { list.splice(idx, 1); td.classList.remove('note'); }
+    };
+    td.addEventListener('pointerdown', e => {
+      e.preventDefault(); edSnapshot();
+      painting = td.classList.contains('note') ? 'erase' : 'add'; apply();
+    });
+    td.addEventListener('pointerenter', () => { if (painting) apply(); });
+  });
+  window.onpointerup = () => painting = null;
+}
+window.renderEditor = renderEditor;
+window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
+window.playEditor = () => {
+  playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
+    loop: true, guide: $('#guide').checked, metronome: $('#metro').checked,
+    onStep: (cur, si, local) => {
+      document.querySelectorAll('td.cell.playing').forEach(e => e.classList.remove('playing'));
+      document.querySelectorAll(`td.cell[data-step="${local}"]`).forEach(e => e.classList.add('playing'));
+    },
+  });
+};
+window.edUndo = () => { if (!ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); };
+window.edRedo = () => { if (!ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); };
+window.copyBar = () => {
+  edSnapshot();
+  ['melody','bass','drums'].forEach(part => {
+    const src = ed.notes[part].filter(n => n.step < 8);
+    for (let bar = 1; bar < ed.sec.bars; bar++) {
+      ed.notes[part] = ed.notes[part].filter(n => !(n.step >= bar * 8 && n.step < bar * 8 + 8));
+      src.forEach(n => ed.notes[part].push({ ...n, step: n.step + bar * 8 }));
+    }
+  });
+  renderEditor();
+};
+window.drumPattern = () => {
+  edSnapshot();
+  ed.notes.drums = [];
+  for (let bar = 0; bar < ed.sec.bars; bar++)
+    [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']].forEach(([o,t]) => ed.notes.drums.push({ step: bar * 8 + o, type: t }));
+  renderEditor();
+};
+window.clearTab = () => { edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); };
+window.saveEditor = async () => {
+  try {
+    await api(`/api/songs/${ed.song.id}/save`, { sectionId: ed.sec.id, notes: ed.notes });
+    $('#save-msg').textContent = '保存しました ✅';
+    await loadSongs();
+    const s = songs.find(x => x.id === ed.song.id);
+    ed.song = s; ed.sec = s.sections.find(x => x.id === ed.sec.id);
+  } catch(e){ alert(e.message); }
+};
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && ed && document.querySelector('table.seq')) {
+    e.preventDefault(); playTimer ? stopPlay() : playEditor();
+  }
+});
+viewHome();
+</script>
+</body></html>
