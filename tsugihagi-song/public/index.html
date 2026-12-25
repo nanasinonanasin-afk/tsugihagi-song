@@ -38,10 +38,34 @@ table.seq td.cell.note.t-piano{background:#ff9e7d}
 table.seq td.cell.note.t-square{background:#ff7eb6}
 table.seq td.cell.note.t-sine{background:#6bb8ff}
 table.seq td.cell.note.t-saw{background:#9b7bff}
+table.seq td.cell.note.t-strings{background:#7ed491}
+table.seq td.cell.note.t-organ{background:#c98a5e}
+table.seq td.cell.note.t-epiano{background:#4fd1c5}
+table.seq td.cell.note.t-koto{background:#f6c453}
+table.seq td.cell.note.t-shaku{background:#a8c686}
+table.seq td.cell.note.t-sub{background:#5b5bd6}
+table.seq td.cell.note.t-slap{background:#ff6b6b}
+table.seq td.cell.note.t-pulse{background:#e84393}
+table.seq td.cell.note.t-tri8{background:#00b894}
+table.seq td.cell.note.t-noise{background:#95a5a6}
 table.seq td.cell.sharp.note.t-piano{background:#e2703a}
 table.seq td.cell.sharp.note.t-square{background:#d94f8c}
 table.seq td.cell.sharp.note.t-sine{background:#3d8fd1}
 table.seq td.cell.sharp.note.t-saw{background:#7a5ae0}
+table.seq td.cell.sharp.note.t-strings{background:#4da85e}
+table.seq td.cell.sharp.note.t-organ{background:#a96f42}
+table.seq td.cell.sharp.note.t-epiano{background:#2aa79b}
+table.seq td.cell.sharp.note.t-koto{background:#d99e22}
+table.seq td.cell.sharp.note.t-shaku{background:#7d9b57}
+table.seq td.cell.sharp.note.t-sub{background:#3d3db8}
+table.seq td.cell.sharp.note.t-slap{background:#d94f4f}
+table.seq td.cell.sharp.note.t-pulse{background:#c2186b}
+table.seq td.cell.sharp.note.t-tri8{background:#008a6e}
+table.seq td.cell.sharp.note.t-noise{background:#6f7d7e}
+/* ドラムキットは枠の形で区別（標準=なし、電子=実線、ジャズ=点線、和太鼓=二重線） */
+table.seq td.cell.note.k-electronic{box-shadow:inset 0 0 0 2px #3a2e2a}
+table.seq td.cell.note.k-jazz{box-shadow:inset 0 0 0 2px #fff}
+table.seq td.cell.note.k-taiko{box-shadow:inset 0 0 0 2px #8a3324,inset 0 0 0 4px #ffd9a8}
 /* ドラムも種類ごとに色分け */
 table.seq td.cell.note.t-kick{background:#ff9e7d}
 table.seq td.cell.note.t-snare{background:#6bb8ff}
@@ -110,30 +134,155 @@ function audio() {
   return AC;
 }
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
-function tone(midi, at, dur, timbre, vol = 0.22) {
-  const ac = AC, o = ac.createOscillator(), g = ac.createGain();
-  o.type = { piano:'triangle', square:'square', sine:'sine', saw:'sawtooth' }[timbre] || 'triangle';
-  o.frequency.value = midiHz(midi);
-  g.gain.setValueAtTime(0, at);
-  g.gain.linearRampToValueAtTime(vol, at + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-  o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + 0.05);
+function noiseSource(ac, at, dur) {
+  const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+  const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+  return src;
 }
-function drum(kind, at) {
+function tone(midi, at, dur, timbre, vol = 0.22) {
+  const ac = AC, f = midiHz(midi), out = ac.createGain();
+  out.connect(ac.destination);
+  const env = (peak, attack, decayTo = 0.001, sustain = null) => {
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(peak, at + Math.max(0.003, attack));
+    if (sustain != null) {
+      g.gain.setTargetAtTime(sustain, at + attack, Math.max(0.03, dur / 4));
+      g.gain.setValueAtTime(sustain, Math.max(at + attack, at + dur - 0.03));
+      g.gain.linearRampToValueAtTime(0.0001, at + dur + 0.03);
+    } else {
+      g.gain.exponentialRampToValueAtTime(decayTo, at + dur);
+    }
+    g.connect(out); return g;
+  };
+  const osc = (type, freq, dest, detune = 0) => {
+    const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
+    o.connect(dest); o.start(at); o.stop(at + dur + 0.1); return o;
+  };
+  const filter = (type, freq, q = 0.7) => {
+    const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q;
+    fl.connect(out); return fl;
+  };
+  switch (timbre) {
+    case 'strings': { // デチューンしたノコギリ波2本＋ゆっくりした立ち上がり
+      const g = env(vol * 0.8, Math.min(0.12, dur * 0.35), 0.001, vol * 0.55);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = Math.min(3600, f * 6);
+      fl.connect(g); osc('sawtooth', f, fl, -7); osc('sawtooth', f, fl, 7); osc('sawtooth', f / 2, fl, 0);
+      break; }
+    case 'organ': { // 倍音を重ねた持続音
+      const g = env(vol * 0.75, 0.015, 0.001, vol * 0.65);
+      [[1,1],[2,0.5],[3,0.25],[4,0.15]].forEach(([m,a]) => {
+        const hg = ac.createGain(); hg.gain.value = a; hg.connect(g); osc('sine', f * m, hg);
+      });
+      break; }
+    case 'epiano': { // エレピ：澄んだ基音＋ベルのような倍音、軽いトレモロ
+      const g = env(vol, 0.005);
+      osc('sine', f, g);
+      const hg = ac.createGain(); hg.gain.setValueAtTime(vol * 0.35, at);
+      hg.gain.exponentialRampToValueAtTime(0.001, at + Math.min(dur, 0.25)); hg.connect(out);
+      osc('sine', f * 3.01, hg);
+      const lfo = ac.createOscillator(), lg = ac.createGain();
+      lfo.frequency.value = 4.5; lg.gain.value = vol * 0.08;
+      lfo.connect(lg); lg.connect(g.gain); lfo.start(at); lfo.stop(at + dur + 0.1);
+      break; }
+    case 'koto': { // 琴風：強い撥弦＋フィルターが閉じていく
+      const g = env(vol * 1.1, 0.003);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 2;
+      fl.frequency.setValueAtTime(Math.min(6000, f * 10), at);
+      fl.frequency.exponentialRampToValueAtTime(Math.max(400, f * 1.5), at + dur);
+      fl.connect(g);
+      const o = osc('sawtooth', f * 1.01, fl);
+      o.frequency.exponentialRampToValueAtTime(f, at + 0.05);
+      break; }
+    case 'shaku': { // 尺八風：息のノイズ＋ビブラート
+      const g = env(vol * 0.85, Math.min(0.09, dur * 0.3), 0.001, vol * 0.6);
+      const o = osc('triangle', f, g);
+      const vib = ac.createOscillator(), vg = ac.createGain();
+      vib.frequency.value = 5; vg.gain.setValueAtTime(0, at);
+      vg.gain.linearRampToValueAtTime(f * 0.008, at + Math.min(dur, 0.35));
+      vib.connect(vg); vg.connect(o.frequency); vib.start(at); vib.stop(at + dur + 0.1);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 1.2;
+      const ng = ac.createGain(); ng.gain.value = vol * 0.12;
+      const ns = noiseSource(ac, at, dur + 0.1); ns.connect(bp); bp.connect(ng); ng.connect(out);
+      ns.start(at); ns.stop(at + dur + 0.1);
+      break; }
+    case 'sub': { // 808系サブベース：音程が落ちて長く伸びるサイン波
+      const g = env(vol * 1.5, 0.004);
+      const o = osc('sine', f, g);
+      o.frequency.setValueAtTime(f * 1.6, at);
+      o.frequency.exponentialRampToValueAtTime(f, at + 0.09);
+      const hg = ac.createGain(); hg.gain.setValueAtTime(vol * 0.25, at);
+      hg.gain.exponentialRampToValueAtTime(0.001, at + 0.05); hg.connect(out);
+      osc('triangle', f * 2, hg);
+      break; }
+    case 'slap': { // スラップベース風：鋭いアタック＋フィルターの開閉
+      const g = env(vol * 1.2, 0.003);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 4;
+      fl.frequency.setValueAtTime(3200, at);
+      fl.frequency.exponentialRampToValueAtTime(500, at + Math.min(dur, 0.18));
+      fl.connect(g); osc('sawtooth', f, fl);
+      const ng = ac.createGain(); ng.gain.setValueAtTime(vol * 0.4, at);
+      ng.gain.exponentialRampToValueAtTime(0.001, at + 0.03); ng.connect(out);
+      const ns = noiseSource(ac, at, 0.05); ns.connect(ng); ns.start(at); ns.stop(at + 0.05);
+      break; }
+    case 'pulse': { // 8bit矩形波（細いパルス波）：倍音を足して矩形らしく
+      const g = env(vol * 0.7, 0.003, 0.001, vol * 0.55);
+      osc('square', f, g);
+      const hg = ac.createGain(); hg.gain.value = 0.35; hg.connect(g); osc('square', f * 2, hg);
+      break; }
+    case 'tri8': { // 8bit三角波：ファミコンのベースのような丸くて太い三角波
+      const g = env(vol * 1.15, 0.003, 0.001, vol * 0.95);
+      osc('triangle', f, g);
+      const hg = ac.createGain(); hg.gain.value = 0.12; hg.connect(g); osc('sine', f * 2, hg);
+      break; }
+    case 'noise': { // 8bitノイズ：音程に合わせたバンドパスノイズ
+      const g = env(vol * 0.8, 0.003, 0.001, vol * 0.6);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
+      bp.frequency.value = Math.min(9000, Math.max(300, f * 2)); bp.Q.value = 1.5;
+      bp.connect(g);
+      const ns = noiseSource(ac, at, dur + 0.1); ns.connect(bp); ns.start(at); ns.stop(at + dur + 0.1);
+      break; }
+    default: { // piano / square（ピコピコ）/ sine（やわらか）/ saw（シンセ）
+      const g = env(vol, 0.01);
+      osc({ piano:'triangle', square:'square', sine:'sine', saw:'sawtooth' }[timbre] || 'triangle', f, g);
+    }
+  }
+}
+function drum(kind, at, kit = 'standard') {
   const ac = AC;
-  if (kind === 'kick') {
+  const hit = (type, f0, f1, dur, vol) => {
     const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.setValueAtTime(150, at); o.frequency.exponentialRampToValueAtTime(45, at + 0.12);
-    g.gain.setValueAtTime(0.5, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
-    o.connect(g).connect(ac.destination); o.start(at); o.stop(at + 0.2);
-  } else {
-    const len = ac.sampleRate * (kind === 'snare' ? 0.12 : 0.04);
-    const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const s = ac.createBufferSource(); s.buffer = buf;
-    const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = kind === 'snare' ? 1200 : 7000;
-    const g = ac.createGain(); g.gain.value = kind === 'snare' ? 0.35 : 0.15;
-    s.connect(f).connect(g).connect(ac.destination); s.start(at);
+    o.type = type; o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + 0.05);
+  };
+  const noiseHit = (dur, vol, filterType, freq, q = 0.7) => {
+    const buf = ac.createBuffer(1, Math.max(1, ac.sampleRate * dur), ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const fl = ac.createBiquadFilter(); fl.type = filterType; fl.frequency.value = freq; fl.Q.value = q;
+    const g = ac.createGain(); g.gain.value = vol;
+    src.connect(fl).connect(g).connect(ac.destination); src.start(at);
+  };
+  if (kit === 'electronic') { // 808/909風
+    if (kind === 'kick') hit('sine', 190, 38, 0.42, 0.55);
+    else if (kind === 'snare') { noiseHit(0.16, 0.32, 'bandpass', 1800, 0.8); hit('triangle', 210, 150, 0.09, 0.18); }
+    else noiseHit(0.05, 0.13, 'highpass', 8500);
+  } else if (kit === 'jazz') { // ブラシ風で柔らかく
+    if (kind === 'kick') hit('sine', 110, 55, 0.14, 0.32);
+    else if (kind === 'snare') noiseHit(0.28, 0.2, 'lowpass', 4200);
+    else noiseHit(0.09, 0.08, 'highpass', 6000);
+  } else if (kit === 'taiko') { // 和太鼓風：キック=ドン、スネア=カッ（縁）、ハット=締太鼓
+    if (kind === 'kick') { hit('sine', 105, 52, 0.5, 0.6); noiseHit(0.06, 0.12, 'lowpass', 900); }
+    else if (kind === 'snare') { noiseHit(0.045, 0.3, 'bandpass', 2600, 4); hit('square', 900, 700, 0.03, 0.06); }
+    else { hit('sine', 420, 300, 0.12, 0.22); noiseHit(0.03, 0.1, 'highpass', 5000); }
+  } else { // standard（従来どおり）
+    if (kind === 'kick') hit('sine', 150, 45, 0.15, 0.5);
+    else if (kind === 'snare') noiseHit(0.12, 0.35, 'highpass', 1200);
+    else noiseHit(0.04, 0.15, 'highpass', 7000);
   }
 }
 const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:[67,71,74], A:[69,73,76], B:[71,75,78],
@@ -158,7 +307,7 @@ function playSections(sections, bpm, opts = {}) {
       const local = step - offsets[si], sec = sections[si], notes = sec.notes || {};
       (notes.melody || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || notes.timbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
       (notes.bass || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
-      (notes.drums || []).filter(n => n.step === local).forEach(n => drum(n.type, nextAt));
+      (notes.drums || []).filter(n => n.step === local).forEach(n => drum(n.type, nextAt, n.kit || 'standard'));
       if (opts.guide && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
       if (opts.metronome && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
       const cur = step, delay = Math.max(0, (nextAt - AC.currentTime) * 1000);
@@ -309,7 +458,7 @@ function songCard(s, inGallery) {
   const done = s.sections.filter(x => x.done).length;
   return `<div class="card">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
-    <span>${modeBadge(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}</span></span></div>
+    <span>${modeBadge(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     <div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>
     <div class="row">
       <button onclick="openSong('${s.id}')">開く</button>
@@ -361,14 +510,43 @@ window.createSong = async () => {
     await loadSongs(); openSong(s.id);
   } catch(e){ alert(e.message); }
 };
-function viewGallery(filter = 'all') {
+// ギャラリーの表示状態（いいね操作で再描画しても並び・ランダム結果を保つ）
+let galleryFilter = 'all', gallerySort = 'likes', galleryRandomIds = null;
+function viewGallery(filter, sort, reshuffle) {
   stopPlay();
-  const pub = songs.filter(s => s.published && (filter === 'all' || s.mode === filter))
-    .sort((a, b) => b.likeCount - a.likeCount);
-  app.innerHTML = `<h2>ギャラリー（いいねランキング）</h2>
+  if (filter) { if (filter !== galleryFilter) galleryRandomIds = null; galleryFilter = filter; }
+  if (sort) { if (sort !== gallerySort) galleryRandomIds = null; gallerySort = sort; }
+  if (reshuffle) galleryRandomIds = null;
+  const pub = songs.filter(s => s.published && (galleryFilter === 'all' || s.mode === galleryFilter));
+  let list, heading, note = '';
+  if (gallerySort === 'new') {
+    heading = 'ギャラリー（新着順）';
+    list = [...pub].sort((a, b) => (b.publishedAt || b.createdAt) - (a.publishedAt || a.createdAt));
+  } else if (gallerySort === 'random') {
+    heading = 'ギャラリー（ランダムピックアップ）';
+    if (!galleryRandomIds) {
+      const shuffled = [...pub];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      galleryRandomIds = shuffled.slice(0, 10).map(s => s.id);
+    }
+    const byId = new Map(pub.map(s => [s.id, s]));
+    list = galleryRandomIds.map(id => byId.get(id)).filter(Boolean);
+    note = `<div class="row"><span class="small">公開曲からランダムに${list.length}曲ピックアップ中</span>
+      <button onclick="viewGallery(null,null,true)">🔀 シャッフルし直す</button></div>`;
+  } else {
+    heading = 'ギャラリー（いいねランキング）';
+    list = [...pub].sort((a, b) => b.likeCount - a.likeCount || (b.publishedAt || b.createdAt) - (a.publishedAt || a.createdAt));
+  }
+  app.innerHTML = `<h2>${heading}</h2>
+  <div class="row">${[['likes','❤️ いいねランキング'],['new','🆕 新着順'],['random','🎲 ランダム10曲']].map(([v,l]) =>
+    `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}')">${l}</button>`).join('')}</div>
   <div class="row">${[['all','すべて'],['solo','ソロ'],['tsugihagi','つぎはぎ']].map(([v,l]) =>
-    `<button class="${filter===v?'on':''}" onclick="viewGallery('${v}')">${l}</button>`).join('')}</div>
-  ${pub.length ? pub.map((s, i) => `<div class="small" style="margin-top:10px">${i+1}位</div>` + songCard(s, true)).join('')
+    `<button class="${galleryFilter===v?'on':''}" onclick="viewGallery('${v}')">${l}</button>`).join('')}</div>
+  ${note}
+  ${list.length ? list.map((s, i) => (gallerySort === 'likes' ? `<div class="small" style="margin-top:10px">${i+1}位</div>` : '') + songCard(s, true)).join('')
     : '<p class="small">公開中の曲はまだありません。</p>'}`;
 }
 window.viewGallery = viewGallery;
@@ -376,7 +554,7 @@ window.playDemo = i => playSections(DEMOS[i].sections, DEMOS[i].bpm, {});
 function viewDemo() {
   stopPlay();
   app.innerHTML = `<h2>公式デモソング</h2>` + DEMOS.map((d, i) => `
-    <div class="card"><strong>${d.title}</strong> <span class="small">${d.desc} ／ BPM ${d.bpm}</span>
+    <div class="card"><strong>${d.title}</strong><span class="small">${d.desc} ／ BPM ${d.bpm}</span>
     <div class="row"><button class="primary" onclick="playDemo(${i})">▶ 通して聞く</button>
     <button onclick="stopPlay()">■ 止める</button></div>
     ${d.sections.map((s, j) => `<div class="row"><span class="small">${s.name}</span>
@@ -452,7 +630,14 @@ const BASS_ROWS = []; for (let p = 55; p >= 36; p--) BASS_ROWS.push(p);
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const pitchName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
 const isSharp = p => NOTE_NAMES[p % 12].includes('#'); // C# D# F# G# A#
-const TIMBRES = [['piano','ピアノ風','#ff9e7d'],['square','ピコピコ','#ff7eb6'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff']];
+const TIMBRE_GROUPS = [
+  ['基本', [['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6']]],
+  ['バンド・鍵盤', [['strings','ストリングス','#7ed491'],['organ','オルガン','#c98a5e'],['epiano','エレピ','#4fd1c5'],['slap','スラップ','#ff6b6b'],['sub','808サブ','#5b5bd6']]],
+  ['和風', [['koto','琴風','#f6c453'],['shaku','尺八風','#a8c686']]],
+  ['8bit', [['pulse','8bit矩形','#e84393'],['tri8','8bit三角','#00b894'],['noise','8bitノイズ','#95a5a6']]],
+];
+const TIMBRES = TIMBRE_GROUPS.flatMap(([, list]) => list);
+const DRUM_KITS = [['standard','標準'],['electronic','電子'],['jazz','ジャズ'],['taiko','和太鼓風']];
 const DRUM_COLORS = { kick:'#ff9e7d', snare:'#6bb8ff', hat:'#ffd166' };
 // 音符の音色。旧データ（音色なし）は従来どおり：メロディはセクションの音色、ベースは「やわらか」
 const noteTimbre = (tab, n, notes) => n.timbre || (tab === 'bass' ? 'sine' : (notes.timbre || 'piano'));
@@ -462,7 +647,7 @@ window.openEditor = (sid, secid) => {
   stopPlay();
   const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
   const notes = sec.notes ? JSON.parse(JSON.stringify(sec.notes)) : { melody: [], bass: [], drums: [], timbre: 'piano' };
-  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [],
+  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [], drumKit: 'standard',
          timbres: { melody: notes.timbre || 'piano', bass: 'sine' } };
   renderEditor();
 };
@@ -486,8 +671,9 @@ function renderEditor() {
     for (let step = 0; step < steps; step++) {
       const n = findNote(step, key);
       const t = n ? (tab === 'drums' ? key : noteTimbre(tab, n, notes)) : '';
-      table += `<td class="cell ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t : ''}"
-        data-step="${step}" data-key="${key}" data-timbre="${t}"></td>`;
+      const kit = n && tab === 'drums' ? (n.kit || 'standard') : '';
+      table += `<td class="cell ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t + (kit && kit !== 'standard' ? ' k-' + kit : '') : ''}"
+        data-step="${step}" data-key="${key}" data-timbre="${t}" data-kit="${kit}"></td>`;
     }
     table += '</tr>';
   });
@@ -501,13 +687,17 @@ function renderEditor() {
       `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
     ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>` : ''}
   </div>
-  ${tab !== 'drums' ? `<div class="row"><span class="small">置く音色（音符ごとに選べます）：</span>
-    ${TIMBRES.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}"
+  ${tab !== 'drums' ? TIMBRE_GROUPS.map(([gname, list]) => `<div class="row"><span class="small">${gname}：</span>
+    ${list.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}"
       style="background:${c}" onclick="setTimbre('${v}')">${l}</button>`).join('')}
+    </div>`).join('')
+  : `<div class="row"><span class="small">置くドラムキット（音符ごとに選べます）：</span>
+    ${DRUM_KITS.map(([v,l]) => `<button class="timbre-btn ${ed.drumKit===v?'on':''}" data-kit-btn="${v}"
+      onclick="setDrumKit('${v}')">${l}</button>`).join('')}
     </div>
-  <div class="row small">色の凡例：${TIMBRES.map(([v,l,c]) => `<span class="legend"><i style="background:${c}"></i>${l}</span>`).join('')}</div>`
-  : `<div class="row small">色の凡例：${[['kick','キック'],['snare','スネア'],['hat','ハット']].map(([v,l]) =>
-      `<span class="legend"><i style="background:${DRUM_COLORS[v]}"></i>${l}</span>`).join('')}</div>`}
+  <div class="row small">色の凡例：${[['kick','キック／ドン'],['snare','スネア／カッ'],['hat','ハット／締太鼓']].map(([v,l]) =>
+      `<span class="legend"><i style="background:${DRUM_COLORS[v]}"></i>${l}</span>`).join('')}
+    <span class="small">枠でキットを区別：なし=標準、黒枠=電子、白枠=ジャズ、二重枠=和太鼓風。違うキットを選んで既にある音符をタップすると塗り替わります。</span></div>`}
   <div class="grid-wrap">${table}</div>
   <div class="row">
     <button class="primary" onclick="playEditor()">▶ ループ再生</button>
@@ -529,10 +719,12 @@ function renderEditor() {
   $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
   // セル操作（ドラッグ対応）
   let painting = null;
-  const setCellTimbre = (td, t) => {
-    td.classList.remove('t-piano','t-square','t-sine','t-saw','t-kick','t-snare','t-hat');
-    if (t) td.classList.add('note', 't-' + t); else td.classList.remove('note');
+  const setCellTimbre = (td, t, kit) => {
+    [...td.classList].filter(c => c.startsWith('t-') || c.startsWith('k-')).forEach(c => td.classList.remove(c));
+    if (t) { td.classList.add('note', 't-' + t); if (kit && kit !== 'standard') td.classList.add('k-' + kit); }
+    else td.classList.remove('note');
     td.dataset.timbre = t || '';
+    td.dataset.kit = kit || '';
   };
   app.querySelectorAll('td.cell').forEach(td => {
     const apply = () => {
@@ -542,7 +734,10 @@ function renderEditor() {
       if (painting === 'erase') {
         if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); }
       } else if (tab === 'drums') {
-        if (idx < 0) { list.push({ step, type: key }); setCellTimbre(td, key); audio(); drum(key, AC.currentTime); }
+        if (idx < 0) { list.push({ step, type: key, kit: ed.drumKit }); setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); }
+        else if ((list[idx].kit || 'standard') !== ed.drumKit) {
+          list[idx].kit = ed.drumKit; setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit);
+        }
       } else if (idx < 0) {
         list.push({ step, pitch: key, len: 1, timbre: curTimbre() });
         setCellTimbre(td, curTimbre());
@@ -558,7 +753,8 @@ function renderEditor() {
       e.preventDefault(); edSnapshot();
       // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
       painting = !td.classList.contains('note') ? 'add'
-        : (tab === 'drums' || td.dataset.timbre === curTimbre()) ? 'erase' : 'paint';
+        : tab === 'drums' ? ((td.dataset.kit || 'standard') === ed.drumKit ? 'erase' : 'paint')
+        : td.dataset.timbre === curTimbre() ? 'erase' : 'paint';
       apply();
     });
     td.addEventListener('pointerenter', () => { if (painting) apply(); });
@@ -570,6 +766,12 @@ window.setTimbre = v => {
   ed.timbres[ed.tab] = v;
   document.querySelectorAll('[data-timbre-btn]').forEach(b => b.classList.toggle('on', b.dataset.timbreBtn === v));
   audio(); tone(ed.tab === 'bass' ? 43 : 72, AC.currentTime, 0.35, v); // 試聴
+};
+window.setDrumKit = v => {
+  ed.drumKit = v;
+  document.querySelectorAll('[data-kit-btn]').forEach(b => b.classList.toggle('on', b.dataset.kitBtn === v));
+  audio(); drum('kick', AC.currentTime, v); setTimeout(() => drum('snare', AC.currentTime, v), 180);
+  setTimeout(() => drum('hat', AC.currentTime, v), 360); // 試聴
 };
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
 window.playEditor = () => {
@@ -598,7 +800,7 @@ window.drumPattern = () => {
   edSnapshot();
   ed.notes.drums = [];
   for (let bar = 0; bar < ed.sec.bars; bar++)
-    [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']].forEach(([o,t]) => ed.notes.drums.push({ step: bar * 8 + o, type: t }));
+    [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']].forEach(([o,t]) => ed.notes.drums.push({ step: bar * 8 + o, type: t, kit: ed.drumKit }));
   renderEditor();
 };
 window.clearTab = () => { edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); };

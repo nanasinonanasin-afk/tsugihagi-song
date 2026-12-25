@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS likes (
   PRIMARY KEY (song_id, user_token)
 );
 `);
+// 既存DBへのマイグレーション：ギャラリー新着順用の公開日時
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'published_at')) {
+  db.exec('ALTER TABLE songs ADD COLUMN published_at INTEGER');
+}
 
 const id = () => crypto.randomUUID();
 const esc = (s, max = 100) => String(s ?? '').slice(0, max).trim();
@@ -42,7 +46,10 @@ function songView(song, token) {
     id: song.id, title: song.title, mode: song.mode, bpm: song.bpm,
     creatorName: song.creator_name, isCreator: song.creator_token === token,
     revealed: !!song.revealed, published: !!song.published,
-    createdAt: song.created_at, likeCount, liked,
+    createdAt: song.created_at,
+    // 公開日時が無い既存の公開曲は作成日時で代用し、新着順でも埋もれないようにする
+    publishedAt: song.published ? (song.published_at || song.created_at) : null,
+    likeCount, liked,
     sections: sections.map(s => {
       const mine = s.assignee_token && s.assignee_token === token;
       return {
@@ -57,8 +64,9 @@ function songView(song, token) {
 const getSong = sid => db.prepare('SELECT * FROM songs WHERE id=?').get(sid);
 
 // 保存される音符データの検証。音色は音符ごとに持てる（旧データの音色なしもそのまま通る）
-const TIMBRES = ['piano', 'square', 'sine', 'saw'];
+const TIMBRES = ['piano', 'square', 'sine', 'saw', 'strings', 'organ', 'epiano', 'koto', 'shaku', 'sub', 'slap', 'pulse', 'tri8', 'noise'];
 const DRUM_TYPES = ['kick', 'snare', 'hat'];
+const DRUM_KITS = ['standard', 'electronic', 'jazz', 'taiko'];
 function sanitizeNotes(raw, bars) {
   const maxStep = bars * 8;
   const pitched = list => (Array.isArray(list) ? list : []).slice(0, 4000)
@@ -70,11 +78,16 @@ function sanitizeNotes(raw, bars) {
         len: Math.min(32, Math.max(1, Math.floor(n.len) || 1)),
       };
       if (TIMBRES.includes(n.timbre)) note.timbre = n.timbre;
+      if (Number.isFinite(n.vol)) note.vol = Math.min(0.5, Math.max(0, n.vol));
       return note;
     });
   const drums = (Array.isArray(raw && raw.drums) ? raw.drums : []).slice(0, 4000)
     .filter(n => n && Number.isFinite(n.step) && DRUM_TYPES.includes(n.type))
-    .map(n => ({ step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))), type: n.type }));
+    .map(n => {
+      const d = { step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))), type: n.type };
+      if (DRUM_KITS.includes(n.kit)) d.kit = n.kit;
+      return d;
+    });
   return {
     melody: pitched(raw && raw.melody),
     bass: pitched(raw && raw.bass),
@@ -117,7 +130,7 @@ const server = http.createServer(async (req, res) => {
         const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
         if (!secs.length) return send(res, 400, { error: 'sections required' });
         const sid = id();
-        db.prepare('INSERT INTO songs VALUES (?,?,?,?,?,?,?,?,?)')
+        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
           .run(sid, title, mode, bpm, token, name, 0, 0, Date.now());
         const ins = db.prepare('INSERT INTO sections VALUES (?,?,?,?,?,?,?,?,?,?)');
         secs.forEach((s, i) => {
@@ -166,7 +179,12 @@ const server = http.createServer(async (req, res) => {
         } else if (action === 'publish') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが公開できます' });
           if (body.published && !song.revealed) return send(res, 409, { error: '答え合わせ済みの曲だけ公開できます' });
-          db.prepare('UPDATE songs SET published=? WHERE id=?').run(body.published ? 1 : 0, song.id);
+          if (body.published) {
+            // 新たに公開したときだけ公開日時を更新（再公開で新着に上がる）
+            if (!song.published) db.prepare('UPDATE songs SET published=1, published_at=? WHERE id=?').run(Date.now(), song.id);
+          } else {
+            db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
+          }
         } else if (action === 'like') {
           if (!song.published) return send(res, 409, { error: '公開中の曲だけいいねできます' });
           if (song.creator_token === token) return send(res, 409, { error: '自分の曲にはいいねできません' });
