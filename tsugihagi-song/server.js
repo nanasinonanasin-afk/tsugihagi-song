@@ -56,6 +56,33 @@ function songView(song, token) {
 }
 const getSong = sid => db.prepare('SELECT * FROM songs WHERE id=?').get(sid);
 
+// 保存される音符データの検証。音色は音符ごとに持てる（旧データの音色なしもそのまま通る）
+const TIMBRES = ['piano', 'square', 'sine', 'saw'];
+const DRUM_TYPES = ['kick', 'snare', 'hat'];
+function sanitizeNotes(raw, bars) {
+  const maxStep = bars * 8;
+  const pitched = list => (Array.isArray(list) ? list : []).slice(0, 4000)
+    .filter(n => n && Number.isFinite(n.step) && Number.isFinite(n.pitch))
+    .map(n => {
+      const note = {
+        step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))),
+        pitch: Math.min(127, Math.max(0, Math.floor(n.pitch))),
+        len: Math.min(32, Math.max(1, Math.floor(n.len) || 1)),
+      };
+      if (TIMBRES.includes(n.timbre)) note.timbre = n.timbre;
+      return note;
+    });
+  const drums = (Array.isArray(raw && raw.drums) ? raw.drums : []).slice(0, 4000)
+    .filter(n => n && Number.isFinite(n.step) && DRUM_TYPES.includes(n.type))
+    .map(n => ({ step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))), type: n.type }));
+  return {
+    melody: pitched(raw && raw.melody),
+    bass: pitched(raw && raw.bass),
+    drums,
+    timbre: TIMBRES.includes(raw && raw.timbre) ? raw.timbre : 'piano',
+  };
+}
+
 function send(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -125,7 +152,7 @@ const server = http.createServer(async (req, res) => {
           db.prepare('UPDATE sections SET assignee_token=NULL, assignee_name=NULL, done=0, notes=NULL WHERE id=?').run(sec.id);
         } else if (action === 'save') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが保存できます' });
-          db.prepare('UPDATE sections SET notes=? WHERE id=?').run(JSON.stringify(body.notes || {}), sec.id);
+          db.prepare('UPDATE sections SET notes=? WHERE id=?').run(JSON.stringify(sanitizeNotes(body.notes, sec.bars)), sec.id);
         } else if (action === 'done') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが変更できます' });
           db.prepare('UPDATE sections SET done=? WHERE id=?').run(body.done ? 1 : 0, sec.id);

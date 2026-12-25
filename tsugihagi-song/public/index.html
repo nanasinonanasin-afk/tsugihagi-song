@@ -21,14 +21,40 @@ main{max-width:960px;margin:0 auto;padding:8px 14px 60px}
 .badge{display:inline-block;background:#ffe0ec;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
 .badge.blue{background:#d6ecff}.badge.green{background:#d9f5d0}
 input,select{font:inherit;padding:7px 10px;border:2px solid #e3c39a;border-radius:10px;background:#fff}
-.grid-wrap{overflow-x:auto;padding-bottom:6px}
+.grid-wrap{overflow:auto;padding-bottom:6px;max-height:72vh;-webkit-overflow-scrolling:touch}
 table.seq{border-collapse:separate;border-spacing:2px}
-table.seq td.cell{width:26px;height:22px;min-width:26px;background:#fff;border:1px solid #ecd9bd;border-radius:5px;cursor:pointer;padding:0}
+table.seq td.cell{width:26px;height:20px;min-width:26px;background:#fff;border:1px solid #ecd9bd;border-radius:5px;cursor:pointer;padding:0;touch-action:manipulation}
 table.seq td.cell.bar-start{border-left:3px solid #d9a066}
 table.seq td.cell.beat{background:#fdf3e3}
+/* ＃（黒鍵）の行：ピアノの黒鍵みたいに暗くして見分けやすく */
+table.seq td.cell.sharp{background:#57453d;border-color:#3a2e2a}
+table.seq td.cell.sharp.beat{background:#665249}
+table.seq td.cell.sharp.bar-start{border-left:3px solid #ffb37d}
+table.seq td.cell.c-row{border-top:2px solid #d9a066}
 table.seq td.cell.note{background:#ff9e7d}
+table.seq td.cell.sharp.note{background:#e2703a;box-shadow:inset 0 0 0 2px #ffd9a8}
+/* 音色ごとの色：ピアノ=オレンジ、ピコピコ=ピンク、やわらか=青、シンセ=紫 */
+table.seq td.cell.note.t-piano{background:#ff9e7d}
+table.seq td.cell.note.t-square{background:#ff7eb6}
+table.seq td.cell.note.t-sine{background:#6bb8ff}
+table.seq td.cell.note.t-saw{background:#9b7bff}
+table.seq td.cell.sharp.note.t-piano{background:#e2703a}
+table.seq td.cell.sharp.note.t-square{background:#d94f8c}
+table.seq td.cell.sharp.note.t-sine{background:#3d8fd1}
+table.seq td.cell.sharp.note.t-saw{background:#7a5ae0}
+/* ドラムも種類ごとに色分け */
+table.seq td.cell.note.t-kick{background:#ff9e7d}
+table.seq td.cell.note.t-snare{background:#6bb8ff}
+table.seq td.cell.note.t-hat{background:#ffd166}
+.timbre-btn{border-width:3px}
+.timbre-btn.on{outline:3px solid #3a2e2a;font-weight:bold}
+.legend{display:inline-flex;gap:4px;align-items:center;margin-right:10px}
+.legend i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.25)}
 table.seq td.cell.playing{outline:2px solid #e2703a}
-table.seq td.lbl{font-size:11px;text-align:right;padding-right:6px;white-space:nowrap;color:#8a6a4a}
+table.seq td.lbl{font-size:11px;text-align:right;padding-right:6px;white-space:nowrap;color:#8a6a4a;
+  position:sticky;left:0;background:rgba(255,248,239,.96);z-index:1;border-radius:5px}
+table.seq td.lbl.sharp{color:#fff;background:#3a2e2a;font-weight:bold}
+table.seq td.lbl.c-row{color:#c45a1e;font-weight:bold}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .small{font-size:13px;color:#7a5c42}
 footer{text-align:center;padding:20px;font-size:13px}
@@ -130,8 +156,8 @@ function playSections(sections, bpm, opts = {}) {
       const si = sections.findIndex((s, i) => step >= offsets[i] && step < offsets[i] + s.bars * 8);
       if (si < 0) { if (opts.loop) { step = 0; continue; } stopPlay(); opts.onEnd && opts.onEnd(); return; }
       const local = step - offsets[si], sec = sections[si], notes = sec.notes || {};
-      (notes.melody || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, notes.timbre || 'piano'));
-      (notes.bass || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, 'sine', 0.3));
+      (notes.melody || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || notes.timbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
+      (notes.bass || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
       (notes.drums || []).filter(n => n.step === local).forEach(n => drum(n.type, nextAt));
       if (opts.guide && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
       if (opts.metronome && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
@@ -145,31 +171,133 @@ function playSections(sections, bpm, opts = {}) {
 <script>
 'use strict';
 // ---------- デモソング ----------
-function demoNotes(mel, bassRoot, drumPattern, timbre) {
-  const melody = mel.map(([step, pitch, len]) => ({ step, pitch, len: len || 1 }));
-  const bass = [], drums = [];
-  for (let bar = 0; bar < 4; bar++) {
-    const r = bassRoot[bar];
-    [0, 4].forEach(o => bass.push({ step: bar * 8 + o, pitch: r, len: 2 }));
-    bass.push({ step: bar * 8 + 6, pitch: r + 7, len: 1 });
-    drumPattern.forEach(([o, t]) => drums.push({ step: bar * 8 + o, type: t }));
-  }
-  return { melody, bass, drums, timbre };
+// 音符ごとの音色と♯を活かした公式デモ。主旋律・伴奏・装飾・ベース・ドラムを分けて鳴らす。
+// lead: [step, pitch, len, timbre, vol]（stepは8分音符単位、4小節=32step）
+function demoVoicing(chord) {
+  return [...new Set((CHORD_TONES[chord] || CHORD_TONES.C).map(p => {
+    while (p < 60) p += 12;
+    while (p > 71) p -= 12;
+    return p;
+  }))].sort((a, b) => a - b);
 }
-const POP_DRUMS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']];
+function demoSection(name, chords, opt) {
+  const melody = opt.lead.map(([step, pitch, len, timbre, vol]) =>
+    ({ step, pitch, len: len || 1, timbre: timbre || 'piano', vol: vol == null ? 0.22 : vol }));
+  const bass = [], drums = [];
+  const arpSteps = { pop:[0,2,4,6], popDense:[0,1,2,3,4,5,6,7], ballad:[0,3,6], balladChorus:[0,2,4,6], dance:[0,1,2,3,4,5,6,7] }[opt.arpStyle] || [];
+  const arpPattern = [0,1,2,1,0,1,2,1];
+  chords.forEach((chord, bar) => {
+    const base = bar * 8, tones = demoVoicing(chord), root = opt.bassRoots[bar];
+    const minor = chord.endsWith('m'), third = minor ? 3 : 4;
+    // 伴奏（コードトーンのアルペジオ）。主旋律と同音・同タイミングのものは省く。
+    arpSteps.forEach((o, i) => {
+      const pitch = tones[arpPattern[i % arpPattern.length] % tones.length] + (opt.arpStyle === 'dance' ? 12 : 0);
+      if (!melody.some(n => n.step === base + o && n.pitch === pitch)) {
+        melody.push({ step: base + o, pitch, len: 1, timbre: opt.arpTimbre, vol: opt.arpVol });
+      }
+    });
+    // ベース
+    const nextRoot = opt.bassRoots[bar + 1];
+    const approach = nextRoot == null ? null : (nextRoot - 1 >= 36 ? nextRoot - 1 : nextRoot + 1);
+    const high = root + 12 <= 55 ? root + 12 : root + third;
+    if (opt.bassStyle === 'dance') {
+      for (let o = 0; o < 8; o++) {
+        bass.push({ step: base + o, pitch: o === 7 && approach != null ? approach : (o % 2 ? high : root),
+          len: 1, timbre: opt.bassTimbre, vol: 0.16 });
+      }
+    } else if (opt.bassStyle === 'ballad') {
+      bass.push({ step: base, pitch: root, len: 4, timbre: opt.bassTimbre, vol: 0.22 });
+      bass.push({ step: base + 4, pitch: root + 7, len: opt.bassChorus ? 2 : 3, timbre: opt.bassTimbre, vol: 0.18 });
+      if (opt.bassChorus) bass.push({ step: base + 6, pitch: root + third, len: 2, timbre: opt.bassTimbre, vol: 0.16 });
+    } else { // pop
+      bass.push({ step: base, pitch: root, len: 2, timbre: opt.bassTimbre, vol: 0.24 });
+      bass.push({ step: base + 3, pitch: root + 7, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
+      bass.push({ step: base + 4, pitch: root, len: 1, timbre: opt.bassTimbre, vol: 0.22 });
+      bass.push({ step: base + 6, pitch: high, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
+      if (approach != null) bass.push({ step: base + 7, pitch: approach, len: 1, timbre: opt.bassTimbre, vol: 0.16 });
+    }
+    // ドラム（最終小節はフィルに差し替え）
+    const pattern = (bar === chords.length - 1 && opt.fill) ? opt.fill : opt.drums;
+    pattern.forEach(([o, t]) => {
+      if (!drums.some(n => n.step === base + o && n.type === t)) drums.push({ step: base + o, type: t });
+    });
+  });
+  melody.sort((a, b) => a.step - b.step || a.pitch - b.pitch);
+  return { name, bars: chords.length, chords, notes: { melody, bass, drums, timbre: 'piano' } };
+}
+const POP_DRUMS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
+const POP_DRUMS_B = [[0,'kick'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'kick']];
+const POP_DRUMS_CHORUS = [[0,'kick'],[1,'hat'],[2,'hat'],[4,'snare'],[5,'hat'],[6,'hat'],[7,'kick']];
+const POP_FILL = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'snare'],[7,'snare']];
+const BALLAD_DRUMS = [[0,'kick'],[4,'hat'],[6,'hat']];
+const BALLAD_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
+const DANCE_DRUMS = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'kick'],[6,'snare'],[7,'hat']];
+const DANCE_FILL = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[4,'snare'],[5,'snare'],[6,'snare'],[7,'snare']];
 const DEMOS = [
-  { title:'パッチワーク・パレード', desc:'王道ポップス', bpm:132, sections:[
-    { name:'Aメロ', bars:4, chords:['F','G','Em','Am'], notes:demoNotes([[0,69],[2,72],[4,74],[6,72],[8,71],[10,74],[12,76,2],[16,76],[18,74],[20,72],[22,71],[24,69,4]], [41,43,40,45], POP_DRUMS, 'piano') },
-    { name:'Bメロ', bars:4, chords:['Dm','G','C','Am'], notes:demoNotes([[0,74],[2,72],[4,71],[6,69],[8,71],[10,74],[12,79,2],[16,76],[18,74],[20,72],[24,69,4]], [38,43,36,45], POP_DRUMS, 'piano') },
-    { name:'サビ', bars:4, chords:['F','G','C','Am'], notes:demoNotes([[0,77],[2,76],[4,74],[6,76],[8,79,2],[12,76],[16,74],[18,72],[20,74],[22,71],[24,72,4]], [41,43,36,45], [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'kick']], 'square') },
+  { title:'パッチワーク・パレード', desc:'王道ポップス（ピアノ伴奏＋シンセのサビ）', bpm:132, sections:[
+    demoSection('Aメロ', ['F','G','Em','Am'], {
+      bassRoots:[41,43,40,45], bassStyle:'pop', bassTimbre:'sine',
+      arpStyle:'pop', arpTimbre:'piano', arpVol:0.07, drums:POP_DRUMS, fill:POP_FILL,
+      lead:[[0,69,1,'piano'],[2,72,1,'piano'],[3,74,1,'piano'],[4,72,2,'piano'],[6,69,1,'square',0.08],
+        [8,71,1,'piano'],[10,74,1,'piano'],[11,78,1,'piano'],[12,79,2,'piano'],[15,76,1,'square',0.08],
+        [16,76,2,'piano'],[18,74,1,'piano'],[20,71,1,'piano'],[22,72,1,'piano'],[23,75,1,'piano'],
+        [24,76,2,'sine'],[27,72,1,'square',0.08],[28,71,1,'piano'],[30,69,2,'piano']] }),
+    demoSection('Bメロ', ['Dm','G','C','A'], {
+      bassRoots:[38,43,36,45], bassStyle:'pop', bassTimbre:'sine',
+      arpStyle:'pop', arpTimbre:'piano', arpVol:0.07, drums:POP_DRUMS_B, fill:POP_FILL,
+      lead:[[0,74,1,'sine'],[2,77,1,'sine'],[4,76,1,'sine'],[6,74,1,'sine'],
+        [8,74,1,'sine'],[10,79,2,'sine'],[12,78,1,'sine'],[14,76,1,'square',0.08],
+        [16,76,1,'sine'],[18,79,1,'sine'],[20,81,2,'sine'],[22,79,1,'sine'],
+        [24,76,1,'sine'],[26,73,1,'sine'],[28,74,1,'sine'],[30,76,2,'sine']] }),
+    demoSection('サビ', ['F','G','C','Am'], {
+      bassRoots:[41,43,36,45], bassStyle:'pop', bassTimbre:'saw',
+      arpStyle:'popDense', arpTimbre:'piano', arpVol:0.05, drums:POP_DRUMS_CHORUS, fill:POP_FILL,
+      lead:[[0,77,1,'saw'],[0,72,2,'square',0.07],[2,81,1,'saw'],[4,79,1,'saw'],[6,77,1,'saw'],
+        [8,79,2,'saw'],[8,74,2,'square',0.07],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],
+        [16,79,1,'saw'],[16,76,2,'square',0.07],[18,76,1,'saw'],[20,79,1,'saw'],[22,84,2,'saw'],
+        [24,81,1,'saw'],[24,76,2,'square',0.07],[26,79,1,'saw'],[28,81,4,'saw']] }),
   ]},
-  { title:'夕凪のシグナル', desc:'夜のバラード', bpm:84, sections:[
-    { name:'Aメロ', bars:4, chords:['Am','F','C','G'], notes:demoNotes([[0,69,2],[4,72,2],[8,71,2],[12,69,2],[16,67,2],[20,69,2],[24,64,4]], [45,41,36,43], [[0,'kick'],[4,'hat']], 'sine') },
-    { name:'サビ', bars:4, chords:['F','G','Em','Am'], notes:demoNotes([[0,72,2],[4,76,2],[8,74,2],[12,71,2],[16,72,2],[20,69,2],[24,69,4]], [41,43,40,45], [[0,'kick'],[4,'snare']], 'sine') },
+  { title:'夕凪のシグナル', desc:'夜のバラード（ピアノ伴奏＋やわらかな旋律）', bpm:84, sections:[
+    demoSection('Aメロ', ['Am','F','C','E'], {
+      bassRoots:[45,41,36,40], bassStyle:'ballad', bassTimbre:'sine',
+      arpStyle:'ballad', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS,
+      lead:[[0,69,3,'sine'],[4,72,3,'sine'],[8,69,2,'sine'],[12,72,4,'sine'],
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,68,3,'sine'],[28,71,4,'sine'],
+        [15,77,1,'square',0.05],[31,76,1,'square',0.05]] }),
+    demoSection('Bメロ', ['F','G','Em','E'], {
+      bassRoots:[41,43,40,40], bassStyle:'ballad', bassTimbre:'sine',
+      arpStyle:'ballad', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS,
+      lead:[[0,77,3,'sine'],[4,76,2,'sine'],[6,74,2,'sine'],[8,74,2,'sine'],[12,78,2,'sine'],[14,79,2,'sine'],
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,80,4,'sine'],[28,71,4,'sine'],
+        [7,81,1,'square',0.05],[23,79,1,'square',0.05]] }),
+    demoSection('サビ', ['F','G','Em','Am'], {
+      bassRoots:[41,43,40,45], bassStyle:'ballad', bassTimbre:'sine', bassChorus:true,
+      arpStyle:'balladChorus', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']],
+      lead:[[0,81,3,'sine'],[0,77,2,'piano',0.08],[4,79,2,'sine'],[6,77,2,'sine'],
+        [8,79,4,'sine'],[8,74,2,'piano',0.08],[12,78,2,'sine'],[14,76,2,'sine'],
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,1,'sine'],[23,75,1,'sine'],
+        [24,76,2,'sine'],[27,72,1,'square',0.05],[28,69,4,'sine']] }),
   ]},
-  { title:'ネオン・ステップ', desc:'ダンス・シンセ', bpm:140, sections:[
-    { name:'Aメロ', bars:4, chords:['Am','Am','F','G'], notes:demoNotes([[0,69],[1,69],[2,72],[3,69],[4,76],[6,74],[8,69],[9,69],[10,72],[12,74],[14,72],[16,77],[18,76],[20,74],[22,72],[24,71],[26,74],[28,76,2]], [45,45,41,43], [[0,'kick'],[2,'hat'],[4,'kick'],[4,'snare'],[6,'hat']], 'saw') },
-    { name:'サビ', bars:4, chords:['F','G','Am','Am'], notes:demoNotes([[0,77],[2,79],[4,81],[6,79],[8,76],[10,74],[12,76,2],[16,72],[18,74],[20,76],[22,74],[24,69,4]], [41,43,45,45], [[0,'kick'],[2,'hat'],[4,'kick'],[4,'snare'],[6,'hat'],[7,'snare']], 'square') },
+  { title:'ネオン・ステップ', desc:'ダンス・シンセ（ピコピコ伴奏＋シンセ旋律）', bpm:140, sections:[
+    demoSection('Aメロ', ['Am','Am','F','E'], {
+      bassRoots:[45,45,41,40], bassStyle:'dance', bassTimbre:'saw',
+      arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
+      lead:[[0,69,1,'saw'],[1,69,1,'saw'],[2,72,1,'saw'],[3,75,1,'saw'],[4,76,2,'saw'],[6,74,1,'saw'],[7,72,1,'saw'],
+        [8,69,1,'saw'],[9,69,1,'saw'],[10,76,1,'saw'],[11,74,1,'saw'],[12,72,1,'saw'],[13,71,1,'saw'],[14,68,1,'saw'],[15,69,1,'saw'],
+        [16,77,1,'saw'],[18,76,1,'saw'],[20,72,1,'saw'],[22,74,1,'saw'],[24,80,1,'saw'],[26,76,1,'saw'],[28,75,1,'saw'],[29,76,3,'saw']] }),
+    demoSection('Bメロ', ['Dm','F','G','E'], {
+      bassRoots:[38,41,43,40], bassStyle:'dance', bassTimbre:'saw',
+      arpStyle:'dance', arpTimbre:'piano', arpVol:0.05, drums:DANCE_DRUMS, fill:DANCE_FILL,
+      lead:[[0,74,1,'square'],[1,77,1,'square'],[2,81,1,'square'],[3,79,1,'square'],[4,77,1,'square'],[5,76,1,'square'],[6,74,1,'square'],[7,73,1,'square'],
+        [8,77,1,'square'],[9,81,1,'square'],[10,84,1,'square'],[11,83,1,'square'],[12,81,1,'square'],[13,79,1,'square'],[14,77,1,'square'],[15,76,1,'square'],
+        [16,79,1,'square'],[18,83,1,'square'],[20,81,1,'square'],[22,78,1,'square'],[24,80,1,'square'],[26,83,1,'square'],[28,81,1,'square'],[29,80,1,'square'],[30,76,2,'square']] }),
+    demoSection('サビ', ['F','G','Am','Am'], {
+      bassRoots:[41,43,45,45], bassStyle:'dance', bassTimbre:'saw',
+      arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
+      lead:[[0,81,1,'saw'],[0,77,2,'square',0.06],[2,84,1,'saw'],[4,81,1,'saw'],[6,79,1,'saw'],[7,77,1,'saw'],
+        [8,79,2,'saw'],[8,74,2,'square',0.06],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],[15,79,1,'saw'],
+        [16,81,1,'saw'],[16,76,2,'square',0.06],[18,79,1,'saw'],[20,76,1,'saw'],[21,73,1,'saw'],[22,74,1,'saw'],
+        [24,76,1,'saw'],[26,80,1,'saw'],[28,81,4,'saw']] }),
   ]},
 ];
 
@@ -323,12 +451,19 @@ const MEL_ROWS = []; for (let p = 84; p >= 60; p--) MEL_ROWS.push(p);
 const BASS_ROWS = []; for (let p = 55; p >= 36; p--) BASS_ROWS.push(p);
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const pitchName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
-let ed = null; // {song, sec, notes, tab, undoStack, redoStack}
+const isSharp = p => NOTE_NAMES[p % 12].includes('#'); // C# D# F# G# A#
+const TIMBRES = [['piano','ピアノ風','#ff9e7d'],['square','ピコピコ','#ff7eb6'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff']];
+const DRUM_COLORS = { kick:'#ff9e7d', snare:'#6bb8ff', hat:'#ffd166' };
+// 音符の音色。旧データ（音色なし）は従来どおり：メロディはセクションの音色、ベースは「やわらか」
+const noteTimbre = (tab, n, notes) => n.timbre || (tab === 'bass' ? 'sine' : (notes.timbre || 'piano'));
+let ed = null; // {song, sec, notes, tab, timbres:{melody,bass}, undo, redo}
+const curTimbre = () => ed.timbres[ed.tab] || 'piano';
 window.openEditor = (sid, secid) => {
   stopPlay();
   const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
   const notes = sec.notes ? JSON.parse(JSON.stringify(sec.notes)) : { melody: [], bass: [], drums: [], timbre: 'piano' };
-  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [] };
+  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [],
+         timbres: { melody: notes.timbre || 'piano', bass: 'sine' } };
   renderEditor();
 };
 function edSnapshot() { ed.undo.push(JSON.stringify(ed.notes)); if (ed.undo.length > 50) ed.undo.shift(); ed.redo = []; }
@@ -336,16 +471,23 @@ function renderEditor() {
   const { song: s, sec, notes, tab } = ed;
   const steps = sec.bars * 8;
   const guideOn = localStorage.getItem('tsugi-guide') !== 'off';
-  const rows = tab === 'melody' ? MEL_ROWS : tab === 'bass' ? BASS_ROWS : ['kick','snare','hat'];
-  const has = (step, key) => tab === 'drums'
-    ? notes.drums.some(n => n.step === step && n.type === key)
-    : notes[tab].some(n => n.step === step && n.pitch === key);
+  // ＃（黒鍵）表示：既定は表示。スマホで見づらいときは白鍵だけにもできる（置いた＃の音は消えずに鳴る）
+  const showSharps = localStorage.getItem('tsugi-sharps') !== 'off';
+  let rows = tab === 'melody' ? MEL_ROWS : tab === 'bass' ? BASS_ROWS : ['kick','snare','hat'];
+  if (tab !== 'drums' && !showSharps) rows = rows.filter(p => !isSharp(p));
+  const findNote = (step, key) => tab === 'drums'
+    ? notes.drums.find(n => n.step === step && n.type === key)
+    : notes[tab].find(n => n.step === step && n.pitch === key);
   let table = '<table class="seq">';
   rows.forEach(key => {
-    table += `<tr><td class="lbl">${tab === 'drums' ? {kick:'キック',snare:'スネア',hat:'ハット'}[key] : pitchName(key)}</td>`;
+    const sharp = tab !== 'drums' && isSharp(key);
+    const cRow = tab !== 'drums' && key % 12 === 0;
+    table += `<tr><td class="lbl ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''}">${tab === 'drums' ? {kick:'キック',snare:'スネア',hat:'ハット'}[key] : pitchName(key)}</td>`;
     for (let step = 0; step < steps; step++) {
-      table += `<td class="cell ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${has(step, key) ? 'note' : ''}"
-        data-step="${step}" data-key="${key}"></td>`;
+      const n = findNote(step, key);
+      const t = n ? (tab === 'drums' ? key : noteTimbre(tab, n, notes)) : '';
+      table += `<td class="cell ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t : ''}"
+        data-step="${step}" data-key="${key}" data-timbre="${t}"></td>`;
     }
     table += '</tr>';
   });
@@ -357,10 +499,15 @@ function renderEditor() {
   <div class="row">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
       `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
-    <label class="small">音色 <select id="timbre">
-      ${[['piano','ピアノ風'],['square','ピコピコ'],['sine','やわらか'],['saw','シンセ']].map(([v,l]) =>
-        `<option value="${v}" ${notes.timbre===v?'selected':''}>${l}</option>`).join('')}</select></label>
+    ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>` : ''}
   </div>
+  ${tab !== 'drums' ? `<div class="row"><span class="small">置く音色（音符ごとに選べます）：</span>
+    ${TIMBRES.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}"
+      style="background:${c}" onclick="setTimbre('${v}')">${l}</button>`).join('')}
+    </div>
+  <div class="row small">色の凡例：${TIMBRES.map(([v,l,c]) => `<span class="legend"><i style="background:${c}"></i>${l}</span>`).join('')}</div>`
+  : `<div class="row small">色の凡例：${[['kick','キック'],['snare','スネア'],['hat','ハット']].map(([v,l]) =>
+      `<span class="legend"><i style="background:${DRUM_COLORS[v]}"></i>${l}</span>`).join('')}</div>`}
   <div class="grid-wrap">${table}</div>
   <div class="row">
     <button class="primary" onclick="playEditor()">▶ ループ再生</button>
@@ -376,31 +523,54 @@ function renderEditor() {
     <button class="primary" onclick="saveEditor()">保存する</button>
     <span class="small" id="save-msg"></span>
   </div>
-  <p class="small">マスをタップ／ドラッグで音符を置く・消す。ガイドコードは完成曲には入りません。</p>`;
-  $('#timbre').onchange = e => { notes.timbre = e.target.value; };
+  <p class="small">マスをタップ／ドラッグで、選んだ音色の音符を置けます。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（C#・D#・F#・G#・A#）です。ガイドコードは完成曲には入りません。</p>`;
+  const sharpsBox = $('#sharps');
+  if (sharpsBox) sharpsBox.onchange = e => { localStorage.setItem('tsugi-sharps', e.target.checked ? 'on' : 'off'); renderEditor(); };
   $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
   // セル操作（ドラッグ対応）
   let painting = null;
+  const setCellTimbre = (td, t) => {
+    td.classList.remove('t-piano','t-square','t-sine','t-saw','t-kick','t-snare','t-hat');
+    if (t) td.classList.add('note', 't-' + t); else td.classList.remove('note');
+    td.dataset.timbre = t || '';
+  };
   app.querySelectorAll('td.cell').forEach(td => {
     const apply = () => {
       const step = Number(td.dataset.step), key = tab === 'drums' ? td.dataset.key : Number(td.dataset.key);
       const list = tab === 'drums' ? notes.drums : notes[tab];
       const idx = list.findIndex(n => n.step === step && (tab === 'drums' ? n.type === key : n.pitch === key));
-      if (painting === 'add' && idx < 0) {
-        list.push(tab === 'drums' ? { step, type: key } : { step, pitch: key, len: 1 });
-        td.classList.add('note');
-        audio(); if (tab === 'drums') drum(key, AC.currentTime); else tone(key, AC.currentTime, 0.3, notes.timbre);
-      } else if (painting === 'erase' && idx >= 0) { list.splice(idx, 1); td.classList.remove('note'); }
+      if (painting === 'erase') {
+        if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); }
+      } else if (tab === 'drums') {
+        if (idx < 0) { list.push({ step, type: key }); setCellTimbre(td, key); audio(); drum(key, AC.currentTime); }
+      } else if (idx < 0) {
+        list.push({ step, pitch: key, len: 1, timbre: curTimbre() });
+        setCellTimbre(td, curTimbre());
+        audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+      } else if (noteTimbre(tab, list[idx], notes) !== curTimbre()) {
+        // 既にある音符を、選んだ音色に塗り替える
+        list[idx].timbre = curTimbre();
+        setCellTimbre(td, curTimbre());
+        audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+      }
     };
     td.addEventListener('pointerdown', e => {
       e.preventDefault(); edSnapshot();
-      painting = td.classList.contains('note') ? 'erase' : 'add'; apply();
+      // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
+      painting = !td.classList.contains('note') ? 'add'
+        : (tab === 'drums' || td.dataset.timbre === curTimbre()) ? 'erase' : 'paint';
+      apply();
     });
     td.addEventListener('pointerenter', () => { if (painting) apply(); });
   });
   window.onpointerup = () => painting = null;
 }
 window.renderEditor = renderEditor;
+window.setTimbre = v => {
+  ed.timbres[ed.tab] = v;
+  document.querySelectorAll('[data-timbre-btn]').forEach(b => b.classList.toggle('on', b.dataset.timbreBtn === v));
+  audio(); tone(ed.tab === 'bass' ? 43 : 72, AC.currentTime, 0.35, v); // 試聴
+};
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
 window.playEditor = () => {
   playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
