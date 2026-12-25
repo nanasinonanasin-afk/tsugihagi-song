@@ -333,12 +333,19 @@ function demoSection(name, chords, opt) {
   const melody = opt.lead.map(([step, pitch, len, timbre, vol]) =>
     ({ step, pitch, len: len || 1, timbre: timbre || 'piano', vol: vol == null ? 0.22 : vol }));
   const bass = [], drums = [];
-  const arpSteps = { pop:[0,2,4,6], popDense:[0,1,2,3,4,5,6,7], ballad:[0,3,6], balladChorus:[0,2,4,6], dance:[0,1,2,3,4,5,6,7] }[opt.arpStyle] || [];
+  const arpSteps = { pop:[0,2,4,6], popDense:[0,1,2,3,4,5,6,7], ballad:[0,3,6], balladChorus:[0,2,4,6], dance:[0,1,2,3,4,5,6,7], chip:[0,1,2,3,4,5,6,7], sparse:[0,4], jazz:[0,3,4,6] }[opt.arpStyle] || [];
   const arpPattern = [0,1,2,1,0,1,2,1];
   chords.forEach((chord, bar) => {
     const base = bar * 8, tones = demoVoicing(chord), root = opt.bassRoots[bar];
     const minor = chord.endsWith('m'), third = minor ? 3 : 4;
     // 伴奏（コードトーンのアルペジオ）。主旋律と同音・同タイミングのものは省く。
+    if (opt.arpStyle === 'pad') { // コードトーンを小節いっぱい伸ばすパッド伴奏
+      tones.forEach(pitch => {
+        if (!melody.some(n => n.step === base && n.pitch === pitch)) {
+          melody.push({ step: base, pitch, len: 8, timbre: opt.arpTimbre, vol: opt.arpVol });
+        }
+      });
+    }
     arpSteps.forEach((o, i) => {
       const pitch = tones[arpPattern[i % arpPattern.length] % tones.length] + (opt.arpStyle === 'dance' ? 12 : 0);
       if (!melody.some(n => n.step === base + o && n.pitch === pitch)) {
@@ -354,6 +361,15 @@ function demoSection(name, chords, opt) {
         bass.push({ step: base + o, pitch: o === 7 && approach != null ? approach : (o % 2 ? high : root),
           len: 1, timbre: opt.bassTimbre, vol: 0.16 });
       }
+    } else if (opt.bassStyle === 'walk') { // ジャズ風ウォーキング（4分音符で歩く）
+      bass.push({ step: base, pitch: root, len: 2, timbre: opt.bassTimbre, vol: 0.24 });
+      bass.push({ step: base + 2, pitch: root + third, len: 2, timbre: opt.bassTimbre, vol: 0.2 });
+      bass.push({ step: base + 4, pitch: root + 7, len: 2, timbre: opt.bassTimbre, vol: 0.2 });
+      bass.push({ step: base + 6, pitch: approach != null ? approach : root + 9, len: 2, timbre: opt.bassTimbre, vol: 0.18 });
+    } else if (opt.bassStyle === 'root8') { // 8bit風：ルートとオクターブの8分刻み
+      for (let o = 0; o < 8; o++) {
+        bass.push({ step: base + o, pitch: o % 2 ? high : root, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
+      }
     } else if (opt.bassStyle === 'ballad') {
       bass.push({ step: base, pitch: root, len: 4, timbre: opt.bassTimbre, vol: 0.22 });
       bass.push({ step: base + 4, pitch: root + 7, len: opt.bassChorus ? 2 : 3, timbre: opt.bassTimbre, vol: 0.18 });
@@ -368,7 +384,7 @@ function demoSection(name, chords, opt) {
     // ドラム（最終小節はフィルに差し替え）
     const pattern = (bar === chords.length - 1 && opt.fill) ? opt.fill : opt.drums;
     pattern.forEach(([o, t]) => {
-      if (!drums.some(n => n.step === base + o && n.type === t)) drums.push({ step: base + o, type: t });
+      if (!drums.some(n => n.step === base + o && n.type === t)) drums.push({ step: base + o, type: t, kit: opt.kit || 'standard' });
     });
   });
   melody.sort((a, b) => a.step - b.step || a.pitch - b.pitch);
@@ -382,6 +398,11 @@ const BALLAD_DRUMS = [[0,'kick'],[4,'hat'],[6,'hat']];
 const BALLAD_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
 const DANCE_DRUMS = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'kick'],[6,'snare'],[7,'hat']];
 const DANCE_FILL = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[4,'snare'],[5,'snare'],[6,'snare'],[7,'snare']];
+const JAZZ_DRUMS = [[0,'hat'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
+const JAZZ_DRUMS_B = [[0,'kick'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'snare']];
+const TAIKO_DRUMS = [[0,'kick'],[3,'hat'],[4,'kick'],[6,'snare']];
+const TAIKO_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[3,'kick'],[4,'snare'],[6,'kick'],[7,'hat']];
+const CHIP_DRUMS = [[0,'kick'],[1,'hat'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'snare'],[7,'hat']];
 const DEMOS = [
   { title:'パッチワーク・パレード', desc:'王道ポップス（ピアノ伴奏＋シンセのサビ）', bpm:132, sections:[
     demoSection('Aメロ', ['F','G','Em','Am'], {
@@ -406,47 +427,115 @@ const DEMOS = [
         [16,79,1,'saw'],[16,76,2,'square',0.07],[18,76,1,'saw'],[20,79,1,'saw'],[22,84,2,'saw'],
         [24,81,1,'saw'],[24,76,2,'square',0.07],[26,79,1,'saw'],[28,81,4,'saw']] }),
   ]},
-  { title:'夕凪のシグナル', desc:'夜のバラード（ピアノ伴奏＋やわらかな旋律）', bpm:84, sections:[
+  { title:'夕凪のシグナル', desc:'夜のバラード（ストリングスのパッド＋やわらかな旋律）', bpm:84, sections:[
     demoSection('Aメロ', ['Am','F','C','E'], {
       bassRoots:[45,41,36,40], bassStyle:'ballad', bassTimbre:'sine',
       arpStyle:'ballad', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS,
       lead:[[0,69,3,'sine'],[4,72,3,'sine'],[8,69,2,'sine'],[12,72,4,'sine'],
         [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,68,3,'sine'],[28,71,4,'sine'],
-        [15,77,1,'square',0.05],[31,76,1,'square',0.05]] }),
+        [15,77,1,'epiano',0.06],[31,76,1,'epiano',0.06]] }),
     demoSection('Bメロ', ['F','G','Em','E'], {
       bassRoots:[41,43,40,40], bassStyle:'ballad', bassTimbre:'sine',
-      arpStyle:'ballad', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS,
+      arpStyle:'pad', arpTimbre:'strings', arpVol:0.045, drums:BALLAD_DRUMS,
       lead:[[0,77,3,'sine'],[4,76,2,'sine'],[6,74,2,'sine'],[8,74,2,'sine'],[12,78,2,'sine'],[14,79,2,'sine'],
-        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,80,4,'sine'],[28,71,4,'sine'],
-        [7,81,1,'square',0.05],[23,79,1,'square',0.05]] }),
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,80,4,'sine'],[28,71,4,'sine']] }),
     demoSection('サビ', ['F','G','Em','Am'], {
       bassRoots:[41,43,40,45], bassStyle:'ballad', bassTimbre:'sine', bassChorus:true,
-      arpStyle:'balladChorus', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']],
-      lead:[[0,81,3,'sine'],[0,77,2,'piano',0.08],[4,79,2,'sine'],[6,77,2,'sine'],
-        [8,79,4,'sine'],[8,74,2,'piano',0.08],[12,78,2,'sine'],[14,76,2,'sine'],
+      arpStyle:'pad', arpTimbre:'strings', arpVol:0.05, drums:BALLAD_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']],
+      lead:[[0,81,3,'sine'],[4,79,2,'sine'],[6,77,2,'sine'],
+        [8,79,4,'sine'],[12,78,2,'sine'],[14,76,2,'sine'],
         [16,76,3,'sine'],[20,74,2,'sine'],[22,71,1,'sine'],[23,75,1,'sine'],
-        [24,76,2,'sine'],[27,72,1,'square',0.05],[28,69,4,'sine']] }),
+        [24,76,2,'sine'],[27,72,1,'epiano',0.06],[28,69,4,'sine']] }),
   ]},
-  { title:'ネオン・ステップ', desc:'ダンス・シンセ（ピコピコ伴奏＋シンセ旋律）', bpm:140, sections:[
+  { title:'ネオン・ステップ', desc:'ダンス（電子ドラム＋808サブベース）', bpm:140, sections:[
     demoSection('Aメロ', ['Am','Am','F','E'], {
-      bassRoots:[45,45,41,40], bassStyle:'dance', bassTimbre:'saw',
+      bassRoots:[45,45,41,40], bassStyle:'dance', bassTimbre:'saw', kit:'electronic',
       arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
       lead:[[0,69,1,'saw'],[1,69,1,'saw'],[2,72,1,'saw'],[3,75,1,'saw'],[4,76,2,'saw'],[6,74,1,'saw'],[7,72,1,'saw'],
         [8,69,1,'saw'],[9,69,1,'saw'],[10,76,1,'saw'],[11,74,1,'saw'],[12,72,1,'saw'],[13,71,1,'saw'],[14,68,1,'saw'],[15,69,1,'saw'],
         [16,77,1,'saw'],[18,76,1,'saw'],[20,72,1,'saw'],[22,74,1,'saw'],[24,80,1,'saw'],[26,76,1,'saw'],[28,75,1,'saw'],[29,76,3,'saw']] }),
     demoSection('Bメロ', ['Dm','F','G','E'], {
-      bassRoots:[38,41,43,40], bassStyle:'dance', bassTimbre:'saw',
+      bassRoots:[38,41,43,40], bassStyle:'dance', bassTimbre:'sub', kit:'electronic',
       arpStyle:'dance', arpTimbre:'piano', arpVol:0.05, drums:DANCE_DRUMS, fill:DANCE_FILL,
       lead:[[0,74,1,'square'],[1,77,1,'square'],[2,81,1,'square'],[3,79,1,'square'],[4,77,1,'square'],[5,76,1,'square'],[6,74,1,'square'],[7,73,1,'square'],
         [8,77,1,'square'],[9,81,1,'square'],[10,84,1,'square'],[11,83,1,'square'],[12,81,1,'square'],[13,79,1,'square'],[14,77,1,'square'],[15,76,1,'square'],
         [16,79,1,'square'],[18,83,1,'square'],[20,81,1,'square'],[22,78,1,'square'],[24,80,1,'square'],[26,83,1,'square'],[28,81,1,'square'],[29,80,1,'square'],[30,76,2,'square']] }),
     demoSection('サビ', ['F','G','Am','Am'], {
-      bassRoots:[41,43,45,45], bassStyle:'dance', bassTimbre:'saw',
+      bassRoots:[41,43,45,45], bassStyle:'dance', bassTimbre:'sub', kit:'electronic',
       arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
       lead:[[0,81,1,'saw'],[0,77,2,'square',0.06],[2,84,1,'saw'],[4,81,1,'saw'],[6,79,1,'saw'],[7,77,1,'saw'],
         [8,79,2,'saw'],[8,74,2,'square',0.06],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],[15,79,1,'saw'],
         [16,81,1,'saw'],[16,76,2,'square',0.06],[18,79,1,'saw'],[20,76,1,'saw'],[21,73,1,'saw'],[22,74,1,'saw'],
         [24,76,1,'saw'],[26,80,1,'saw'],[28,81,4,'saw']] }),
+  ]},
+  { title:'ピクセル・ダッシュ', desc:'8bitチップチューン（矩形波＋三角波ベース＋ノイズ）', bpm:150, sections:[
+    demoSection('Aメロ', ['C','G','Am','F'], {
+      bassRoots:[36,43,45,41], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
+      arpStyle:'chip', arpTimbre:'square', arpVol:0.035, drums:CHIP_DRUMS, fill:POP_FILL,
+      lead:[[0,72,1,'pulse'],[1,76,1,'pulse'],[2,79,1,'pulse'],[3,76,1,'pulse'],[4,81,1,'pulse'],[5,79,1,'pulse'],[6,76,1,'pulse'],[7,74,1,'noise',0.06],
+        [8,74,1,'pulse'],[9,79,1,'pulse'],[10,83,1,'pulse'],[11,79,1,'pulse'],[12,81,1,'pulse'],[13,79,1,'pulse'],[14,76,1,'pulse'],[15,74,1,'noise',0.06],
+        [16,76,1,'pulse'],[17,81,1,'pulse'],[18,84,1,'pulse'],[19,81,1,'pulse'],[20,79,1,'pulse'],[21,76,1,'pulse'],[22,74,1,'pulse'],[23,72,1,'pulse'],
+        [24,77,1,'pulse'],[25,81,1,'pulse'],[26,79,1,'pulse'],[27,76,1,'pulse'],[28,74,2,'pulse'],[30,72,2,'pulse']] }),
+    demoSection('Bメロ', ['Dm','G','C','A'], {
+      bassRoots:[38,43,36,45], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
+      arpStyle:'chip', arpTimbre:'pulse', arpVol:0.03, drums:CHIP_DRUMS, fill:POP_FILL,
+      lead:[[0,74,1,'square'],[2,77,1,'square'],[4,81,1,'square'],[6,77,1,'square'],
+        [8,79,1,'square'],[10,83,1,'square'],[12,81,1,'square'],[14,79,1,'noise',0.06],
+        [16,76,1,'square'],[18,79,1,'square'],[20,84,1,'square'],[22,79,1,'square'],
+        [24,73,1,'square'],[26,76,1,'square'],[28,81,2,'square'],[30,76,2,'square']] }),
+    demoSection('サビ', ['F','G','C','Am'], {
+      bassRoots:[41,43,36,45], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
+      arpStyle:'chip', arpTimbre:'square', arpVol:0.035, drums:CHIP_DRUMS, fill:DANCE_FILL,
+      lead:[[0,77,1,'pulse'],[1,81,1,'pulse'],[2,84,2,'pulse'],[4,81,1,'pulse'],[5,79,1,'pulse'],[6,77,1,'pulse'],[7,76,1,'noise',0.06],
+        [8,79,1,'pulse'],[9,83,1,'pulse'],[10,84,2,'pulse'],[12,83,1,'pulse'],[13,81,1,'pulse'],[14,79,1,'pulse'],[15,78,1,'pulse'],
+        [16,79,1,'pulse'],[17,76,1,'pulse'],[18,79,1,'pulse'],[20,84,2,'pulse'],[22,81,1,'pulse'],[23,79,1,'pulse'],
+        [24,81,1,'pulse'],[25,79,1,'pulse'],[26,76,1,'pulse'],[27,74,1,'pulse'],[28,72,4,'pulse']] }),
+  ]},
+  { title:'桜の回廊', desc:'和風（琴風＋尺八風＋和太鼓）', bpm:96, sections:[
+    demoSection('Aメロ', ['Am','Am','F','E'], {
+      bassRoots:[45,45,41,40], bassStyle:'ballad', bassTimbre:'sine', kit:'taiko',
+      arpStyle:'sparse', arpTimbre:'koto', arpVol:0.09, drums:TAIKO_DRUMS,
+      lead:[[0,69,2,'koto'],[2,72,1,'koto'],[3,74,1,'koto'],[4,76,3,'koto'],[7,74,1,'koto'],
+        [8,72,2,'koto'],[10,69,1,'koto'],[12,71,3,'koto'],[15,68,1,'koto'],
+        [16,69,2,'koto'],[18,77,1,'koto'],[19,76,1,'koto'],[20,74,3,'koto'],[23,72,1,'koto'],
+        [24,71,2,'koto'],[26,68,1,'koto'],[28,69,4,'koto']] }),
+    demoSection('Bメロ', ['Dm','Am','F','E'], {
+      bassRoots:[38,45,41,40], bassStyle:'ballad', bassTimbre:'sine', kit:'taiko',
+      arpStyle:'sparse', arpTimbre:'koto', arpVol:0.08, drums:TAIKO_DRUMS,
+      lead:[[0,74,4,'shaku',0.16],[4,72,2,'shaku',0.16],[6,69,2,'shaku',0.16],
+        [8,69,4,'shaku',0.16],[12,72,2,'shaku',0.16],[14,74,2,'shaku',0.16],
+        [16,77,4,'shaku',0.16],[20,76,2,'shaku',0.16],[22,74,2,'shaku',0.16],
+        [24,71,4,'shaku',0.16],[28,68,4,'shaku',0.16]] }),
+    demoSection('サビ', ['F','G','Am','E'], {
+      bassRoots:[41,43,45,40], bassStyle:'pop', bassTimbre:'sine', kit:'taiko',
+      arpStyle:'pop', arpTimbre:'koto', arpVol:0.08, drums:TAIKO_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'kick'],[6,'snare'],[7,'snare']],
+      lead:[[0,77,2,'koto'],[2,81,1,'koto'],[3,79,1,'koto'],[4,76,3,'koto'],[7,74,1,'shaku',0.12],
+        [8,79,2,'koto'],[10,83,1,'koto'],[11,81,1,'koto'],[12,79,3,'koto'],[15,76,1,'koto'],
+        [16,81,2,'koto'],[18,84,1,'koto'],[19,81,1,'koto'],[20,76,3,'koto'],[23,74,1,'shaku',0.12],
+        [24,80,2,'koto'],[26,76,1,'koto'],[27,74,1,'koto'],[28,69,4,'koto']] }),
+  ]},
+  { title:'ミッドナイト・カフェ', desc:'ジャズ風（エレピ＋スラップベース＋オルガン）', bpm:112, sections:[
+    demoSection('Aメロ', ['Dm','G','C','A'], {
+      bassRoots:[38,43,36,45], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
+      arpStyle:'jazz', arpTimbre:'epiano', arpVol:0.07, drums:JAZZ_DRUMS, fill:[[0,'hat'],[2,'hat'],[4,'snare'],[6,'snare'],[7,'snare']],
+      lead:[[0,74,1,'epiano'],[1,77,1,'epiano'],[2,81,2,'epiano'],[4,79,1,'epiano'],[6,77,1,'epiano'],[7,76,1,'epiano'],
+        [8,74,1,'epiano'],[9,78,1,'epiano'],[10,79,2,'epiano'],[12,83,1,'epiano'],[14,81,1,'epiano'],
+        [16,79,1,'epiano'],[17,76,1,'epiano'],[18,74,2,'epiano'],[20,72,1,'epiano'],[22,71,1,'epiano'],
+        [24,73,1,'epiano'],[25,76,1,'epiano'],[26,81,2,'epiano'],[28,79,1,'epiano'],[30,76,2,'epiano']] }),
+    demoSection('Bメロ', ['Em','A','Dm','G'], {
+      bassRoots:[40,45,38,43], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
+      arpStyle:'pad', arpTimbre:'organ', arpVol:0.05, drums:JAZZ_DRUMS_B, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'snare'],[7,'snare']],
+      lead:[[0,76,2,'epiano'],[3,79,1,'epiano'],[4,83,2,'epiano'],[7,81,1,'epiano'],
+        [8,73,1,'epiano'],[10,76,1,'epiano'],[12,81,2,'epiano'],[14,79,1,'epiano'],[15,76,1,'epiano'],
+        [16,74,1,'epiano'],[18,77,1,'epiano'],[20,81,2,'epiano'],[22,79,1,'epiano'],
+        [24,78,1,'epiano'],[26,74,1,'epiano'],[28,71,2,'epiano'],[30,74,2,'epiano']] }),
+    demoSection('サビ', ['F','G','C','Am'], {
+      bassRoots:[41,43,36,45], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
+      arpStyle:'jazz', arpTimbre:'organ', arpVol:0.06, drums:JAZZ_DRUMS_B, fill:[[0,'kick'],[2,'snare'],[4,'snare'],[6,'snare'],[7,'snare']],
+      lead:[[0,77,1,'organ',0.16],[2,81,1,'organ',0.16],[3,84,1,'organ',0.16],[4,81,2,'organ',0.16],[6,79,1,'organ',0.16],
+        [8,79,1,'organ',0.16],[10,83,1,'organ',0.16],[12,81,2,'organ',0.16],[14,78,1,'organ',0.16],
+        [16,76,1,'organ',0.16],[18,79,1,'organ',0.16],[20,84,2,'organ',0.16],[22,81,1,'organ',0.16],
+        [24,81,1,'epiano'],[26,79,1,'epiano'],[28,76,1,'epiano'],[29,74,1,'epiano'],[30,72,2,'epiano']] }),
   ]},
 ];
 
