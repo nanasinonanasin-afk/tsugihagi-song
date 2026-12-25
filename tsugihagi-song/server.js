@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'tsugihagi.db');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
@@ -173,4 +174,4 @@ const server = http.createServer(async (req, res) => {
     send(res, 500, { error: 'server error' });
   }
 });
-server.listen(PORT, () => console.log(`つぎはぎソング listening on http://localhost:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`つぎはぎソング listening on http://${HOST}:${PORT}`));
