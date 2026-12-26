@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>つぎはぎソング</title>
+<meta name="description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="つぎはぎソング">
+<meta property="og:title" content="つぎはぎソング">
+<meta property="og:description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
+<meta property="og:url" content="https://tsugihagi-song.com/">
+<meta property="og:image" content="https://tsugihagi-song.com/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="つぎはぎソング">
+<meta name="twitter:description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
+<meta name="twitter:image" content="https://tsugihagi-song.com/ogp.png">
+<meta name="theme-color" content="#fdf6ec">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:#3a2e2a;
+background:
+ radial-gradient(circle at 15% 20%,rgba(255,183,197,.55),transparent 40%),
+ radial-gradient(circle at 85% 10%,rgba(255,223,186,.6),transparent 40%),
+ radial-gradient(circle at 80% 85%,rgba(186,225,255,.55),transparent 45%),
+ radial-gradient(circle at 10% 90%,rgba(186,255,201,.5),transparent 40%),
+ repeating-linear-gradient(45deg,#fdf6ec 0 60px,#fbeedd 60px 120px);min-height:100vh}
+header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:26px;letter-spacing:.05em}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;border:2px dashed #c98a5e;background:#fff8ef;border-radius:999px;padding:7px 16px;cursor:pointer}
+button:hover{background:#ffe9d2}button.primary{background:#ff9e7d;border-color:#e2703a;color:#fff;font-weight:bold}
+button.on{background:#ffd9a8}
+button:disabled{opacity:.35;cursor:default}
+button.move-sec{padding:7px 12px;font-weight:bold;min-width:44px}
+main{max-width:960px;margin:0 auto;padding:8px 14px 60px}
+.card{background:rgba(255,252,246,.92);border:2px dashed #d9a066;border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 4px 14px rgba(180,120,60,.15)}
+.badge{display:inline-block;background:#ffe0ec;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+.badge.blue{background:#d6ecff}.badge.green{background:#d9f5d0}
+.badge.room{background:#ffe9c9;border:1px dashed #d9a066}
+.room-note{font-size:13px;color:#7a5c42}
+input,select{font:inherit;padding:7px 10px;border:2px solid #e3c39a;border-radius:10px;background:#fff}
+.grid-wrap{overflow:auto;padding-bottom:6px;max-height:72vh;-webkit-overflow-scrolling:touch}
+table.seq{border-collapse:separate;border-spacing:2px}
+table.seq td.cell{width:26px;height:20px;min-width:26px;background:#fff;border:1px solid #ecd9bd;border-radius:5px;cursor:pointer;padding:0;touch-action:manipulation}
+table.seq td.cell.bar-start{border-left:3px solid #d9a066}
+table.seq td.cell.beat{background:#fdf3e3}
+/* ＃（黒鍵）の行：ピアノの黒鍵みたいに暗くして見分けやすく */
+table.seq td.cell.sharp{background:#57453d;border-color:#3a2e2a}
+table.seq td.cell.sharp.beat{background:#665249}
+table.seq td.cell.sharp.bar-start{border-left:3px solid #ffb37d}
+table.seq td.cell.c-row{border-top:2px solid #d9a066}
+table.seq td.cell.note{background:#ff9e7d}
+table.seq td.cell.sharp.note{background:#e2703a;box-shadow:inset 0 0 0 2px #ffd9a8}
+/* 音色ごとの色：ピアノ=オレンジ、ピコピコ=ピンク、やわらか=青、シンセ=紫 */
+table.seq td.cell.note.t-piano{background:#ff9e7d}
+table.seq td.cell.note.t-square{background:#ff7eb6}
+table.seq td.cell.note.t-sine{background:#6bb8ff}
+table.seq td.cell.note.t-saw{background:#9b7bff}
+table.seq td.cell.note.t-strings{background:#7ed491}
+table.seq td.cell.note.t-organ{background:#c98a5e}
+table.seq td.cell.note.t-epiano{background:#4fd1c5}
+table.seq td.cell.note.t-koto{background:#f6c453}
+table.seq td.cell.note.t-shaku{background:#a8c686}
+table.seq td.cell.note.t-sub{background:#5b5bd6}
+table.seq td.cell.note.t-slap{background:#ff6b6b}
+table.seq td.cell.note.t-pulse{background:#e84393}
+table.seq td.cell.note.t-tri8{background:#00b894}
+table.seq td.cell.note.t-noise{background:#95a5a6}
+table.seq td.cell.sharp.note.t-piano{background:#e2703a}
+table.seq td.cell.sharp.note.t-square{background:#d94f8c}
+table.seq td.cell.sharp.note.t-sine{background:#3d8fd1}
+table.seq td.cell.sharp.note.t-saw{background:#7a5ae0}
+table.seq td.cell.sharp.note.t-strings{background:#4da85e}
+table.seq td.cell.sharp.note.t-organ{background:#a96f42}
+table.seq td.cell.sharp.note.t-epiano{background:#2aa79b}
+table.seq td.cell.sharp.note.t-koto{background:#d99e22}
+table.seq td.cell.sharp.note.t-shaku{background:#7d9b57}
+table.seq td.cell.sharp.note.t-sub{background:#3d3db8}
+table.seq td.cell.sharp.note.t-slap{background:#d94f4f}
+table.seq td.cell.sharp.note.t-pulse{background:#c2186b}
+table.seq td.cell.sharp.note.t-tri8{background:#008a6e}
+table.seq td.cell.sharp.note.t-noise{background:#6f7d7e}
+/* ドラムキットは枠の形で区別（標準=なし、電子=実線、ジャズ=点線、和太鼓=二重線） */
+table.seq td.cell.note.k-electronic{box-shadow:inset 0 0 0 2px #3a2e2a}
+table.seq td.cell.note.k-jazz{box-shadow:inset 0 0 0 2px #fff}
+table.seq td.cell.note.k-taiko{box-shadow:inset 0 0 0 2px #8a3324,inset 0 0 0 4px #ffd9a8}
+/* ドラムも種類ごとに色分け */
+table.seq td.cell.note.t-kick{background:#ff9e7d}
+table.seq td.cell.note.t-snare{background:#6bb8ff}
+table.seq td.cell.note.t-hat{background:#ffd166}
+table.seq td.cell.note.t-tomHi{background:#7ed491}
+table.seq td.cell.note.t-tomLo{background:#2ea86a}
+table.seq td.cell.note.t-crash{background:#c77dff}
+.timbre-btn{border-width:3px}
+.timbre-btn.on{outline:3px solid #3a2e2a;font-weight:bold}
+.legend{display:inline-flex;gap:4px;align-items:center;margin-right:10px}
+.legend i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.25)}
+table.seq td.cell.playing{outline:2px solid #e2703a}
+table.seq td.lbl{width:68px;min-width:68px;max-width:68px;height:20px;padding:0 7px;font-size:11px;line-height:20px;
+  white-space:nowrap;color:#6f5138;position:sticky;left:0;background:#fff8ef;z-index:1;border-radius:5px;
+  box-shadow:inset 0 0 0 1px #ecd9bd}
+table.seq td.lbl.oct-odd{background:#f7ead7}
+table.seq td.lbl .lbl-inner{display:flex;align-items:center;justify-content:space-between;width:100%;height:20px}
+table.seq td.lbl .pitch-name{display:inline-block;min-width:38px;text-align:left;letter-spacing:.02em}
+table.seq td.lbl .pitch-octave{display:inline-block;min-width:12px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;opacity:.72}
+table.seq td.lbl.sharp{color:#fff;background:#3a2e2a;font-weight:bold;box-shadow:inset 0 0 0 1px #3a2e2a}
+table.seq td.lbl.sharp.oct-odd{background:#4a3931}
+table.seq td.lbl.c-row{color:#c45a1e;font-weight:bold;box-shadow:inset 0 2px 0 #d9a066,inset 0 0 0 1px #ecd9bd}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.small{font-size:13px;color:#7a5c42}
+footer{text-align:center;padding:20px;font-size:13px}
+a{color:#c45a1e}
+.chord{display:inline-block;background:#fff;border:2px solid #e3c39a;border-radius:8px;padding:2px 8px;margin:2px;font-weight:bold}
+</style></head><body>
+<header>
+  <h1>🧵 つぎはぎソング</h1>
+  <nav>
+    <button data-view="home">ホーム</button>
+    <button data-view="recruiting">募集中</button>
+    <button data-view="gallery">ギャラリー</button>
+    <button data-view="demo">デモ</button>
+    <button data-view="terms">利用規約・著作権</button>
+    <button onclick="viewTutorial()">使い方</button>
+  </nav>
+  <span id="auth-area" class="small"></span>
+</header>
+<main id="app"></main>
+<footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
+<a href="#" id="foot-terms">利用規約・著作権</a></footer>
+<script>
+'use strict';
+// ---------- ユーザー ----------
+// 旧・匿名トークン。登録／ログイン時に、この端末で作った曲をアカウントへ引き継ぐために送る
+let token = localStorage.getItem('tsugi-token');
+if (!token) { token = crypto.randomUUID(); localStorage.setItem('tsugi-token', token); }
+let me = null; // ログイン中ユーザー {email, displayName, isAdmin}
+const myName = () => (me && me.displayName) || localStorage.getItem('tsugi-name') || 'すん';
+function renderAuthArea() {
+  const area = document.getElementById('auth-area');
+  if (!area) return;
+  if (me) {
+    area.innerHTML = `<label>表示名 <input id="myname" size="10" maxlength="30" value=""></label>
+      <span>${escHtml(me.email)}</span>
+      <button onclick="viewNotifications()">🔔<span id="notif-badge"></span></button>
+      ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
+      <button onclick="logout()">ログアウト</button>`;
+    const input = document.getElementById('myname');
+    input.value = me.displayName;
+    input.onchange = async () => {
+      const displayName = input.value.trim();
+      if (!displayName || displayName === me.displayName) { input.value = me.displayName; return; }
+      try {
+        const r = await api('/api/auth/display-name', { displayName });
+        me = r.user; localStorage.setItem('tsugi-name', me.displayName);
+        await loadSongs(); viewHome();
+      } catch(e) { alert(e.message); input.value = me.displayName; }
+    };
+  } else {
+    area.innerHTML = `<button onclick="viewAuth('login')">ログイン</button>
+      <button class="primary" onclick="viewAuth('register')">新規登録</button>`;
+  }
+}
+window.logout = async () => {
+  try { await api('/api/auth/logout', {}); } catch(e) {}
+  me = null; unreadCount = 0; renderAuthArea(); await loadSongs(); viewHome();
+};
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-User-Token': token, 'X-User-Name': encodeURIComponent(myName()) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const err = new Error(data.error || 'エラーが起きました');
+    err.code = data.code;
+    throw err;
+  }
+  return data;
+}
+const $ = sel => document.querySelector(sel);
+const app = $('#app');
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- 音声 ----------
+let AC = null;
+function audio() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state !== 'running') AC.resume();
+  // iOSアンロック：無音バッファをタップの中で鳴らす
+  const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource();
+  s.buffer = b; s.connect(AC.destination); s.start(0);
+  if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch(e){} }
+  return AC;
+}
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+// ダウンロード用レンダリング中は OfflineAudioContext を使う（通常再生は AC）
+let RENDER_AC = null, OUT_NODE = null;
+function outNode(ac) { // 音割れ防止のコンプレッサー経由で出力する
+  if (!OUT_NODE || OUT_NODE.context !== ac) {
+    const comp = ac.createDynamicsCompressor(), g = ac.createGain();
+    g.gain.value = 0.9; comp.connect(g); g.connect(ac.destination);
+    OUT_NODE = comp;
+  }
+  return OUT_NODE;
+}
+function noiseSource(ac, at, dur) {
+  const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+  const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+  return src;
+}
+function tone(midi, at, dur, timbre, vol = 0.22) {
+  const ac = RENDER_AC || AC, f = midiHz(midi), out = ac.createGain();
+  out.connect(outNode(ac));
+  const env = (peak, attack, decayTo = 0.001, sustain = null) => {
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(peak, at + Math.max(0.003, attack));
+    if (sustain != null) {
+      g.gain.setTargetAtTime(sustain, at + attack, Math.max(0.03, dur / 4));
+      g.gain.setValueAtTime(sustain, Math.max(at + attack, at + dur - 0.03));
+      g.gain.linearRampToValueAtTime(0.0001, at + dur + 0.03);
+    } else {
+      g.gain.exponentialRampToValueAtTime(decayTo, at + dur);
+    }
+    g.connect(out); return g;
+  };
+  const osc = (type, freq, dest, detune = 0) => {
+    const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
+    o.connect(dest); o.start(at); o.stop(at + dur + 0.1); return o;
+  };
+  const filter = (type, freq, q = 0.7) => {
+    const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q;
+    fl.connect(out); return fl;
+  };
+  switch (timbre) {
+    case 'strings': { // デチューンしたノコギリ波2本＋ゆっくりした立ち上がり
+      const g = env(vol * 0.8, Math.min(0.12, dur * 0.35), 0.001, vol * 0.55);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = Math.min(3600, f * 6);
+      fl.connect(g); osc('sawtooth', f, fl, -7); osc('sawtooth', f, fl, 7); osc('sawtooth', f / 2, fl, 0);
+      break; }
+    case 'organ': { // 倍音を重ねた持続音
+      const g = env(vol * 0.75, 0.015, 0.001, vol * 0.65);
+      [[1,1],[2,0.5],[3,0.25],[4,0.15]].forEach(([m,a]) => {
+        const hg = ac.createGain(); hg.gain.value = a; hg.connect(g); osc('sine', f * m, hg);
+      });
+      break; }
+    case 'epiano': { // エレピ：澄んだ基音＋ベルのような倍音、軽いトレモロ
+      const g = env(vol, 0.005);
+      osc('sine', f, g);
+      const hg = ac.createGain(); hg.gain.setValueAtTime(vol * 0.35, at);
+      hg.gain.exponentialRampToValueAtTime(0.001, at + Math.min(dur, 0.25)); hg.connect(out);
+      osc('sine', f * 3.01, hg);
+      const lfo = ac.createOscillator(), lg = ac.createGain();
+      lfo.frequency.value = 4.5; lg.gain.value = vol * 0.08;
+      lfo.connect(lg); lg.connect(g.gain); lfo.start(at); lfo.stop(at + dur + 0.1);
+      break; }
+    case 'koto': { // 琴風：強い撥弦＋フィルターが閉じていく
+      const g = env(vol * 1.1, 0.003);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 2;
+      fl.frequency.setValueAtTime(Math.min(6000, f * 10), at);
+      fl.frequency.exponentialRampToValueAtTime(Math.max(400, f * 1.5), at + dur);
+      fl.connect(g);
+      const o = osc('sawtooth', f * 1.01, fl);
+      o.frequency.exponentialRampToValueAtTime(f, at + 0.05);
+      break; }
+    case 'shaku': { // 尺八風：息のノイズ＋ビブラート
+      const g = env(vol * 0.85, Math.min(0.09, dur * 0.3), 0.001, vol * 0.6);
+      const o = osc('triangle', f, g);
+      const vib = ac.createOscillator(), vg = ac.createGain();
+      vib.frequency.value = 5; vg.gain.setValueAtTime(0, at);
+      vg.gain.linearRampToValueAtTime(f * 0.008, at + Math.min(dur, 0.35));
+      vib.connect(vg); vg.connect(o.frequency); vib.start(at); vib.stop(at + dur + 0.1);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 1.2;
+      const ng = ac.createGain(); ng.gain.value = vol * 0.12;
+      const ns = noiseSource(ac, at, dur + 0.1); ns.connect(bp); bp.connect(ng); ng.connect(out);
+      ns.start(at); ns.stop(at + dur + 0.1);
+      break; }
+    case 'sub': { // 808系サブベース：音程が落ちて長く伸びるサイン波
+      const g = env(vol * 1.5, 0.004);
+      const o = osc('sine', f, g);
+      o.frequency.setValueAtTime(f * 1.6, at);
+      o.frequency.exponentialRampToValueAtTime(f, at + 0.09);
+      const hg = ac.createGain(); hg.gain.setValueAtTime(vol * 0.25, at);
+      hg.gain.exponentialRampToValueAtTime(0.001, at + 0.05); hg.connect(out);
+      osc('triangle', f * 2, hg);
+      break; }
+    case 'slap': { // スラップベース風：鋭いアタック＋フィルターの開閉
+      const g = env(vol * 1.2, 0.003);
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 4;
+      fl.frequency.setValueAtTime(3200, at);
+      fl.frequency.exponentialRampToValueAtTime(500, at + Math.min(dur, 0.18));
+      fl.connect(g); osc('sawtooth', f, fl);
+      const ng = ac.createGain(); ng.gain.setValueAtTime(vol * 0.4, at);
+      ng.gain.exponentialRampToValueAtTime(0.001, at + 0.03); ng.connect(out);
+      const ns = noiseSource(ac, at, 0.05); ns.connect(ng); ns.start(at); ns.stop(at + 0.05);
+      break; }
+    case 'pulse': { // 8bit矩形波（細いパルス波）：倍音を足して矩形らしく
+      const g = env(vol * 0.7, 0.003, 0.001, vol * 0.55);
+      osc('square', f, g);
+      const hg = ac.createGain(); hg.gain.value = 0.35; hg.connect(g); osc('square', f * 2, hg);
+      break; }
+    case 'tri8': { // 8bit三角波：ファミコンのベースのような丸くて太い三角波
+      const g = env(vol * 1.15, 0.003, 0.001, vol * 0.95);
+      osc('triangle', f, g);
+      const hg = ac.createGain(); hg.gain.value = 0.12; hg.connect(g); osc('sine', f * 2, hg);
+      break; }
+    case 'noise': { // 8bitノイズ：音程に合わせたバンドパスノイズ
+      const g = env(vol * 0.8, 0.003, 0.001, vol * 0.6);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
+      bp.frequency.value = Math.min(9000, Math.max(300, f * 2)); bp.Q.value = 1.5;
+      bp.connect(g);
+      const ns = noiseSource(ac, at, dur + 0.1); ns.connect(bp); ns.start(at); ns.stop(at + dur + 0.1);
+      break; }
+    default: { // piano / square（ピコピコ）/ sine（やわらか）/ saw（シンセ）
+      const g = env(vol, 0.01);
+      osc({ piano:'triangle', square:'square', sine:'sine', saw:'sawtooth' }[timbre] || 'triangle', f, g);
+    }
+  }
+}
+function drum(kind, at, kit = 'standard') {
+  const ac = RENDER_AC || AC;
+  const hit = (type, f0, f1, dur, vol) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    o.connect(g).connect(outNode(ac)); o.start(at); o.stop(at + dur + 0.05);
+  };
+  const noiseHit = (dur, vol, filterType, freq, q = 0.7) => {
+    const buf = ac.createBuffer(1, Math.max(1, ac.sampleRate * dur), ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const fl = ac.createBiquadFilter(); fl.type = filterType; fl.frequency.value = freq; fl.Q.value = q;
+    const g = ac.createGain(); g.gain.value = vol;
+    src.connect(fl).connect(g).connect(outNode(ac)); src.start(at);
+  };
+  if (kit === 'electronic') { // 808/909風
+    if (kind === 'kick') hit('sine', 190, 38, 0.42, 0.55);
+    else if (kind === 'snare') { noiseHit(0.16, 0.32, 'bandpass', 1800, 0.8); hit('triangle', 210, 150, 0.09, 0.18); }
+    else if (kind === 'tomHi') hit('sine', 240, 110, 0.28, 0.35);
+    else if (kind === 'tomLo') hit('sine', 160, 70, 0.35, 0.4);
+    else if (kind === 'crash') { noiseHit(1.0, 0.18, 'highpass', 7000); noiseHit(0.5, 0.1, 'bandpass', 9000, 0.7); }
+    else noiseHit(0.05, 0.13, 'highpass', 8500); // hat
+  } else if (kit === 'jazz') { // ブラシ風で柔らかく
+    if (kind === 'kick') hit('sine', 110, 55, 0.14, 0.32);
+    else if (kind === 'snare') noiseHit(0.28, 0.2, 'lowpass', 4200);
+    else if (kind === 'tomHi') { hit('sine', 200, 130, 0.16, 0.22); noiseHit(0.05, 0.05, 'lowpass', 2500); }
+    else if (kind === 'tomLo') { hit('sine', 140, 95, 0.18, 0.24); noiseHit(0.05, 0.05, 'lowpass', 1800); }
+    else if (kind === 'crash') noiseHit(0.7, 0.1, 'highpass', 6500); // 柔らかいライド／クラッシュ風
+    else noiseHit(0.09, 0.08, 'highpass', 6000); // hat
+  } else if (kit === 'taiko') { // 和太鼓風：キック=ドン、スネア=カッ（縁）、ハット=締太鼓、タム=太鼓、クラッシュ=銅鑼風
+    if (kind === 'kick') { hit('sine', 105, 52, 0.5, 0.6); noiseHit(0.06, 0.12, 'lowpass', 900); }
+    else if (kind === 'snare') { noiseHit(0.045, 0.3, 'bandpass', 2600, 4); hit('square', 900, 700, 0.03, 0.06); }
+    else if (kind === 'tomHi') { hit('sine', 300, 200, 0.18, 0.3); noiseHit(0.04, 0.08, 'lowpass', 1600); }
+    else if (kind === 'tomLo') { hit('sine', 130, 65, 0.4, 0.5); noiseHit(0.05, 0.1, 'lowpass', 1000); }
+    else if (kind === 'crash') { hit('triangle', 1200, 900, 0.5, 0.07); noiseHit(0.6, 0.14, 'bandpass', 6000, 0.8); }
+    else { hit('sine', 420, 300, 0.12, 0.22); noiseHit(0.03, 0.1, 'highpass', 5000); } // hat
+  } else { // standard（キック／スネア／ハットは従来どおり）
+    if (kind === 'kick') hit('sine', 150, 45, 0.15, 0.5);
+    else if (kind === 'snare') noiseHit(0.12, 0.35, 'highpass', 1200);
+    else if (kind === 'tomHi') { hit('sine', 220, 140, 0.18, 0.35); noiseHit(0.04, 0.06, 'lowpass', 3000); }
+    else if (kind === 'tomLo') { hit('sine', 150, 90, 0.22, 0.4); noiseHit(0.04, 0.06, 'lowpass', 2000); }
+    else if (kind === 'crash') { noiseHit(0.9, 0.22, 'highpass', 5000); noiseHit(0.4, 0.1, 'bandpass', 8000, 0.7); }
+    else noiseHit(0.04, 0.15, 'highpass', 7000); // hat
+  }
+}
+const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:[67,71,74], A:[69,73,76], B:[71,75,78],
+  Am:[57,60,64], Bm:[59,62,66], Cm:[60,63,67], Dm:[62,65,69], Em:[64,67,71], Fm:[65,68,72], Gm:[67,70,74],
+  'C#m':[61,64,68], 'F#m':[66,69,73], 'G#m':[68,71,75], Bb:[70,74,77], Eb:[63,67,70], Ab:[68,72,75] };
+function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }
+
+// 再生エンジン：sections=[{bars,chords,notes}], opts={guide,metronome,loop,onStep}
+let playTimer = null;
+function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing')); }
+function playSections(sections, bpm, opts = {}) {
+  audio(); stopPlay();
+  const stepDur = 60 / bpm / 2; // 8分音符
+  const totalSteps = sections.reduce((a, s) => a + s.bars * 8, 0);
+  let step = 0, nextAt = AC.currentTime + 0.06;
+  const offsets = []; let acc = 0;
+  sections.forEach(s => { offsets.push(acc); acc += s.bars * 8; });
+  playTimer = setInterval(() => {
+    while (nextAt < AC.currentTime + 0.15) {
+      const si = sections.findIndex((s, i) => step >= offsets[i] && step < offsets[i] + s.bars * 8);
+      if (si < 0) { if (opts.loop) { step = 0; continue; } stopPlay(); opts.onEnd && opts.onEnd(); return; }
+      const local = step - offsets[si], sec = sections[si], notes = sec.notes || {};
+      (notes.melody || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || notes.timbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
+      (notes.bass || []).filter(n => n.step === local).forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
+      (notes.drums || []).filter(n => n.step === local).forEach(n => drum(n.type, nextAt, n.kit || 'standard'));
+      if (opts.guide && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
+      if (opts.metronome && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
+      const cur = step, delay = Math.max(0, (nextAt - AC.currentTime) * 1000);
+      setTimeout(() => opts.onStep && opts.onStep(cur, si, local), delay);
+      step++; nextAt += stepDur;
+    }
+  }, 40);
+}
+</script>
+<script>
+'use strict';
+// ---------- デモソング ----------
+// 音符ごとの音色と♯を活かした公式デモ。主旋律・伴奏・装飾・ベース・ドラムを分けて鳴らす。
+// lead: [step, pitch, len, timbre, vol]（stepは8分音符単位、4小節=32step）
+function demoVoicing(chord) {
+  return [...new Set((CHORD_TONES[chord] || CHORD_TONES.C).map(p => {
+    while (p < 60) p += 12;
+    while (p > 71) p -= 12;
+    return p;
+  }))].sort((a, b) => a - b);
+}
+function demoSection(name, chords, opt) {
+  const melody = opt.lead.map(([step, pitch, len, timbre, vol]) =>
+    ({ step, pitch, len: len || 1, timbre: timbre || 'piano', vol: vol == null ? 0.22 : vol }));
+  const bass = [], drums = [];
+  const arpSteps = { pop:[0,2,4,6], popDense:[0,1,2,3,4,5,6,7], ballad:[0,3,6], balladChorus:[0,2,4,6], dance:[0,1,2,3,4,5,6,7], chip:[0,1,2,3,4,5,6,7], sparse:[0,4], jazz:[0,3,4,6] }[opt.arpStyle] || [];
+  const arpPattern = [0,1,2,1,0,1,2,1];
+  chords.forEach((chord, bar) => {
+    const base = bar * 8, tones = demoVoicing(chord), root = opt.bassRoots[bar];
+    const minor = chord.endsWith('m'), third = minor ? 3 : 4;
+    // 伴奏（コードトーンのアルペジオ）。主旋律と同音・同タイミングのものは省く。
+    if (opt.arpStyle === 'pad') { // コードトーンを小節いっぱい伸ばすパッド伴奏
+      tones.forEach(pitch => {
+        if (!melody.some(n => n.step === base && n.pitch === pitch)) {
+          melody.push({ step: base, pitch, len: 8, timbre: opt.arpTimbre, vol: opt.arpVol });
+        }
+      });
+    }
+    arpSteps.forEach((o, i) => {
+      const pitch = tones[arpPattern[i % arpPattern.length] % tones.length] + (opt.arpStyle === 'dance' ? 12 : 0);
+      if (!melody.some(n => n.step === base + o && n.pitch === pitch)) {
+        melody.push({ step: base + o, pitch, len: 1, timbre: opt.arpTimbre, vol: opt.arpVol });
+      }
+    });
+    // ベース
+    const nextRoot = opt.bassRoots[bar + 1];
+    const approach = nextRoot == null ? null : (nextRoot - 1 >= 36 ? nextRoot - 1 : nextRoot + 1);
+    const high = root + 12 <= 55 ? root + 12 : root + third;
+    if (opt.bassStyle === 'dance') {
+      for (let o = 0; o < 8; o++) {
+        bass.push({ step: base + o, pitch: o === 7 && approach != null ? approach : (o % 2 ? high : root),
+          len: 1, timbre: opt.bassTimbre, vol: 0.16 });
+      }
+    } else if (opt.bassStyle === 'walk') { // ジャズ風ウォーキング（4分音符で歩く）
+      bass.push({ step: base, pitch: root, len: 2, timbre: opt.bassTimbre, vol: 0.24 });
+      bass.push({ step: base + 2, pitch: root + third, len: 2, timbre: opt.bassTimbre, vol: 0.2 });
+      bass.push({ step: base + 4, pitch: root + 7, len: 2, timbre: opt.bassTimbre, vol: 0.2 });
+      bass.push({ step: base + 6, pitch: approach != null ? approach : root + 9, len: 2, timbre: opt.bassTimbre, vol: 0.18 });
+    } else if (opt.bassStyle === 'root8') { // 8bit風：ルートとオクターブの8分刻み
+      for (let o = 0; o < 8; o++) {
+        bass.push({ step: base + o, pitch: o % 2 ? high : root, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
+      }
+    } else if (opt.bassStyle === 'ballad') {
+      bass.push({ step: base, pitch: root, len: 4, timbre: opt.bassTimbre, vol: 0.22 });
+      bass.push({ step: base + 4, pitch: root + 7, len: opt.bassChorus ? 2 : 3, timbre: opt.bassTimbre, vol: 0.18 });
+      if (opt.bassChorus) bass.push({ step: base + 6, pitch: root + third, len: 2, timbre: opt.bassTimbre, vol: 0.16 });
+    } else { // pop
+      bass.push({ step: base, pitch: root, len: 2, timbre: opt.bassTimbre, vol: 0.24 });
+      bass.push({ step: base + 3, pitch: root + 7, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
+      bass.push({ step: base + 4, pitch: root, len: 1, timbre: opt.bassTimbre, vol: 0.22 });
+      bass.push({ step: base + 6, pitch: high, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
+      if (approach != null) bass.push({ step: base + 7, pitch: approach, len: 1, timbre: opt.bassTimbre, vol: 0.16 });
+    }
+    // ドラム（最終小節はフィルに差し替え）
+    const pattern = (bar === chords.length - 1 && opt.fill) ? opt.fill : opt.drums;
+    pattern.forEach(([o, t]) => {
+      if (!drums.some(n => n.step === base + o && n.type === t)) drums.push({ step: base + o, type: t, kit: opt.kit || 'standard' });
+    });
+    // サビの頭だけクラッシュを一発（鳴らしすぎない）
+    if (name === 'サビ' && bar === 0 && !drums.some(n => n.step === base && n.type === 'crash')) {
+      drums.push({ step: base, type: 'crash', kit: opt.kit || 'standard' });
+    }
+  });
+  melody.sort((a, b) => a.step - b.step || a.pitch - b.pitch);
+  return { name, bars: chords.length, chords, notes: { melody, bass, drums, timbre: 'piano' } };
+}
+const POP_DRUMS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
+const POP_DRUMS_B = [[0,'kick'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'kick']];
+const POP_DRUMS_CHORUS = [[0,'kick'],[1,'hat'],[2,'hat'],[4,'snare'],[5,'hat'],[6,'hat'],[7,'kick']];
+const POP_FILL = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']];
+const BALLAD_DRUMS = [[0,'kick'],[4,'hat'],[6,'hat']];
+const BALLAD_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
+const DANCE_DRUMS = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'kick'],[6,'snare'],[7,'hat']];
+const DANCE_FILL = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[4,'snare'],[5,'tomHi'],[6,'tomLo'],[7,'snare']];
+const JAZZ_DRUMS = [[0,'hat'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
+const JAZZ_DRUMS_B = [[0,'kick'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'snare']];
+const TAIKO_DRUMS = [[0,'kick'],[3,'hat'],[4,'kick'],[6,'snare']];
+const TAIKO_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[3,'kick'],[4,'snare'],[6,'kick'],[7,'hat']];
+const CHIP_DRUMS = [[0,'kick'],[1,'hat'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'snare'],[7,'hat']];
+const DEMOS = [
+  { title:'パッチワーク・パレード', desc:'王道ポップス（ピアノ伴奏＋シンセのサビ）', bpm:132, sections:[
+    demoSection('Aメロ', ['F','G','Em','Am'], {
+      bassRoots:[41,43,40,45], bassStyle:'pop', bassTimbre:'sine',
+      arpStyle:'pop', arpTimbre:'piano', arpVol:0.07, drums:POP_DRUMS, fill:POP_FILL,
+      lead:[[0,69,1,'piano'],[2,72,1,'piano'],[3,74,1,'piano'],[4,72,2,'piano'],[6,69,1,'square',0.08],
+        [8,71,1,'piano'],[10,74,1,'piano'],[11,78,1,'piano'],[12,79,2,'piano'],[15,76,1,'square',0.08],
+        [16,76,2,'piano'],[18,74,1,'piano'],[20,71,1,'piano'],[22,72,1,'piano'],[23,75,1,'piano'],
+        [24,76,2,'sine'],[27,72,1,'square',0.08],[28,71,1,'piano'],[30,69,2,'piano']] }),
+    demoSection('Bメロ', ['Dm','G','C','A'], {
+      bassRoots:[38,43,36,45], bassStyle:'pop', bassTimbre:'sine',
+      arpStyle:'pop', arpTimbre:'piano', arpVol:0.07, drums:POP_DRUMS_B, fill:POP_FILL,
+      lead:[[0,74,1,'sine'],[2,77,1,'sine'],[4,76,1,'sine'],[6,74,1,'sine'],
+        [8,74,1,'sine'],[10,79,2,'sine'],[12,78,1,'sine'],[14,76,1,'square',0.08],
+        [16,76,1,'sine'],[18,79,1,'sine'],[20,81,2,'sine'],[22,79,1,'sine'],
+        [24,76,1,'sine'],[26,73,1,'sine'],[28,74,1,'sine'],[30,76,2,'sine']] }),
+    demoSection('サビ', ['F','G','C','Am'], {
+      bassRoots:[41,43,36,45], bassStyle:'pop', bassTimbre:'saw',
+      arpStyle:'popDense', arpTimbre:'piano', arpVol:0.05, drums:POP_DRUMS_CHORUS, fill:POP_FILL,
+      lead:[[0,77,1,'saw'],[0,72,2,'square',0.07],[2,81,1,'saw'],[4,79,1,'saw'],[6,77,1,'saw'],
+        [8,79,2,'saw'],[8,74,2,'square',0.07],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],
+        [16,79,1,'saw'],[16,76,2,'square',0.07],[18,76,1,'saw'],[20,79,1,'saw'],[22,84,2,'saw'],
+        [24,81,1,'saw'],[24,76,2,'square',0.07],[26,79,1,'saw'],[28,81,4,'saw']] }),
+  ]},
+  { title:'夕凪のシグナル', desc:'夜のバラード（ストリングスのパッド＋やわらかな旋律）', bpm:84, sections:[
+    demoSection('Aメロ', ['Am','F','C','E'], {
+      bassRoots:[45,41,36,40], bassStyle:'ballad', bassTimbre:'sine',
+      arpStyle:'ballad', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS,
+      lead:[[0,69,3,'sine'],[4,72,3,'sine'],[8,69,2,'sine'],[12,72,4,'sine'],
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,68,3,'sine'],[28,71,4,'sine'],
+        [15,77,1,'epiano',0.06],[31,76,1,'epiano',0.06]] }),
+    demoSection('Bメロ', ['F','G','Em','E'], {
+      bassRoots:[41,43,40,40], bassStyle:'ballad', bassTimbre:'sine',
+      arpStyle:'pad', arpTimbre:'strings', arpVol:0.045, drums:BALLAD_DRUMS,
+      lead:[[0,77,3,'sine'],[4,76,2,'sine'],[6,74,2,'sine'],[8,74,2,'sine'],[12,78,2,'sine'],[14,79,2,'sine'],
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,80,4,'sine'],[28,71,4,'sine']] }),
+    demoSection('サビ', ['F','G','Em','Am'], {
+      bassRoots:[41,43,40,45], bassStyle:'ballad', bassTimbre:'sine', bassChorus:true,
+      arpStyle:'pad', arpTimbre:'strings', arpVol:0.05, drums:BALLAD_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi']],
+      lead:[[0,81,3,'sine'],[4,79,2,'sine'],[6,77,2,'sine'],
+        [8,79,4,'sine'],[12,78,2,'sine'],[14,76,2,'sine'],
+        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,1,'sine'],[23,75,1,'sine'],
+        [24,76,2,'sine'],[27,72,1,'epiano',0.06],[28,69,4,'sine']] }),
+  ]},
+  { title:'ネオン・ステップ', desc:'ダンス（電子ドラム＋808サブベース）', bpm:140, sections:[
+    demoSection('Aメロ', ['Am','Am','F','E'], {
+      bassRoots:[45,45,41,40], bassStyle:'dance', bassTimbre:'saw', kit:'electronic',
+      arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
+      lead:[[0,69,1,'saw'],[1,69,1,'saw'],[2,72,1,'saw'],[3,75,1,'saw'],[4,76,2,'saw'],[6,74,1,'saw'],[7,72,1,'saw'],
+        [8,69,1,'saw'],[9,69,1,'saw'],[10,76,1,'saw'],[11,74,1,'saw'],[12,72,1,'saw'],[13,71,1,'saw'],[14,68,1,'saw'],[15,69,1,'saw'],
+        [16,77,1,'saw'],[18,76,1,'saw'],[20,72,1,'saw'],[22,74,1,'saw'],[24,80,1,'saw'],[26,76,1,'saw'],[28,75,1,'saw'],[29,76,3,'saw']] }),
+    demoSection('Bメロ', ['Dm','F','G','E'], {
+      bassRoots:[38,41,43,40], bassStyle:'dance', bassTimbre:'sub', kit:'electronic',
+      arpStyle:'dance', arpTimbre:'piano', arpVol:0.05, drums:DANCE_DRUMS, fill:DANCE_FILL,
+      lead:[[0,74,1,'square'],[1,77,1,'square'],[2,81,1,'square'],[3,79,1,'square'],[4,77,1,'square'],[5,76,1,'square'],[6,74,1,'square'],[7,73,1,'square'],
+        [8,77,1,'square'],[9,81,1,'square'],[10,84,1,'square'],[11,83,1,'square'],[12,81,1,'square'],[13,79,1,'square'],[14,77,1,'square'],[15,76,1,'square'],
+        [16,79,1,'square'],[18,83,1,'square'],[20,81,1,'square'],[22,78,1,'square'],[24,80,1,'square'],[26,83,1,'square'],[28,81,1,'square'],[29,80,1,'square'],[30,76,2,'square']] }),
+    demoSection('サビ', ['F','G','Am','Am'], {
+      bassRoots:[41,43,45,45], bassStyle:'dance', bassTimbre:'sub', kit:'electronic',
+      arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
+      lead:[[0,81,1,'saw'],[0,77,2,'square',0.06],[2,84,1,'saw'],[4,81,1,'saw'],[6,79,1,'saw'],[7,77,1,'saw'],
+        [8,79,2,'saw'],[8,74,2,'square',0.06],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],[15,79,1,'saw'],
+        [16,81,1,'saw'],[16,76,2,'square',0.06],[18,79,1,'saw'],[20,76,1,'saw'],[21,73,1,'saw'],[22,74,1,'saw'],
+        [24,76,1,'saw'],[26,80,1,'saw'],[28,81,4,'saw']] }),
+  ]},
+  { title:'ピクセル・ダッシュ', desc:'8bitチップチューン（矩形波＋三角波ベース＋ノイズ）', bpm:150, sections:[
+    demoSection('Aメロ', ['C','G','Am','F'], {
+      bassRoots:[36,43,45,41], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
+      arpStyle:'chip', arpTimbre:'square', arpVol:0.035, drums:CHIP_DRUMS, fill:POP_FILL,
+      lead:[[0,72,1,'pulse'],[1,76,1,'pulse'],[2,79,1,'pulse'],[3,76,1,'pulse'],[4,81,1,'pulse'],[5,79,1,'pulse'],[6,76,1,'pulse'],[7,74,1,'noise',0.06],
+        [8,74,1,'pulse'],[9,79,1,'pulse'],[10,83,1,'pulse'],[11,79,1,'pulse'],[12,81,1,'pulse'],[13,79,1,'pulse'],[14,76,1,'pulse'],[15,74,1,'noise',0.06],
+        [16,76,1,'pulse'],[17,81,1,'pulse'],[18,84,1,'pulse'],[19,81,1,'pulse'],[20,79,1,'pulse'],[21,76,1,'pulse'],[22,74,1,'pulse'],[23,72,1,'pulse'],
+        [24,77,1,'pulse'],[25,81,1,'pulse'],[26,79,1,'pulse'],[27,76,1,'pulse'],[28,74,2,'pulse'],[30,72,2,'pulse']] }),
+    demoSection('Bメロ', ['Dm','G','C','A'], {
+      bassRoots:[38,43,36,45], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
+      arpStyle:'chip', arpTimbre:'pulse', arpVol:0.03, drums:CHIP_DRUMS, fill:POP_FILL,
+      lead:[[0,74,1,'square'],[2,77,1,'square'],[4,81,1,'square'],[6,77,1,'square'],
+        [8,79,1,'square'],[10,83,1,'square'],[12,81,1,'square'],[14,79,1,'noise',0.06],
+        [16,76,1,'square'],[18,79,1,'square'],[20,84,1,'square'],[22,79,1,'square'],
+        [24,73,1,'square'],[26,76,1,'square'],[28,81,2,'square'],[30,76,2,'square']] }),
+    demoSection('サビ', ['F','G','C','Am'], {
+      bassRoots:[41,43,36,45], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
+      arpStyle:'chip', arpTimbre:'square', arpVol:0.035, drums:CHIP_DRUMS, fill:DANCE_FILL,
+      lead:[[0,77,1,'pulse'],[1,81,1,'pulse'],[2,84,2,'pulse'],[4,81,1,'pulse'],[5,79,1,'pulse'],[6,77,1,'pulse'],[7,76,1,'noise',0.06],
+        [8,79,1,'pulse'],[9,83,1,'pulse'],[10,84,2,'pulse'],[12,83,1,'pulse'],[13,81,1,'pulse'],[14,79,1,'pulse'],[15,78,1,'pulse'],
+        [16,79,1,'pulse'],[17,76,1,'pulse'],[18,79,1,'pulse'],[20,84,2,'pulse'],[22,81,1,'pulse'],[23,79,1,'pulse'],
+        [24,81,1,'pulse'],[25,79,1,'pulse'],[26,76,1,'pulse'],[27,74,1,'pulse'],[28,72,4,'pulse']] }),
+  ]},
+  { title:'桜の回廊', desc:'和風（琴風＋尺八風＋和太鼓）', bpm:96, sections:[
+    demoSection('Aメロ', ['Am','Am','F','E'], {
+      bassRoots:[45,45,41,40], bassStyle:'ballad', bassTimbre:'sine', kit:'taiko',
+      arpStyle:'sparse', arpTimbre:'koto', arpVol:0.09, drums:TAIKO_DRUMS,
+      lead:[[0,69,2,'koto'],[2,72,1,'koto'],[3,74,1,'koto'],[4,76,3,'koto'],[7,74,1,'koto'],
+        [8,72,2,'koto'],[10,69,1,'koto'],[12,71,3,'koto'],[15,68,1,'koto'],
+        [16,69,2,'koto'],[18,77,1,'koto'],[19,76,1,'koto'],[20,74,3,'koto'],[23,72,1,'koto'],
+        [24,71,2,'koto'],[26,68,1,'koto'],[28,69,4,'koto']] }),
+    demoSection('Bメロ', ['Dm','Am','F','E'], {
+      bassRoots:[38,45,41,40], bassStyle:'ballad', bassTimbre:'sine', kit:'taiko',
+      arpStyle:'sparse', arpTimbre:'koto', arpVol:0.08, drums:TAIKO_DRUMS,
+      lead:[[0,74,4,'shaku',0.16],[4,72,2,'shaku',0.16],[6,69,2,'shaku',0.16],
+        [8,69,4,'shaku',0.16],[12,72,2,'shaku',0.16],[14,74,2,'shaku',0.16],
+        [16,77,4,'shaku',0.16],[20,76,2,'shaku',0.16],[22,74,2,'shaku',0.16],
+        [24,71,4,'shaku',0.16],[28,68,4,'shaku',0.16]] }),
+    demoSection('サビ', ['F','G','Am','E'], {
+      bassRoots:[41,43,45,40], bassStyle:'pop', bassTimbre:'sine', kit:'taiko',
+      arpStyle:'pop', arpTimbre:'koto', arpVol:0.08, drums:TAIKO_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'kick'],[6,'tomHi'],[7,'tomLo']],
+      lead:[[0,77,2,'koto'],[2,81,1,'koto'],[3,79,1,'koto'],[4,76,3,'koto'],[7,74,1,'shaku',0.12],
+        [8,79,2,'koto'],[10,83,1,'koto'],[11,81,1,'koto'],[12,79,3,'koto'],[15,76,1,'koto'],
+        [16,81,2,'koto'],[18,84,1,'koto'],[19,81,1,'koto'],[20,76,3,'koto'],[23,74,1,'shaku',0.12],
+        [24,80,2,'koto'],[26,76,1,'koto'],[27,74,1,'koto'],[28,69,4,'koto']] }),
+  ]},
+  { title:'ミッドナイト・カフェ', desc:'ジャズ風（エレピ＋スラップベース＋オルガン）', bpm:112, sections:[
+    demoSection('Aメロ', ['Dm','G','C','A'], {
+      bassRoots:[38,43,36,45], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
+      arpStyle:'jazz', arpTimbre:'epiano', arpVol:0.07, drums:JAZZ_DRUMS, fill:[[0,'hat'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']],
+      lead:[[0,74,1,'epiano'],[1,77,1,'epiano'],[2,81,2,'epiano'],[4,79,1,'epiano'],[6,77,1,'epiano'],[7,76,1,'epiano'],
+        [8,74,1,'epiano'],[9,78,1,'epiano'],[10,79,2,'epiano'],[12,83,1,'epiano'],[14,81,1,'epiano'],
+        [16,79,1,'epiano'],[17,76,1,'epiano'],[18,74,2,'epiano'],[20,72,1,'epiano'],[22,71,1,'epiano'],
+        [24,73,1,'epiano'],[25,76,1,'epiano'],[26,81,2,'epiano'],[28,79,1,'epiano'],[30,76,2,'epiano']] }),
+    demoSection('Bメロ', ['Em','A','Dm','G'], {
+      bassRoots:[40,45,38,43], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
+      arpStyle:'pad', arpTimbre:'organ', arpVol:0.05, drums:JAZZ_DRUMS_B, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']],
+      lead:[[0,76,2,'epiano'],[3,79,1,'epiano'],[4,83,2,'epiano'],[7,81,1,'epiano'],
+        [8,73,1,'epiano'],[10,76,1,'epiano'],[12,81,2,'epiano'],[14,79,1,'epiano'],[15,76,1,'epiano'],
+        [16,74,1,'epiano'],[18,77,1,'epiano'],[20,81,2,'epiano'],[22,79,1,'epiano'],
+        [24,78,1,'epiano'],[26,74,1,'epiano'],[28,71,2,'epiano'],[30,74,2,'epiano']] }),
+    demoSection('サビ', ['F','G','C','Am'], {
+      bassRoots:[41,43,36,45], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
+      arpStyle:'jazz', arpTimbre:'organ', arpVol:0.06, drums:JAZZ_DRUMS_B, fill:[[0,'kick'],[2,'snare'],[4,'snare'],[6,'tomHi'],[7,'tomLo']],
+      lead:[[0,77,1,'organ',0.16],[2,81,1,'organ',0.16],[3,84,1,'organ',0.16],[4,81,2,'organ',0.16],[6,79,1,'organ',0.16],
+        [8,79,1,'organ',0.16],[10,83,1,'organ',0.16],[12,81,2,'organ',0.16],[14,78,1,'organ',0.16],
+        [16,76,1,'organ',0.16],[18,79,1,'organ',0.16],[20,84,2,'organ',0.16],[22,81,1,'organ',0.16],
+        [24,81,1,'epiano'],[26,79,1,'epiano'],[28,76,1,'epiano'],[29,74,1,'epiano'],[30,72,2,'epiano']] }),
+  ]},
+];
+
+// ---------- 画面 ----------
+let songs = [];
+async function loadSongs() { songs = await api('/api/songs'); }
+function modeBadge(s) { return `<span class="badge ${s.mode==='solo'?'blue':'green'}">${s.mode==='solo'?'ソロ':'つぎはぎ'}</span>`; }
+const isRecruiting = s => s.mode === 'tsugihagi' && s.recruiting && !s.revealed
+  && s.sections.some(x => !x.assigneeName);
+const recruitingBadge = s => isRecruiting(s)
+  ? `<span class="badge green">募集中（未担当 ${s.sections.filter(x => !x.assigneeName).length}）</span>` : '';
+// 部屋の雰囲気タグ。長く書けるとネタバレになるため選択式（最大3つ）＋一言30文字まで
+const ROOM_TAGS = ['ガチ部屋', 'まったり部屋', '初心者歓迎', '大作狙い', '実験部屋', 'サクッと短時間'];
+const roomTagBadges = s => (s.roomTags || []).map(t => `<span class="badge room">${escHtml(t)}</span>`).join('');
+const roomNoteHtml = s => s.roomNote ? `<div class="room-note">💬 ${escHtml(s.roomNote)}</div>` : '';
+// タグ選択チェックボックス（prefixで作成画面／曲詳細を区別する）
+function roomTagCheckboxes(prefix, selected) {
+  return ROOM_TAGS.map(t => `<label class="small"><input type="checkbox" class="${prefix}-room-tag" value="${t}"${(selected || []).includes(t) ? ' checked' : ''}> ${t}</label>`).join('　');
+}
+const pickedRoomTags = prefix => [...document.querySelectorAll(`.${prefix}-room-tag:checked`)].map(x => x.value);
+function songCard(s, inGallery) {
+  const done = s.sections.filter(x => x.done).length;
+  return `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    ${roomNoteHtml(s)}
+    <div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>
+    <div class="row">
+      <button onclick="openSong('${s.id}')">開く</button>
+      ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
+      ${inGallery ? `<button onclick="toggleLike('${s.id}')">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>
+      ${s.isCreator ? '' : `<button onclick="reportSong('${s.id}')">🚩 通報</button>`}` : ''}
+    </div></div>`;
+}
+window.playSongById = id => { const s = songs.find(x => x.id === id); if (s) playSections(s.sections, s.bpm, {}); };
+window.toggleLike = async id => {
+  if (!me) return viewAuth('login');
+  try { await api(`/api/songs/${id}/like`, {}); await loadSongs(); viewGallery(); } catch(e){ alert(e.message); }
+};
+
+const PRESETS = {
+  '王道進行 (F G Em Am)': ['F','G','Em','Am'],
+  'カノン進行 (C G Am Em F C F G)': ['C','G','Am','Em','F','C','F','G'],
+  '小室進行 (Am F G C)': ['Am','F','G','C'],
+  'ポップ (C Am F G)': ['C','Am','F','G'],
+  '切ない (Am Em F G)': ['Am','Em','F','G'],
+};
+const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
+
+async function viewHome() {
+  stopPlay(); await loadSongs();
+  const demo = DEMOS[0];
+  app.innerHTML = `
+  <div class="card"><strong>🎧 公式デモ「${demo.title}」</strong>
+    <span class="small">${demo.desc}。こんな曲も作れちゃいます。</span>
+    <div class="row"><button class="primary" onclick="playDemo(0)">▶ 試聴する</button>
+    <button onclick="stopPlay()">■ 止める</button>
+    <button onclick="viewDemo()">デモ一覧へ</button></div></div>
+  ${me ? `<div class="card"><strong>新しい曲を作る</strong>
+    <div class="row"><input id="new-title" placeholder="曲名" maxlength="60">
+    <select id="new-mode" onchange="document.getElementById('new-room').style.display=this.value==='tsugihagi'?'':'none'"><option value="tsugihagi">つぎはぎモード（1人1セクション）</option>
+    <option value="solo">ソロモード（一人で全部）</option></select>
+    <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
+    <div class="row"><label class="small">コード進行プリセット
+    <select id="new-preset">${Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('')}</select></label>
+    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションにプリセットを繰り返し適用）</span></div>
+    <div class="row"><label class="small"><input id="new-recruiting" type="checkbox" checked>
+    「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
+    <div id="new-room">
+      <div class="row"><span class="small">部屋の雰囲気（つぎはぎモード用・最大3つまで）</span></div>
+      <div class="row">${roomTagCheckboxes('new', [])}</div>
+      <div class="row"><input id="new-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
+    </div>
+    <div class="row"><button class="primary" onclick="createSong()">曲を作る</button></div></div>`
+  : `<div class="card"><strong>曲を作ってみよう</strong>
+    <p class="small">曲の作成・セクション担当・募集中一覧・いいねにはログインが必要です。デモの試聴とギャラリーの閲覧はこのままできます。</p>
+    <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
+    <button onclick="viewAuth('login')">ログイン</button></div></div>`}
+  <h2>${me ? 'みんなの曲' : '公開中の曲'}</h2>
+  ${songs.length ? songs.map(s => songCard(s, false)).join('') : `<p class="small">${me ? 'まだ曲がありません。最初の1曲を作ってみよう。' : '公開中の曲はまだありません。デモを聞いてみてね。'}</p>`}`;
+}
+window.createSong = async () => {
+  const preset = PRESETS[$('#new-preset').value];
+  const chords4 = [0,1,2,3].map(i => preset[i % preset.length]);
+  const roomTags = pickedRoomTags('new');
+  if (roomTags.length > 3) return alert('部屋のタグは3つまで選べます');
+  try {
+    const s = await api('/api/songs', {
+      title: $('#new-title').value, mode: $('#new-mode').value, bpm: Number($('#new-bpm').value),
+      recruiting: $('#new-recruiting').checked,
+      roomTags, roomNote: $('#new-room-note').value,
+      sections: ['Aメロ','Bメロ','サビ'].map(name => ({ name, bars: 4, chords: chords4 })),
+    });
+    await loadSongs(); openSong(s.id);
+  } catch(e){ alert(e.message); }
+};
+// ---------- 募集中一覧 ----------
+// つぎはぎモードで未担当セクションがある曲を、部屋を知らなくても見つけて担当できる。
+// 未完成曲の情報を見せるため、閲覧もログイン必須（サーバー側でも401にする）。
+let recruitingSongs = [];
+let recruitingTagFilter = '';
+function recruitingCard(s) {
+  const openSecs = s.sections.filter(x => !x.assigneeName);
+  const alreadyMine = s.sections.some(x => x.mine);
+  return `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
+    ${roomNoteHtml(s)}
+    <div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}（${x.chords.map(escHtml).join(' ')}）`).join('<br>')}</div>
+    <div class="row">
+      <button onclick="openSong('${s.id}')">曲を開く</button>
+      ${alreadyMine
+        ? '<span class="small">この曲ではすでに1セクション担当中です（つぎはぎモードは1人1セクションまで）</span>'
+        : openSecs.map(x => `<button class="primary" onclick="claimFromRecruiting('${s.id}','${x.id}')">${escHtml(x.name)}を担当する</button>`).join('')}
+    </div></div>`;
+}
+async function viewRecruiting(tag) {
+  stopPlay();
+  if (tag !== undefined) recruitingTagFilter = tag;
+  if (!me) {
+    app.innerHTML = `<h2>募集中</h2>
+    <div class="card"><strong>担当者を募集中の曲があります</strong>
+    <p class="small">募集中一覧の閲覧とセクション担当にはログインが必要です。ログインすると、未担当セクションのあるつぎはぎ曲を見つけて、その場で担当に入れます。</p>
+    <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
+    <button onclick="viewAuth('login')">ログイン</button></div></div>`;
+    return;
+  }
+  try { recruitingSongs = await api('/api/recruiting' + (recruitingTagFilter ? '?tag=' + encodeURIComponent(recruitingTagFilter) : '')); }
+  catch(e) {
+    if (e.code === 'auth_required') return viewAuth('login');
+    alert(e.message); return;
+  }
+  // 一覧の曲を songs にも混ぜておくと、詳細画面や再生がそのまま使える
+  for (const s of recruitingSongs) {
+    const i = songs.findIndex(x => x.id === s.id);
+    if (i >= 0) songs[i] = s; else songs.push(s);
+  }
+  app.innerHTML = `<h2>募集中</h2>
+  <p class="small">未担当セクションのあるつぎはぎ曲です。部屋の雰囲気タグで絞り込めます。気になるセクションの「担当する」を押すと、その場で共作に入れます。他の人の音符は答え合わせまで秘密です。</p>
+  <div class="row">
+    <button class="${recruitingTagFilter === '' ? 'on' : ''}" onclick="viewRecruiting('')">すべて</button>
+    ${ROOM_TAGS.map(t => `<button class="${recruitingTagFilter === t ? 'on' : ''}" onclick="viewRecruiting('${t}')">${t}</button>`).join('')}
+  </div>
+  ${recruitingSongs.length ? recruitingSongs.map(recruitingCard).join('')
+    : `<p class="small">${recruitingTagFilter ? `「${escHtml(recruitingTagFilter)}」の部屋は今ありません。` : 'いま募集中の曲はありません。ホームから新しいつぎはぎ曲を作って、担当者を募集してみよう。'}</p>`}`;
+}
+window.viewRecruiting = viewRecruiting;
+window.claimFromRecruiting = async (sid, secid) => {
+  try {
+    await api(`/api/songs/${sid}/claim`, { sectionId: secid });
+    await loadSongs(); openSong(sid);
+  } catch(e) {
+    if (e.code === 'auth_required') viewAuth('login');
+    else { alert(e.message); viewRecruiting(); }
+  }
+};
+// ギャラリーの表示状態（いいね操作で再描画しても並び・ランダム結果を保つ）
+let galleryFilter = 'all', gallerySort = 'likes', galleryRandomIds = null;
+function viewGallery(filter, sort, reshuffle) {
+  stopPlay();
+  if (filter) { if (filter !== galleryFilter) galleryRandomIds = null; galleryFilter = filter; }
+  if (sort) { if (sort !== gallerySort) galleryRandomIds = null; gallerySort = sort; }
+  if (reshuffle) galleryRandomIds = null;
+  const pub = songs.filter(s => s.published && (galleryFilter === 'all' || s.mode === galleryFilter));
+  let list, heading, note = '';
+  if (gallerySort === 'new') {
+    heading = 'ギャラリー（新着順）';
+    list = [...pub].sort((a, b) => (b.publishedAt || b.createdAt) - (a.publishedAt || a.createdAt));
+  } else if (gallerySort === 'random') {
+    heading = 'ギャラリー（ランダムピックアップ）';
+    if (!galleryRandomIds) {
+      const shuffled = [...pub];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      galleryRandomIds = shuffled.slice(0, 10).map(s => s.id);
+    }
+    const byId = new Map(pub.map(s => [s.id, s]));
+    list = galleryRandomIds.map(id => byId.get(id)).filter(Boolean);
+    note = `<div class="row"><span class="small">公開曲からランダムに${list.length}曲ピックアップ中</span>
+      <button onclick="viewGallery(null,null,true)">🔀 シャッフルし直す</button></div>`;
+  } else {
+    heading = 'ギャラリー（いいねランキング）';
+    list = [...pub].sort((a, b) => b.likeCount - a.likeCount || (b.publishedAt || b.createdAt) - (a.publishedAt || a.createdAt));
+  }
+  app.innerHTML = `<h2>${heading}</h2>
+  <div class="row">${[['likes','❤️ いいねランキング'],['new','🆕 新着順'],['random','🎲 ランダム10曲']].map(([v,l]) =>
+    `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}')">${l}</button>`).join('')}</div>
+  <div class="row">${[['all','すべて'],['solo','ソロ'],['tsugihagi','つぎはぎ']].map(([v,l]) =>
+    `<button class="${galleryFilter===v?'on':''}" onclick="viewGallery('${v}')">${l}</button>`).join('')}</div>
+  ${note}
+  ${list.length ? list.map((s, i) => (gallerySort === 'likes' ? `<div class="small" style="margin-top:10px">${i+1}位</div>` : '') + songCard(s, true)).join('')
+    : '<p class="small">公開中の曲はまだありません。</p>'}`;
+}
+window.viewGallery = viewGallery;
+window.playDemo = i => playSections(DEMOS[i].sections, DEMOS[i].bpm, {});
+function viewDemo() {
+  stopPlay();
+  app.innerHTML = `<h2>公式デモソング</h2>` + DEMOS.map((d, i) => `
+    <div class="card"><strong>${d.title}</strong><span class="small">${d.desc} ／ BPM ${d.bpm}</span>
+    <div class="row"><button class="primary" onclick="playDemo(${i})">▶ 通して聞く</button>
+    <button onclick="stopPlay()">■ 止める</button></div>
+    ${d.sections.map((s, j) => `<div class="row"><span class="small">${s.name}</span>
+      ${s.chords.map(c => `<span class="chord">${c}</span>`).join('')}
+      <button onclick="playSections([DEMOS[${i}].sections[${j}]], DEMOS[${i}].bpm, {})">このセクションだけ</button></div>`).join('')}
+    </div>`).join('');
+}
+window.viewDemo = viewDemo;
+function viewTerms() {
+  stopPlay();
+  app.innerHTML = `<div class="card"><h2>利用規約・著作権</h2>
+  <p>・曲の著作権は、作った人たちに帰属します。つぎはぎモードで作られた曲は、担当したみんなの共同著作物です。</p>
+  <p>・アプリ内での再生やギャラリー公開のために必要な範囲で、運営側に曲の利用を許諾するものとします。</p>
+  <p>・他人の曲を真似した投稿、権利を侵害する投稿は禁止です。既存の曲を再現・模倣したものを、公開ギャラリーに投稿することはできません。自分だけで楽しむ場合でも、録音して外部に公開するなど、権利者の許可なく利用することはおやめください。</p>
+  <p>・問題のある投稿は、運営側で削除できるものとします。ギャラリーの曲は通報ボタンから知らせることができます。</p>
+  <p>・通報や権利者からの要請があった場合、運営の判断で、事前の通知なく投稿を非公開・削除できるものとします。</p>
+  <p>・権利侵害かどうか判断が難しい場合は、まず投稿を非公開にしたうえで、投稿者に確認することがあります。確認の結果、問題がないと判断した場合は公開に戻すことがあります。</p>
+  <p>・権利者の方で、権利侵害にあたる投稿の削除をご希望の場合は、運営窓口（連絡先：support@example.com）までご連絡ください。内容を確認のうえ、速やかに対応します。</p>
+  <p>・つぎはぎモードの曲は、既定で「募集中」一覧に公開され、ログインした人が曲名・作成者・コード進行・担当状況・部屋の雰囲気タグと一言を見て担当できます。募集を非公開にしたい場合は、曲詳細画面から切り替えてください。部屋の一言に展開のネタバレや、他人の権利を侵害する内容は書かないでください。</p>
+  <p>・アカウントはメールアドレスとパスワードで管理します。パスワードは他人に教えないでください。なりすましや、他人のアカウントの無断使用は禁止です。</p>
+  <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
+  <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
+}
+
+
+
+// ---------- 通知 ----------
+let unreadCount = 0;
+function renderNotifBadge() {
+  const b = document.getElementById('notif-badge');
+  if (b) b.textContent = unreadCount ? ' ' + unreadCount : '';
+}
+async function refreshNotifications() {
+  if (!me) { unreadCount = 0; renderNotifBadge(); return; }
+  try {
+    const r = await api('/api/notifications');
+    unreadCount = r.unread; renderNotifBadge();
+    return r.notifications;
+  } catch(e) { return []; }
+}
+async function viewNotifications() {
+  stopPlay();
+  const list = await refreshNotifications() || [];
+  app.innerHTML = '<h2>通知</h2>'
+    + (list.length ? list.map(n =>
+        '<div class="card" style="' + (n.read ? 'opacity:.65' : '') + '">'
+        + '<div>' + (n.read ? '' : '🆕 ') + escHtml(n.message) + '</div>'
+        + '<div class="row"><span class="small">' + new Date(n.createdAt).toLocaleString('ja-JP') + '</span>'
+        + (n.songId ? '<button onclick="openSong(\'' + n.songId + '\')">曲を開く</button>' : '')
+        + '</div></div>').join('')
+      : '<p class="small">通知はまだありません。</p>')
+    + (list.length ? '<div class="row"><button onclick="markNotificationsRead()">すべて既読にする</button></div>' : '');
+}
+window.viewNotifications = viewNotifications;
+window.markNotificationsRead = async () => {
+  try { await api('/api/notifications/read', {}); } catch(e) {}
+  unreadCount = 0; renderNotifBadge(); viewNotifications();
+};
+// ---------- チュートリアル（使い方ガイド） ----------
+function viewTutorial() {
+  stopPlay();
+  const steps = [
+    ['まずはデモを聞いてみよう', '「デモ」タブに公式デモが6曲あります。王道ポップスから8bit、和風、ジャズ風まで。こんな曲がこのアプリだけで作れます。セクションごとの再生もできます。'],
+    ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
+    ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
+    ['完成にして答え合わせ', 'できたら「完成にする」。全セクションが完成すると「答え合わせ」ボタンが押せるようになり、みんなの音符が開示されて曲を通して聞けます。予想外の展開がつぎはぎソングの醍醐味です。全員完成や答え合わせは通知（🔔）でもお知らせします。'],
+    ['ギャラリーに公開しよう', '答え合わせ済みの曲は、作成者がギャラリーに公開できます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。'],
+    ['ダウンロード', '自分の関わった曲（作成者と担当参加者）は、曲の詳細からWAVとMIDIでダウンロードできます。MIDIはDAWに取り込んで再アレンジしたり、声を重ねたりできます。他人の曲はダウンロードできません。'],
+  ];
+  app.innerHTML = '<h2>使い方</h2>'
+    + '<p class="small">つぎはぎソングは、Aメロ・Bメロ・サビをみんなで分担して作る作曲リレーです。コード進行だけを共有して、お互いの展開は答え合わせまで秘密。完成したら通して聞いて、ギャラリーに公開できます。</p>'
+    + steps.map((st, i) => '<div class="card"><strong>' + (i + 1) + '. ' + st[0] + '</strong><p class="small" style="font-size:14px">' + st[1] + '</p></div>').join('')
+    + '<div class="row"><button class="primary" onclick="viewHome()">ホームへ</button>'
+    + '<button onclick="viewDemo()">デモを聞く</button></div>';
+  localStorage.setItem('tsugi-tutorial-seen', '1');
+}
+window.viewTutorial = viewTutorial;
+// ---------- 認証画面 ----------
+function viewAuth(mode) {
+  stopPlay();
+  const isReg = mode === 'register';
+  app.innerHTML = `<div class="card"><h2>${isReg ? '新規登録' : 'ログイン'}</h2>
+  <p class="small">曲を作ったり担当したりするにはログインが必要です。デモの試聴とギャラリーの閲覧はログインなしでできます。</p>
+  ${isReg ? '<p class="small">この端末で今まで作った曲・担当は、アカウントに引き継がれます。</p>' : ''}
+  <div class="row"><label class="small">メールアドレス <input id="auth-email" type="email" autocomplete="email" size="28"></label></div>
+  <div class="row"><label class="small">パスワード <input id="auth-password" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" size="28"></label>
+  ${isReg ? '<span class="small">8文字以上</span>' : ''}</div>
+  ${isReg ? `<div class="row"><label class="small">表示名 <input id="auth-name" maxlength="30" size="16" value=""></label>
+  <span class="small">みんなに見える名前です（本名でなくてOK）</span></div>` : ''}
+  <p class="small" id="auth-error" style="color:#c0392b"></p>
+  <div class="row"><button class="primary" onclick="submitAuth('${mode}')">${isReg ? '登録する' : 'ログインする'}</button>
+  <button onclick="viewAuth('${isReg ? 'login' : 'register'}')">${isReg ? 'ログインはこちら' : '新規登録はこちら'}</button></div>
+  ${isReg ? '' : '<p class="small"><a href="#" onclick="viewForgot();return false;">パスワードを忘れた場合はこちら</a></p>'}
+  </div>`;
+  const nameEl = document.getElementById('auth-name');
+  if (nameEl) nameEl.value = localStorage.getItem('tsugi-name') || 'すん';
+  document.getElementById('auth-password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitAuth(mode);
+  });
+}
+window.viewAuth = viewAuth;
+window.submitAuth = async mode => {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const errEl = document.getElementById('auth-error');
+  try {
+    const body = { email, password };
+    if (mode === 'register') body.displayName = document.getElementById('auth-name').value.trim() || 'すん';
+    const r = await api('/api/auth/' + mode, body);
+    me = r.user;
+    localStorage.setItem('tsugi-name', me.displayName);
+    renderAuthArea();
+    await refreshNotifications();
+    await loadSongs(); viewHome();
+  } catch(e) { errEl.textContent = e.message; }
+};
+// ---------- パスワード再設定 ----------
+function viewForgot() {
+  stopPlay();
+  app.innerHTML = `<div class="card"><h2>パスワード再設定</h2>
+  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります。</p>
+  <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
+  <p class="small" id="forgot-msg"></p>
+  <div class="row"><button class="primary" onclick="submitForgot()">再設定リンクを送る</button>
+  <button onclick="viewAuth('login')">ログインに戻る</button></div></div>`;
+  document.getElementById('forgot-email').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitForgot();
+  });
+}
+window.viewForgot = viewForgot;
+window.submitForgot = async () => {
+  const email = document.getElementById('forgot-email').value.trim();
+  const msg = document.getElementById('forgot-msg');
+  try {
+    const r = await api('/api/auth/forgot-password', { email });
+    msg.style.color = '#2e7d32';
+    msg.textContent = r.message || '再設定リンクを送信しました。メールを確認してください。';
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
+function viewResetPassword(token) {
+  stopPlay();
+  app.innerHTML = `<div class="card"><h2>新しいパスワードの設定</h2>
+  <p class="small">新しいパスワードを入力してください（8文字以上）。設定すると、他の端末のログインは切れます。</p>
+  <div class="row"><label class="small">新しいパスワード <input id="reset-password" type="password" autocomplete="new-password" size="28"></label></div>
+  <div class="row"><label class="small">もう一度 <input id="reset-password2" type="password" autocomplete="new-password" size="28"></label></div>
+  <p class="small" id="reset-msg"></p>
+  <div class="row"><button class="primary" onclick="submitReset()">パスワードを設定する</button></div></div>`;
+  window._resetToken = token;
+}
+window.viewResetPassword = viewResetPassword;
+window.submitReset = async () => {
+  const password = document.getElementById('reset-password').value;
+  const password2 = document.getElementById('reset-password2').value;
+  const msg = document.getElementById('reset-msg');
+  if (password !== password2) { msg.style.color = '#c0392b'; msg.textContent = 'パスワードが一致しません'; return; }
+  try {
+    await api('/api/auth/reset-password', { token: window._resetToken, password });
+    // URLからトークンを消してログイン画面へ
+    history.replaceState(null, '', location.pathname);
+    viewAuth('login');
+    const errEl = document.getElementById('auth-error');
+    if (errEl) { errEl.style.color = '#2e7d32'; errEl.textContent = 'パスワードを設定しました。新しいパスワードでログインしてください。'; }
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
+// ---------- 通報・管理 ----------
+window.reportSong = async id => {
+  if (!me) return viewAuth('login');
+  const reason = prompt('通報の理由を書いてください（任意）。問題のある曲は運営が確認します。');
+  if (reason === null) return;
+  try {
+    const r = await api(`/api/songs/${id}/report`, { reason });
+    alert(r.already ? 'この曲はすでに通報済みです。ありがとうございます。' : '通報しました。ありがとうございます。');
+  } catch(e) { alert(e.message); }
+};
+async function viewAdmin() {
+  stopPlay();
+  let reports = [];
+  try { reports = await api('/api/admin/reports'); }
+  catch(e) { alert(e.message); return viewHome(); }
+  app.innerHTML = `<h2>管理：通報一覧</h2>
+  ${reports.length ? reports.map(r => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(削除済み)')}</strong>
+    <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'} ／ 通報 ${r.count}件</span></div>
+    ${r.reasons.length ? `<div class="small">${r.reasons.map(x => '・' + escHtml(x)).join('<br>')}</div>` : ''}
+    <div class="row">
+      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>` : ''}
+      <button onclick="adminAct('${r.songId}','delete')">曲を削除</button>
+      <button onclick="adminAct('${r.songId}','dismiss-reports')">問題なし（通報を消す）</button>
+    </div></div>`).join('')
+    : '<p class="small">通報はありません。</p>'}`;
+}
+window.viewAdmin = viewAdmin;
+window.adminAct = async (songId, action) => {
+  if (action === 'delete' && !confirm('この曲を削除しますか？元に戻せません。')) return;
+  try { await api(`/api/admin/songs/${songId}/${action}`, {}); await loadSongs(); viewAdmin(); }
+  catch(e) { alert(e.message); }
+};
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  ({ home: viewHome, recruiting: viewRecruiting, gallery: async () => { await loadSongs(); viewGallery(); }, demo: viewDemo, terms: viewTerms })[b.dataset.view]();
+});
+$('#foot-terms').onclick = e => { e.preventDefault(); viewTerms(); };
+</script>
+<script>
+'use strict';
+// ---------- 曲詳細 ----------
+let currentSong = null;
+window.openSong = async id => {
+  stopPlay(); await loadSongs();
+  let s = songs.find(x => x.id === id);
+  if (!s) {
+    // 募集非公開の曲は一覧に出ないので、リンクや通知から開いたときは直接取得する
+    try { s = await api(`/api/songs/${id}`); songs.push(s); }
+    catch(e) {
+      if (e.code === 'auth_required') return viewAuth('login');
+      alert(e.message); return viewHome();
+    }
+  }
+  currentSong = s;
+  const allDone = s.sections.every(x => x.assigneeName && x.done);
+  app.innerHTML = `
+  <div class="row"><button onclick="viewHome()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}</div>
+  <p class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}
+  ${s.revealed ? '／ 答え合わせ済み' : '／ 他人の音符は答え合わせまで秘密です'}</p>
+  ${roomNoteHtml(s)}
+  ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card">
+    <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : '非公開'}</strong>
+    <p class="small">${s.recruiting
+      ? 'ログインした人は「募集中」タブからこの曲を見つけて、未担当セクションを担当できます。'
+      : '「募集中」一覧には出ません。曲のリンクを知っているログイン済みの人だけが担当できます。'}</p>
+    <div class="row"><button onclick="setRecruiting('${s.id}',${!s.recruiting})">${s.recruiting ? '募集を非公開にする' : '募集中一覧に公開する'}</button></div>
+    <div class="row"><span class="small">部屋の雰囲気（最大3つまで）</span></div>
+    <div class="row">${roomTagCheckboxes('edit', s.roomTags)}</div>
+    <div class="row"><input id="edit-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" value="${escHtml(s.roomNote || '')}" style="flex:1;min-width:220px">
+    <button onclick="saveRoom('${s.id}')">部屋の雰囲気を保存</button></div>
+  </div>` : ''}
+  ${s.isCreator && s.sections.length > 1 ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）</p>' : ''}
+  ${s.sections.map((sec, idx) => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${idx + 1}. ${escHtml(sec.name)}</strong>
+    <span class="small">${sec.assigneeName ? '担当：' + escHtml(sec.assigneeName) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
+    ${s.isCreator && s.sections.length > 1 ? `<div class="row">
+      <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
+      <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
+    </div>` : ''}
+    <div>${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
+    <div class="row">
+      ${!sec.assigneeName ? (me
+        ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>`
+        : `<button class="primary" onclick="viewAuth('login')">ログインして担当する</button>`) : ''}
+      ${sec.mine ? `<button class="primary" onclick="openEditor('${s.id}','${sec.id}')">作曲する</button>
+        <button onclick="toggleDone('${s.id}','${sec.id}',${!sec.done})">${sec.done ? '未完成に戻す' : '完成にする'}</button>
+        <button onclick="releaseSec('${s.id}','${sec.id}')">担当を外す</button>` : ''}
+      ${s.revealed && sec.notes ? `<button onclick="playOneSection('${s.id}','${sec.id}')">▶ このセクションを聞く</button>` : ''}
+    </div></div>`).join('')}
+  <div class="card"><div class="row">
+    ${!s.revealed ? `<button class="primary" ${allDone ? '' : 'disabled'} onclick="reveal('${s.id}')">🎉 答え合わせ</button>
+      <span class="small">${allDone ? '全員完成！開示できます' : '全セクション完成すると答え合わせできます'}</span>` : ''}
+    ${s.revealed ? `<button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : ''}
+    ${s.canDownload ? `<button onclick="downloadSong('${s.id}','wav')">⬇ WAVダウンロード</button>
+      <button onclick="downloadSong('${s.id}','midi')">⬇ MIDIダウンロード</button>
+      <span class="small">ダウンロードは作成者と担当参加者だけができます</span>` : ''}
+    ${s.isCreator && s.revealed ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${s.isCreator ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
+  </div></div>`;
+};
+async function act(path, body, after) {
+  try { await api(path, body); await loadSongs(); after && after(); }
+  catch(e){ if (e.code === 'auth_required') viewAuth('login'); else alert(e.message); }
+}
+window.claim = (sid, secid) => act(`/api/songs/${sid}/claim`, { sectionId: secid }, () => openSong(sid));
+// セクション構成の入れ替え（作成者のみ。サーバー側でも権限チェックする）
+window.moveSection = (sid, secid, dir) => {
+  const s = songs.find(x => x.id === sid); if (!s) return;
+  const ids = s.sections.map(x => x.id);
+  const i = ids.indexOf(secid), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  act(`/api/songs/${sid}/reorder`, { sectionIds: ids }, () => openSong(sid));
+};
+window.releaseSec = (sid, secid) => { if (confirm('担当を外すと打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => openSong(sid)); };
+window.toggleDone = (sid, secid, done) => act(`/api/songs/${sid}/done`, { sectionId: secid, done }, () => openSong(sid));
+window.reveal = sid => act(`/api/songs/${sid}/reveal`, {}, () => openSong(sid));
+window.publishSong = (sid, published) => act(`/api/songs/${sid}/publish`, { published }, () => openSong(sid));
+window.setRecruiting = (sid, recruiting) => act(`/api/songs/${sid}/recruiting`, { recruiting }, () => openSong(sid));
+window.saveRoom = sid => {
+  const roomTags = pickedRoomTags('edit');
+  if (roomTags.length > 3) return alert('部屋のタグは3つまで選べます');
+  act(`/api/songs/${sid}/room`, { roomTags, roomNote: $('#edit-room-note').value }, () => openSong(sid));
+};
+window.deleteSong = sid => { if (confirm('この曲を削除しますか？')) act(`/api/songs/${sid}/delete`, {}, viewHome); };
+window.playOneSection = (sid, secid) => {
+  const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
+  playSections([sec], s.bpm, {});
+};
+
+// ---------- エディタ ----------
+const MEL_ROWS = []; for (let p = 84; p >= 60; p--) MEL_ROWS.push(p);
+const BASS_ROWS = []; for (let p = 55; p >= 36; p--) BASS_ROWS.push(p);
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const DOREMI_NAMES = ['ド','ド#','レ','レ#','ミ','ファ','ファ#','ソ','ソ#','ラ','ラ#','シ'];
+// 音名表記：ドレミ／CDEを切り替え可能（メロディ・ベース共通、端末に保存）
+const notation = () => localStorage.getItem('tsugi-notation') === 'doremi' ? 'doremi' : 'cde';
+const pitchName = p => (notation() === 'doremi' ? DOREMI_NAMES : NOTE_NAMES)[p % 12] + (Math.floor(p / 12) - 1);
+// 音名とオクターブ番号を分けて固定幅で並べ、行ごとに文字位置がずれないようにする
+const pitchLabel = p => {
+  const name = (notation() === 'doremi' ? DOREMI_NAMES : NOTE_NAMES)[p % 12];
+  const octave = Math.floor(p / 12) - 1;
+  return `<span class="lbl-inner" title="${name}${octave}"><span class="pitch-name">${name}</span><span class="pitch-octave">${octave}</span></span>`;
+};
+const isSharp = p => NOTE_NAMES[p % 12].includes('#'); // C# D# F# G# A#
+const TIMBRE_GROUPS = [
+  ['基本', [['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6']]],
+  ['バンド・鍵盤', [['strings','ストリングス','#7ed491'],['organ','オルガン','#c98a5e'],['epiano','エレピ','#4fd1c5'],['slap','スラップ','#ff6b6b'],['sub','808サブ','#5b5bd6']]],
+  ['和風', [['koto','琴風','#f6c453'],['shaku','尺八風','#a8c686']]],
+  ['8bit', [['pulse','8bit矩形','#e84393'],['tri8','8bit三角','#00b894'],['noise','8bitノイズ','#95a5a6']]],
+];
+const TIMBRES = TIMBRE_GROUPS.flatMap(([, list]) => list);
+const DRUM_KITS = [['standard','標準'],['electronic','電子'],['jazz','ジャズ'],['taiko','和太鼓風']];
+// ドラムは6行だけ（上から高い順）。増やしすぎずスマホでも押しやすく
+const DRUM_ROWS = [['crash','クラッシュ'],['hat','ハット'],['snare','スネア'],['tomHi','タム高'],['tomLo','タム低'],['kick','キック']];
+const DRUM_LABELS = Object.fromEntries(DRUM_ROWS);
+const DRUM_COLORS = { kick:'#ff9e7d', snare:'#6bb8ff', hat:'#ffd166', tomHi:'#7ed491', tomLo:'#2ea86a', crash:'#c77dff' };
+// 音符の音色。旧データ（音色なし）は従来どおり：メロディはセクションの音色、ベースは「やわらか」
+const noteTimbre = (tab, n, notes) => n.timbre || (tab === 'bass' ? 'sine' : (notes.timbre || 'piano'));
+let ed = null; // {song, sec, notes, tab, timbres:{melody,bass}, undo, redo}
+const curTimbre = () => ed.timbres[ed.tab] || 'piano';
+window.openEditor = (sid, secid) => {
+  stopPlay();
+  const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
+  const notes = sec.notes ? JSON.parse(JSON.stringify(sec.notes)) : { melody: [], bass: [], drums: [], timbre: 'piano' };
+  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [], drumKit: 'standard',
+         timbres: { melody: notes.timbre || 'piano', bass: 'sine' } };
+  renderEditor();
+};
+function edSnapshot() { ed.undo.push(JSON.stringify(ed.notes)); if (ed.undo.length > 50) ed.undo.shift(); ed.redo = []; }
+function renderEditor() {
+  const { song: s, sec, notes, tab } = ed;
+  const steps = sec.bars * 8;
+  const guideOn = localStorage.getItem('tsugi-guide') !== 'off';
+  // ＃（黒鍵）表示：既定は表示。スマホで見づらいときは白鍵だけにもできる（置いた＃の音は消えずに鳴る）
+  const showSharps = localStorage.getItem('tsugi-sharps') !== 'off';
+  let rows = tab === 'melody' ? MEL_ROWS : tab === 'bass' ? BASS_ROWS : DRUM_ROWS.map(([v]) => v);
+  if (tab !== 'drums' && !showSharps) rows = rows.filter(p => !isSharp(p));
+  const findNote = (step, key) => tab === 'drums'
+    ? notes.drums.find(n => n.step === step && n.type === key)
+    : notes[tab].find(n => n.step === step && n.pitch === key);
+  let table = '<table class="seq">';
+  rows.forEach(key => {
+    const sharp = tab !== 'drums' && isSharp(key);
+    const cRow = tab !== 'drums' && key % 12 === 0;
+    const octaveClass = tab === 'drums' ? '' : ((Math.floor(key / 12) - 1) % 2 ? 'oct-odd' : 'oct-even');
+    table += `<tr><td class="lbl ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${octaveClass}">${tab === 'drums' ? `<span class="lbl-inner"><span class="pitch-name" style="font-size:10px">${DRUM_LABELS[key] || key}</span></span>` : pitchLabel(key)}</td>`;
+    for (let step = 0; step < steps; step++) {
+      const n = findNote(step, key);
+      const t = n ? (tab === 'drums' ? key : noteTimbre(tab, n, notes)) : '';
+      const kit = n && tab === 'drums' ? (n.kit || 'standard') : '';
+      table += `<td class="cell ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t + (kit && kit !== 'standard' ? ' k-' + kit : '') : ''}"
+        data-step="${step}" data-key="${key}" data-timbre="${t}" data-kit="${kit}"></td>`;
+    }
+    table += '</tr>';
+  });
+  table += '</table>';
+  app.innerHTML = `
+  <div class="row"><button onclick="openSong('${s.id}')">← 戻る</button>
+    <h2 style="margin:0">${escHtml(s.title)} ／ ${escHtml(sec.name)}</h2></div>
+  <div class="row">${sec.chords.map((c, i) => `<button onclick="previewChord('${c}')">${i+1}小節目 ${c} 🔊</button>`).join('')}</div>
+  <div class="row">
+    ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
+      `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
+    ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>
+    <span class="small">音名：</span>${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
+      `<button class="${notation()===v?'on':''}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}` : ''}
+  </div>
+  ${tab !== 'drums' ? TIMBRE_GROUPS.map(([gname, list]) => `<div class="row"><span class="small">${gname}：</span>
+    ${list.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}"
+      style="background:${c}" onclick="setTimbre('${v}')">${l}</button>`).join('')}
+    </div>`).join('')
+  : `<div class="row"><span class="small">置くドラムキット（音符ごとに選べます）：</span>
+    ${DRUM_KITS.map(([v,l]) => `<button class="timbre-btn ${ed.drumKit===v?'on':''}" data-kit-btn="${v}"
+      onclick="setDrumKit('${v}')">${l}</button>`).join('')}
+    </div>
+  <div class="row small">色の凡例：${[['crash','クラッシュ／銅鑼風'],['hat','ハット／締太鼓'],['snare','スネア／カッ'],['tomHi','タム高'],['tomLo','タム低'],['kick','キック／ドン']].map(([v,l]) =>
+      `<span class="legend"><i style="background:${DRUM_COLORS[v]}"></i>${l}</span>`).join('')}
+    <span class="small">枠でキットを区別：なし=標準、黒枠=電子、白枠=ジャズ、二重枠=和太鼓風。違うキットを選んで既にある音符をタップすると塗り替わります。</span></div>`}
+  <div class="grid-wrap">${table}</div>
+  <div class="row">
+    <button class="primary" onclick="playEditor()">▶ ループ再生</button>
+    <button onclick="stopPlay()">■ 止める</button>
+    <label class="small"><input type="checkbox" id="guide" ${guideOn ? 'checked' : ''}> ガイドコード（作曲中のみ）</label>
+    <label class="small"><input type="checkbox" id="metro"> メトロノーム</label>
+  </div>
+  <div class="row">
+    <button onclick="edUndo()">元に戻す</button><button onclick="edRedo()">やり直す</button>
+    <button onclick="copyBar()">1小節目を次にコピー</button>
+    ${tab === 'drums' ? '<button onclick="drumPattern()">ドラム基本パターン</button>' : ''}
+    <button onclick="clearTab()">このパートを消す</button>
+    <button class="primary" onclick="saveEditor()">保存する</button>
+    <span class="small" id="save-msg"></span>
+  </div>
+  <p class="small">マスをタップ／ドラッグで、選んだ音色の音符を置けます。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p>`;
+  const sharpsBox = $('#sharps');
+  if (sharpsBox) sharpsBox.onchange = e => { localStorage.setItem('tsugi-sharps', e.target.checked ? 'on' : 'off'); renderEditor(); };
+  $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
+  // セル操作（ドラッグ対応）
+  let painting = null;
+  const setCellTimbre = (td, t, kit) => {
+    [...td.classList].filter(c => c.startsWith('t-') || c.startsWith('k-')).forEach(c => td.classList.remove(c));
+    if (t) { td.classList.add('note', 't-' + t); if (kit && kit !== 'standard') td.classList.add('k-' + kit); }
+    else td.classList.remove('note');
+    td.dataset.timbre = t || '';
+    td.dataset.kit = kit || '';
+  };
+  app.querySelectorAll('td.cell').forEach(td => {
+    const apply = () => {
+      const step = Number(td.dataset.step), key = tab === 'drums' ? td.dataset.key : Number(td.dataset.key);
+      const list = tab === 'drums' ? notes.drums : notes[tab];
+      const idx = list.findIndex(n => n.step === step && (tab === 'drums' ? n.type === key : n.pitch === key));
+      if (painting === 'erase') {
+        if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); }
+      } else if (tab === 'drums') {
+        if (idx < 0) { list.push({ step, type: key, kit: ed.drumKit }); setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); }
+        else if ((list[idx].kit || 'standard') !== ed.drumKit) {
+          list[idx].kit = ed.drumKit; setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit);
+        }
+      } else if (idx < 0) {
+        list.push({ step, pitch: key, len: 1, timbre: curTimbre() });
+        setCellTimbre(td, curTimbre());
+        audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+      } else if (noteTimbre(tab, list[idx], notes) !== curTimbre()) {
+        // 既にある音符を、選んだ音色に塗り替える
+        list[idx].timbre = curTimbre();
+        setCellTimbre(td, curTimbre());
+        audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+      }
+    };
+    td.addEventListener('pointerdown', e => {
+      e.preventDefault(); edSnapshot();
+      // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
+      painting = !td.classList.contains('note') ? 'add'
+        : tab === 'drums' ? ((td.dataset.kit || 'standard') === ed.drumKit ? 'erase' : 'paint')
+        : td.dataset.timbre === curTimbre() ? 'erase' : 'paint';
+      apply();
+    });
+    td.addEventListener('pointerenter', () => { if (painting) apply(); });
+  });
+  window.onpointerup = () => painting = null;
+}
+window.renderEditor = renderEditor;
+window.setTimbre = v => {
+  ed.timbres[ed.tab] = v;
+  document.querySelectorAll('[data-timbre-btn]').forEach(b => b.classList.toggle('on', b.dataset.timbreBtn === v));
+  audio(); tone(ed.tab === 'bass' ? 43 : 72, AC.currentTime, 0.35, v); // 試聴
+};
+window.setDrumKit = v => {
+  ed.drumKit = v;
+  document.querySelectorAll('[data-kit-btn]').forEach(b => b.classList.toggle('on', b.dataset.kitBtn === v));
+  audio(); // 試聴（6種を短く順に）
+  ['kick','snare','hat','tomHi','tomLo','crash'].forEach((k, i) =>
+    setTimeout(() => drum(k, AC.currentTime, v), i * 160));
+};
+window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
+window.playEditor = () => {
+  playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
+    loop: true, guide: $('#guide').checked, metronome: $('#metro').checked,
+    onStep: (cur, si, local) => {
+      document.querySelectorAll('td.cell.playing').forEach(e => e.classList.remove('playing'));
+      document.querySelectorAll(`td.cell[data-step="${local}"]`).forEach(e => e.classList.add('playing'));
+    },
+  });
+};
+window.edUndo = () => { if (!ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); };
+window.edRedo = () => { if (!ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); };
+window.copyBar = () => {
+  edSnapshot();
+  ['melody','bass','drums'].forEach(part => {
+    const src = ed.notes[part].filter(n => n.step < 8);
+    for (let bar = 1; bar < ed.sec.bars; bar++) {
+      ed.notes[part] = ed.notes[part].filter(n => !(n.step >= bar * 8 && n.step < bar * 8 + 8));
+      src.forEach(n => ed.notes[part].push({ ...n, step: n.step + bar * 8 }));
+    }
+  });
+  renderEditor();
+};
+window.drumPattern = () => {
+  edSnapshot();
+  ed.notes.drums = [];
+  for (let bar = 0; bar < ed.sec.bars; bar++) {
+    const base = bar * 8, last = bar === ed.sec.bars - 1;
+    // 基本はキック／ハット／スネア。頭にクラッシュ、最後はタムのフィルで締める
+    const pat = last && ed.sec.bars > 1
+      ? [[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']]
+      : [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat']];
+    pat.forEach(([o,t]) => ed.notes.drums.push({ step: base + o, type: t, kit: ed.drumKit }));
+    if (bar === 0) ed.notes.drums.push({ step: base, type: 'crash', kit: ed.drumKit });
+  }
+  renderEditor();
+};
+window.clearTab = () => { edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); };
+window.saveEditor = async () => {
+  try {
+    await api(`/api/songs/${ed.song.id}/save`, { sectionId: ed.sec.id, notes: ed.notes });
+    $('#save-msg').textContent = '保存しました ✅';
+    await loadSongs();
+    const s = songs.find(x => x.id === ed.song.id);
+    ed.song = s; ed.sec = s.sections.find(x => x.id === ed.sec.id);
+  } catch(e){ alert(e.message); }
+};
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && ed && document.querySelector('table.seq')) {
+    e.preventDefault(); playTimer ? stopPlay() : playEditor();
+  }
+});
+
+// ---------- ダウンロード（自分の関わった答え合わせ済みの曲だけ） ----------
+// サーバー側でも権限を検証してからデータを受け取る。他人の曲にはボタンを出さない。
+const TIMBRE_PROGRAM = { piano:0, epiano:4, organ:16, strings:48, sine:80, saw:81, square:80, pulse:80,
+  tri8:38, noise:122, koto:107, shaku:77, sub:38, slap:36 };
+function safeFileName(title) {
+  return (String(title || 'つぎはぎソング').replace(/[\\/:*?"<>|]/g, '_').trim() || 'つぎはぎソング').slice(0, 60);
+}
+function saveBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function renderWav(song) {
+  const stepDur = 60 / song.bpm / 2;
+  const totalSteps = song.sections.reduce((a, x) => a + x.bars * 8, 0);
+  const dur = totalSteps * stepDur + 1.2; // 余韻のぶん長めに
+  const sampleRate = 44100;
+  const offline = new OfflineAudioContext(2, Math.ceil(dur * sampleRate), sampleRate);
+  RENDER_AC = offline;
+  try {
+    let offset = 0;
+    song.sections.forEach(sec => {
+      const notes = sec.notes || {};
+      (notes.melody || []).forEach(n => tone(n.pitch, 0.05 + (offset + n.step) * stepDur,
+        stepDur * (n.len || 1) * 0.95, n.timbre || notes.timbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
+      (notes.bass || []).forEach(n => tone(n.pitch, 0.05 + (offset + n.step) * stepDur,
+        stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
+      (notes.drums || []).forEach(n => drum(n.type, 0.05 + (offset + n.step) * stepDur, n.kit || 'standard'));
+      offset += sec.bars * 8;
+    });
+    const buffer = await offline.startRendering();
+    return wavBlob(buffer);
+  } finally { RENDER_AC = null; }
+}
+function wavBlob(buffer) { // 16bit PCM WAV
+  const ch = Math.min(2, buffer.numberOfChannels), rate = buffer.sampleRate, len = buffer.length;
+  const bytes = 44 + len * ch * 2, buf = new ArrayBuffer(bytes), v = new DataView(buf);
+  const wstr = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, bytes - 8, true); wstr(8, 'WAVE'); wstr(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true);
+  v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  wstr(36, 'data'); v.setUint32(40, len * ch * 2, true);
+  const chans = Array.from({ length: ch }, (_, i) => buffer.getChannelData(i));
+  let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) {
+    const x = Math.max(-1, Math.min(1, chans[c][i]));
+    v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2;
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+function midiBlob(song) { // Standard MIDI File (format 1)。8分音符=240tick
+  const PPQ = 480, STEP = PPQ / 2;
+  const vlq = n => { const b = [n & 0x7f]; n >>= 7; while (n) { b.unshift((n & 0x7f) | 0x80); n >>= 7; } return b; };
+  const strBytes = t => [...new TextEncoder().encode(t)];
+  const track = events => { // events: [tick, bytes[]] をデルタタイム形式に
+    events.sort((a, b) => a[0] - b[0]);
+    const out = []; let last = 0;
+    events.forEach(([tick, bytes]) => { out.push(...vlq(tick - last), ...bytes); last = tick; });
+    out.push(0, 0xff, 0x2f, 0);
+    return [0x4d,0x54,0x72,0x6b, (out.length>>>24)&255, (out.length>>>16)&255, (out.length>>>8)&255, out.length&255, ...out];
+  };
+  const meta = (type, text) => { const b = strBytes(text); return [0xff, type, ...vlq(b.length), ...b]; };
+  const tempo = Math.round(60000000 / song.bpm);
+  const tracks = [track([[0, meta(0x03, song.title)],
+    [0, [0xff, 0x51, 0x03, (tempo>>16)&255, (tempo>>8)&255, tempo&255]]])];
+  // パート×音色ごとにトラックを分け、チャンネルを割り当てる（ドラムはch10）
+  const groups = new Map();
+  let offset = 0;
+  song.sections.forEach(sec => {
+    const notes = sec.notes || {};
+    [['melody', notes.melody || []], ['bass', notes.bass || []]].forEach(([part, list]) =>
+      list.forEach(n => {
+        const timbre = n.timbre || (part === 'bass' ? 'sine' : (notes.timbre || 'piano'));
+        const key = part + ':' + timbre;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ ...n, step: offset + n.step });
+      }));
+    (notes.drums || []).forEach(n => {
+      if (!groups.has('drums')) groups.set('drums', []);
+      groups.get('drums').push({ ...n, step: offset + n.step });
+    });
+    offset += sec.bars * 8;
+  });
+  let channel = 0;
+  groups.forEach((list, key) => {
+    const isDrums = key === 'drums';
+    const ch = isDrums ? 9 : (channel === 9 ? ++channel : channel++);
+    const events = [[0, meta(0x03, key)]];
+    if (!isDrums) events.push([0, [0xc0 | ch, TIMBRE_PROGRAM[key.split(':')[1]] ?? 0]]);
+    list.forEach(n => {
+      const start = n.step * STEP;
+      if (isDrums) {
+        // GMドラムマップ：キック36／スネア38／ハット42／タム低45／クラッシュ49／タム高50
+        const pitch = { kick:36, snare:38, hat:42, tomLo:45, crash:49, tomHi:50 }[n.type] || 36;
+        const dur = n.type === 'crash' ? STEP * 2 : (n.type === 'tomHi' || n.type === 'tomLo') ? STEP : STEP / 2;
+        events.push([start, [0x90 | ch, pitch, 100]], [start + dur, [0x80 | ch, pitch, 0]]);
+      } else {
+        const vel = Math.max(1, Math.min(127, Math.round((typeof n.vol === 'number' ? n.vol : 0.22) * 400)));
+        const end = start + Math.max(STEP / 2, (n.len || 1) * STEP - 10);
+        events.push([start, [0x90 | ch, n.pitch, vel]], [end, [0x80 | ch, n.pitch, 0]]);
+      }
+    });
+    tracks.push(track(events));
+  });
+  const header = [0x4d,0x54,0x68,0x64, 0,0,0,6, 0,1, (tracks.length>>8)&255, tracks.length&255, (PPQ>>8)&255, PPQ&255];
+  return new Blob([new Uint8Array([...header, ...tracks.flat()])], { type: 'audio/midi' });
+}
+window.downloadSong = async (id, format) => {
+  try {
+    // サーバー側で「答え合わせ済み＋作成者か担当参加者」を検証してから受け取る
+    const song = await api(`/api/songs/${id}/download`, {});
+    const blob = format === 'midi' ? midiBlob(song) : await renderWav(song);
+    saveBlob(blob, safeFileName(song.title) + (format === 'midi' ? '.mid' : '.wav'));
+  } catch(e){ alert(e.message); }
+};
+(async () => {
+  try { me = (await api('/api/auth/me')).user; } catch(e) { me = null; }
+  renderAuthArea();
+  await refreshNotifications();
+  const resetToken = new URLSearchParams(location.search).get('reset_token');
+  if (resetToken) viewResetPassword(resetToken);
+  else if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial();
+  else viewHome();
+})();
+</script>
+</body></html>

@@ -1,0 +1,1 @@
+{"description":"つぎはぎソング - みんなで作る作曲リレーアプリ","engines":{"node":">=22.5.0"},"main":"server.js","name":"tsugihagi-song","private":true,"scripts":{"start":"node server.js"},"type":"commonjs","version":"1.0.0"}
