@@ -98,6 +98,11 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official_demo_at')) {
   db.exec('ALTER TABLE songs ADD COLUMN official_demo_at INTEGER');
 }
+// 既存DBへのマイグレーション：選んだコード進行プリセット名。
+// 既存曲は NULL のままにし、表示時にセクションのコード列から推定する。
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'progression_name')) {
+  db.exec('ALTER TABLE songs ADD COLUMN progression_name TEXT');
+}
 db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
   user_token TEXT NOT NULL, hidden_user_token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -240,6 +245,28 @@ function hiddenUsersList(token) {
     }));
 }
 
+// コード進行プリセット名。作成画面の選択肢とそろえる。
+// 既存曲（progression_name が無い曲）は、全セクションのコード列が
+// プリセットの繰り返し／先頭切り取りと一致すればその名前で表示し、
+// 一致しなければ「カスタム進行」と表示する。
+const PROGRESSION_PRESETS = {
+  '王道進行': ['F','G','Em','Am'],
+  'カノン進行': ['C','G','Am','Em','F','C','F','G'],
+  '小室進行': ['Am','F','G','C'],
+  'ポップ': ['C','Am','F','G'],
+  '切ない': ['Am','Em','F','G'],
+};
+function inferProgressionName(sections) {
+  const lists = sections.map(sec => {
+    try { return JSON.parse(sec.chords); } catch { return []; }
+  }).filter(list => list.length);
+  if (!lists.length) return 'カスタム進行';
+  for (const [name, preset] of Object.entries(PROGRESSION_PRESETS)) {
+    if (lists.every(list => list.every((chord, i) => chord === preset[i % preset.length])))
+      return name;
+  }
+  return 'カスタム進行';
+}
 function songView(song, token, ranks, hiddenSet) {
   const sections = db.prepare('SELECT * FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
   const likeCount = db.prepare('SELECT COUNT(*) c FROM likes WHERE song_id=?').get(song.id).c;
@@ -253,6 +280,9 @@ function songView(song, token, ranks, hiddenSet) {
   return {
     id: song.id, title: song.title, mode: song.mode, bpm: song.bpm,
     creatorName: song.creator_name, isCreator: song.creator_token === token,
+    // 鍵付き部屋の解錠前はコード進行を返さないため、進行名も伏せる
+    progressionName: roomLocked ? null
+      : (PROGRESSION_PRESETS[song.progression_name] ? song.progression_name : inferProgressionName(sections)),
     // 非表示ボタンの対象特定用。閲覧者がこの作成者を非表示中かどうかも返す
     // （自分の画面の出し分けだけに使い、相手には伝わらない）
     creatorUserId: userIdFromToken(song.creator_token),
@@ -947,6 +977,9 @@ const server = http.createServer(async (req, res) => {
             code: 'title_duplicate',
           });
         const mode = body.mode === 'solo' ? 'solo' : 'tsugihagi';
+        // 選んだプリセット名だけを保存する。未知の名前は保存せず、
+        // 表示時にコード列から推定／カスタム進行として扱う。
+        const progressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName : null;
         const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
         const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
         if (!secs.length) return send(res, 400, { error: 'sections required' });
@@ -965,8 +998,8 @@ const server = http.createServer(async (req, res) => {
           roomTags = vt.tags; roomNote = vn.note; roomPasswordHash = vp.hash;
         }
         const sid = id();
-        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(sid, title, mode, bpm, token, name, 0, 0, Date.now(), recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash);
+        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(sid, title, mode, bpm, token, name, 0, 0, Date.now(), recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName);
         const ins = db.prepare('INSERT INTO sections VALUES (?,?,?,?,?,?,?,?,?,?)');
         secs.forEach((s, i) => {
           const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));

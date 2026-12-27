@@ -1182,7 +1182,7 @@ function songCard(s, inGallery, rank, rankLabel) {
   const mine = isMySong(s);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
-    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
     ${s.roomLocked
@@ -1344,11 +1344,32 @@ function viewHiddenUsers(opts = {}) {
 window.viewHiddenUsers = viewHiddenUsers;
 
 const PRESETS = {
-  '王道進行 (F G Em Am)': ['F','G','Em','Am'],
-  'カノン進行 (C G Am Em F C F G)': ['C','G','Am','Em','F','C','F','G'],
-  '小室進行 (Am F G C)': ['Am','F','G','C'],
-  'ポップ (C Am F G)': ['C','Am','F','G'],
-  '切ない (Am Em F G)': ['Am','Em','F','G'],
+  '王道進行': ['F','G','Em','Am'],
+  'カノン進行': ['C','G','Am','Em','F','C','F','G'],
+  '小室進行': ['Am','F','G','C'],
+  'ポップ': ['C','Am','F','G'],
+  '切ない': ['Am','Em','F','G'],
+};
+// 進行名の表示。サーバーが返す progressionName（保存済み、または既存曲の
+// コード列からの推定）を優先し、古いキャッシュ等で無い場合は画面側でも
+// コード列から推定する。プリセットに一致しなければ「カスタム進行」。
+function progressionNameOf(s) {
+  if (!s || s.roomLocked) return '';
+  if (s.progressionName) return s.progressionName;
+  const lists = (s.sections || []).map(sec => sec.chords || []).filter(list => list.length);
+  if (!lists.length) return 'カスタム進行';
+  for (const [name, preset] of Object.entries(PRESETS)) {
+    if (lists.every(list => list.every((chord, i) => chord === preset[i % preset.length])))
+      return name;
+  }
+  return 'カスタム進行';
+}
+window.updatePresetLabel = () => {
+  const select = $('#new-preset');
+  const label = $('#new-preset-label');
+  if (!select || !label) return;
+  const name = select.value;
+  label.textContent = `選択中：${name}（${(PRESETS[name] || []).join(' ')}）`;
 };
 const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
 
@@ -1377,7 +1398,7 @@ function renderHome(opts = {}) {
   const pastCount = myPastSongs().length;
   app.innerHTML = `
   ${demo ? `<div class="card" id="home-demo"><strong>🎧 公式デモ「${escHtml(demo.title)}」</strong>
-    <span class="small">作曲：${escHtml(demo.creatorName)}。こんな曲も作れちゃいます。</span>
+    <span class="small">作曲：${escHtml(demo.creatorName)} ／ コード進行：${escHtml(progressionNameOf(demo))}。こんな曲も作れちゃいます。</span>
     ${playbackSectionsHtml(`song:${demo.id}`, demo.sections, i => `playSongById('${demo.id}', ${i})`)}
     <div class="row"><button class="primary" onclick="playSongById('${demo.id}')">▶ 試聴する</button>
     <button onclick="stopPlay()">■ 止める</button>
@@ -1392,9 +1413,10 @@ function renderHome(opts = {}) {
     <option value="solo">ソロモード（一人で全部）</option></select>
     <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
-    <div class="row"><label class="small">コード進行プリセット
-    <select id="new-preset">${Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('')}</select></label>
-    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションにプリセットを繰り返し適用）</span></div>
+    <div class="row"><label class="small">コード進行
+    <select id="new-preset" onchange="updatePresetLabel()">${Object.entries(PRESETS).map(([name, chords]) => `<option value="${name}">${name}（${chords.join(' ')}）</option>`).join('')}</select></label>
+    <span class="small" id="new-preset-label" role="status">選択中：王道進行（F G Em Am）</span>
+    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションに選んだ進行を繰り返し適用）</span></div>
     <div class="row"><label class="small"><input id="new-recruiting" type="checkbox" checked>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
     <div id="new-room">
@@ -1483,7 +1505,8 @@ window.createSong = async () => {
   if (creatingSong) return;
   const title = $('#new-title').value.trim();
   if (!title) return showTitleError('曲名を入力してください');
-  const preset = PRESETS[$('#new-preset').value];
+  const progressionName = $('#new-preset').value;
+  const preset = PRESETS[progressionName];
   const chords4 = [0,1,2,3].map(i => preset[i % preset.length]);
   const roomTags = pickedRoomTags('new');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#new-room'); return; }
@@ -1497,7 +1520,7 @@ window.createSong = async () => {
   if (btn) { btn.disabled = true; btn.textContent = '作成中…'; }
   try {
     const s = await api('/api/songs', {
-      title, mode: $('#new-mode').value, bpm: Number($('#new-bpm').value),
+      title, mode: $('#new-mode').value, bpm: Number($('#new-bpm').value), progressionName,
       recruiting: $('#new-recruiting').checked,
       roomTags, roomNote: $('#new-room-note').value, roomPassword,
       sections: ['Aメロ','Bメロ','サビ'].map(name => ({ name, bars: 4, chords: chords4 })),
@@ -1532,7 +1555,7 @@ function recruitingCard(s) {
   const alreadyMine = s.sections.some(x => x.mine);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
-    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
     ${roomNoteHtml(s)}
     ${s.roomLocked
       ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション（${s.sections.map(x => escHtml(x.name)).join('・')}）。</div>`
@@ -1721,7 +1744,7 @@ window.playSongSectionOnly = (id, j) => {
 // 作った人の名前をクレジットとして出し、ダウンロードボタンは出さない。
 function officialDemoCard(s) {
   return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
-    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)} ／ BPM ${s.bpm}</span>
+    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
     ${playbackSectionsHtml(`song:${s.id}`, s.sections, j => `playSongById('${s.id}', ${j})`,
       x => x.assigneeName ? `：${escHtml(x.assigneeName)}` : '')}
     <div class="row"><button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button>
@@ -1847,7 +1870,7 @@ function viewTutorial(opts = {}) {
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行は「王道進行」などのプリセットから選べ、選んだ進行名が曲カード・曲詳細などに表示されます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。担当をやめたくなったら、曲詳細の「担当から外れる」から外れられます（打ち込んだ音符は消えます）。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
     ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
@@ -2099,7 +2122,7 @@ window.openSong = async (id, opts = {}) => {
   const myUnfinished = s.sections.filter(x => x.mine && !x.done);
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
-  <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm}
+  <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
   ${!s.revealed ? `<div class="card" id="song-progress">
@@ -2368,7 +2391,8 @@ function renderEditor() {
   table += '</table>';
   app.innerHTML = `
   <div class="row editor-head" id="editor-head"><button onclick="openSong('${s.id}', { scrollToHeading: true })">← 戻る</button>
-    <h2 style="margin:0">${escHtml(s.title)} ／ ${escHtml(sec.name)}</h2></div>
+    <h2 style="margin:0">${escHtml(s.title)} ／ ${escHtml(sec.name)}</h2>
+    <span class="small">コード進行：${escHtml(progressionNameOf(s))}</span></div>
   ${locked ? `<div class="card"><strong>✅ このセクションは完成済みです</strong>
     <p class="small">${s.revealed ? '答え合わせ済みのため編集できません。' : '編集するには「未完成に戻す」を押してください。再生して聞くことはできます。'}</p>
     ${s.revealed ? '' : `<div class="row"><button onclick="undoneFromEditor()">未完成に戻す</button></div>`}
