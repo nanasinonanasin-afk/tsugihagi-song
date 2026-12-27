@@ -84,6 +84,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS room_access (
   user_token TEXT NOT NULL, created_at INTEGER NOT NULL,
   PRIMARY KEY (song_id, user_token)
 )`);
+// 「非表示」機能：ブロックではなく、自分の画面でその人の曲・募集を
+// 見えにくくするだけの個人設定。相手の権限・曲の公開状態・募集や
+// マッチングには一切影響せず、相手に非表示にしたことも分からない。
+// （作業が遅い／下手といった理由で誰かが孤立しないようにするため）
+db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
+  user_token TEXT NOT NULL, hidden_user_token TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_token, hidden_user_token)
+)`);
 
 const id = () => crypto.randomUUID();
 const esc = (s, max = 100) => String(s ?? '').slice(0, max).trim();
@@ -200,18 +209,44 @@ function validateRoomPassword(raw, required) {
   return { hash: hashPassword(password) };
 }
 
-function songView(song, token, ranks) {
+// ---------- 非表示（自分の画面だけの個人設定） ----------
+// 曲データには作成者・担当者のユーザーID（アカウントID）だけを載せ、
+// 非表示の判定は閲覧者本人の設定で行う。旧・匿名トークンの曲は
+// アカウントに紐付かないため、非表示の対象にはならない（IDは null）。
+const userIdFromToken = t => (t && String(t).startsWith('user:')) ? String(t).slice(5) : null;
+function hiddenTokenSet(token) {
+  if (!token) return new Set();
+  return new Set(db.prepare('SELECT hidden_user_token FROM hidden_users WHERE user_token=?')
+    .all(token).map(r => r.hidden_user_token));
+}
+function hiddenUsersList(token) {
+  return db.prepare(`SELECT h.hidden_user_token, h.created_at, u.id, u.display_name
+      FROM hidden_users h LEFT JOIN users u ON ('user:' || u.id) = h.hidden_user_token
+      WHERE h.user_token=? ORDER BY h.created_at DESC`).all(token)
+    .map(r => ({
+      userId: r.id || userIdFromToken(r.hidden_user_token),
+      displayName: r.display_name || '（不明なユーザー）',
+      createdAt: r.created_at,
+    }));
+}
+
+function songView(song, token, ranks, hiddenSet) {
   const sections = db.prepare('SELECT * FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
   const likeCount = db.prepare('SELECT COUNT(*) c FROM likes WHERE song_id=?').get(song.id).c;
   const liked = token ? !!db.prepare('SELECT 1 FROM likes WHERE song_id=? AND user_token=?').get(song.id, token) : false;
   // ダウンロードできるのは、答え合わせ済みの曲の作成者と担当参加者だけ
   const isParticipant = isSongParticipant(song, token, sections);
   const roomLocked = isRoomLocked(song, token, sections);
+  const hidden = hiddenSet || hiddenTokenSet(token);
   // 公開中だけ順位を付ける。未公開・答え合わせ前は null（画面では「未公開」と出す）
   const rank = song.published ? (ranks || publishedRanks()).get(song.id) : null;
   return {
     id: song.id, title: song.title, mode: song.mode, bpm: song.bpm,
     creatorName: song.creator_name, isCreator: song.creator_token === token,
+    // 非表示ボタンの対象特定用。閲覧者がこの作成者を非表示中かどうかも返す
+    // （自分の画面の出し分けだけに使い、相手には伝わらない）
+    creatorUserId: userIdFromToken(song.creator_token),
+    creatorHidden: hidden.has(song.creator_token),
     isParticipant,
     canDownload: !!song.revealed && isParticipant,
     rankOverall: rank ? rank.rankOverall : null,
@@ -240,12 +275,16 @@ function songView(song, token, ranks) {
         // コード進行・担当者・完成状態・音符は返さない。
         return {
           id: s.id, name: s.name, bars: s.bars, chords: [],
-          assigneeName: null, mine: false, done: false, notes: null,
+          assigneeName: null, assigneeUserId: null, assigneeHidden: false,
+          mine: false, done: false, notes: null,
         };
       }
       return {
         id: s.id, name: s.name, bars: s.bars, chords: JSON.parse(s.chords),
-        assigneeName: s.assignee_name, mine: !!mine, done: !!s.done,
+        assigneeName: s.assignee_name,
+        assigneeUserId: userIdFromToken(s.assignee_token),
+        assigneeHidden: !!s.assignee_token && hidden.has(s.assignee_token),
+        mine: !!mine, done: !!s.done,
         // 他人の音符は答え合わせまでサーバーから返さない
         notes: (mine || song.revealed) && s.notes ? JSON.parse(s.notes) : null,
       };
@@ -255,7 +294,8 @@ function songView(song, token, ranks) {
 // 一覧用。ランキング順位を一度だけ計算して全曲で使い回す
 function songViews(list, token) {
   const ranks = list.some(s => s.published) ? publishedRanks() : null;
-  return list.map(s => songView(s, token, ranks));
+  const hidden = hiddenTokenSet(token);
+  return list.map(s => songView(s, token, ranks, hidden));
 }
 const getSong = sid => db.prepare('SELECT * FROM songs WHERE id=?').get(sid);
 // 「募集中」の条件：つぎはぎモードで、作成者が募集公開にしていて、
@@ -539,7 +579,7 @@ function recordLoginFail(key) {
   else rec.count++;
   if (loginFails.size > 10000) loginFails.clear(); // 肥大化防止
 }
-const publicUser = user => user ? { email: user.email, displayName: user.display_name, isAdmin: isAdmin(user) } : null;
+const publicUser = user => user ? { id: user.id, email: user.email, displayName: user.display_name, isAdmin: isAdmin(user) } : null;
 
 // ---------- 荒らし対策 ----------
 // 管理者は環境変数 ADMIN_EMAILS（カンマ区切り）で指定したメールアドレスのアカウント
@@ -745,7 +785,7 @@ const server = http.createServer(async (req, res) => {
         // 既存の曲・担当の表示名も揃える
         db.prepare('UPDATE songs SET creator_name=? WHERE creator_token=?').run(displayName, token);
         db.prepare('UPDATE sections SET assignee_name=? WHERE assignee_token=?').run(displayName, token);
-        return send(res, 200, { user: { email: user.email, displayName } });
+        return send(res, 200, { user: { id: user.id, email: user.email, displayName, isAdmin: isAdmin(user) } });
       }
 
       // ----- 曲 -----
@@ -757,13 +797,21 @@ const server = http.createServer(async (req, res) => {
         // ログイン時は、自分の曲（今作ってる曲＋答え合わせ済みの過去曲。未公開分も含む）と
         // 公開曲・募集中の曲を返す。過去曲はギャラリーの「自分の曲」で表示する。
         // 他人の未公開の過去曲はこの条件に入らないので、他人には見えない。
+        // 非表示中の人の曲は自分の画面の一覧から外す。ただし自分が作成者・
+        // 担当参加者の曲は作業に必要なので残す（マッチングや担当には影響しない）。
         const songs = user
           ? db.prepare(`SELECT s.* FROM songs s
-              WHERE s.creator_token=?
+              WHERE (s.creator_token=?
                  OR EXISTS (SELECT 1 FROM sections x WHERE x.song_id=s.id AND x.assignee_token=?)
                  OR s.published=1
-                 OR (${RECRUITING_WHERE})
-              ORDER BY s.created_at DESC`).all(token, token)
+                 OR (${RECRUITING_WHERE}))
+                AND NOT (
+                  EXISTS (SELECT 1 FROM hidden_users h
+                    WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
+                  AND s.creator_token<>?
+                  AND NOT EXISTS (SELECT 1 FROM sections p
+                    WHERE p.song_id=s.id AND p.assignee_token=?))
+              ORDER BY s.created_at DESC`).all(token, token, token, token, token)
           : db.prepare('SELECT * FROM songs WHERE published=1 ORDER BY created_at DESC').all();
         return send(res, 200, songViews(songs, token));
       }
@@ -772,9 +820,18 @@ const server = http.createServer(async (req, res) => {
         // 部屋の雰囲気タグでの絞り込み（?tag=初心者歓迎 など）
         const tag = url.searchParams.get('tag') || '';
         if (tag && !ROOM_TAGS.includes(tag)) return send(res, 400, { error: '選べない部屋のタグです' });
+        // 非表示中の人の募集は自分の画面から外すだけ。相手の募集自体や、
+        // 相手が自分の部屋に入って担当することは一切妨げない。
+        // 自分がすでに担当参加者の部屋は作業に必要なので残す。
         const songs = db.prepare(`SELECT s.* FROM songs s
           WHERE ${RECRUITING_WHERE}
-          ORDER BY s.created_at DESC`).all()
+            AND NOT (
+              EXISTS (SELECT 1 FROM hidden_users h
+                WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
+              AND s.creator_token<>?
+              AND NOT EXISTS (SELECT 1 FROM sections p
+                WHERE p.song_id=s.id AND p.assignee_token=?))
+          ORDER BY s.created_at DESC`).all(token, token, token)
           .filter(s => !tag || parseStoredRoomTags(s.room_tags).includes(tag));
         return send(res, 200, songViews(songs, token));
       }
@@ -805,6 +862,32 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, songView(song, token));
       }
       if (!user) return send(res, 401, { error: 'ログインが必要です', code: 'auth_required' });
+
+      // ----- 非表示（自分の画面だけの個人設定） -----
+      // 非表示にしても相手は自分の部屋に入って担当できるし、募集や
+      // マッチングからも外れない。相手に通知も行かない。
+      if (url.pathname === '/api/hidden-users' && req.method === 'GET') {
+        return send(res, 200, { hiddenUsers: hiddenUsersList(token) });
+      }
+      if ((url.pathname === '/api/hidden-users' || url.pathname === '/api/hidden-users/remove')
+          && req.method === 'POST') {
+        const targetId = esc(body.userId, 100);
+        if (!targetId) return send(res, 400, { error: '非表示にする相手が指定されていません' });
+        if (targetId === user.id)
+          return send(res, 400, { error: '自分自身は非表示にできません', code: 'cannot_hide_self' });
+        const target = db.prepare('SELECT id FROM users WHERE id=?').get(targetId);
+        if (!target) return send(res, 404, { error: 'そのユーザーが見つかりません' });
+        if (rateLimited('hidden-users:' + token, 60, 60 * 60e3))
+          return send(res, 429, { error: '非表示の操作が続いています。しばらく待ってから試してください' });
+        if (url.pathname === '/api/hidden-users/remove') {
+          db.prepare('DELETE FROM hidden_users WHERE user_token=? AND hidden_user_token=?')
+            .run(token, 'user:' + targetId);
+        } else {
+          db.prepare('INSERT OR IGNORE INTO hidden_users VALUES (?,?,?)')
+            .run(token, 'user:' + targetId, Date.now());
+        }
+        return send(res, 200, { hiddenUsers: hiddenUsersList(token) });
+      }
 
       // ----- 通知 -----
       if (url.pathname === '/api/notifications' && req.method === 'GET') {

@@ -495,7 +495,8 @@ footer{
 // 旧・匿名トークン。登録／ログイン時に、この端末で作った曲をアカウントへ引き継ぐために送る
 let token = localStorage.getItem('tsugi-token');
 if (!token) { token = crypto.randomUUID(); localStorage.setItem('tsugi-token', token); }
-let me = null; // ログイン中ユーザー {email, displayName, isAdmin}
+let me = null; // ログイン中ユーザー {id, email, displayName, isAdmin}
+let hiddenUsers = []; // 自分が非表示中の人（自分の画面だけの個人設定）
 const myName = () => (me && me.displayName) || localStorage.getItem('tsugi-name') || 'すん';
 // ---------- ナビゲーションのスクロール ----------
 // ボタン操作のあとは、結果・見出し・対象が見える最適な位置へ飛ぶ。
@@ -584,6 +585,7 @@ function renderAuthArea() {
       <span class="small" id="myname-count" title="表示名は30文字までです"></span>
       <span class="small field-error" id="myname-error" role="alert" style="display:none"></span>
       <span>${escHtml(me.email)}</span>
+      <button onclick="viewHiddenUsers()">🙈 非表示中<span id="hidden-count"></span></button>
       <button onclick="viewNotifications()">🔔<span id="notif-badge"></span></button>
       ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
       <button onclick="logout()">ログアウト</button>`;
@@ -622,7 +624,7 @@ function renderAuthArea() {
 }
 window.logout = async () => {
   try { await api('/api/auth/logout', {}); } catch(e) {}
-  me = null; unreadCount = 0; cachedNotifications = null; renderAuthArea(); await loadSongs(true); viewHome();
+  me = null; hiddenUsers = []; unreadCount = 0; cachedNotifications = null; renderAuthArea(); await loadSongs(true); viewHome();
 };
 
 async function api(path, body) {
@@ -1366,6 +1368,22 @@ function startSectionPlayback(key, sections, bpm, startIndex = 0, endIndex) {
   // 最初のステップ通知を待たず、押した直後に再生中表示へ切り替える
   updatePlaybackUi(key, sections, start, 0);
 }
+// セクションバーのHTML（曲カード／デモ／曲詳細で共通）。
+// バーは小節数に応じた幅で、押すとそのセクションの頭から再生する。
+function playbackSectionsHtml(key, sections, onClickForIndex, byLabel) {
+  return `<div class="playback-sections" data-playback-root="${escHtml(key)}">
+    <div class="playback-section-row">${sections.map((sec, i) => {
+      const by = byLabel ? byLabel(sec) : '';
+      return `<button type="button" class="playback-section" data-playback-section="${i}" aria-current="false"
+        style="--section-color:${SECTION_COLORS[i % SECTION_COLORS.length]};--section-flex:${Math.max(1, sec.bars || 1)}"
+        onclick="${onClickForIndex(i)}" aria-label="${escHtml(sec.name)}の頭から再生">
+        <span class="playback-section-label"><span class="playback-section-dot" aria-hidden="true"></span><span class="playback-section-name">${escHtml(sec.name)}</span>${by ? `<span class="playback-section-by">${escHtml(by)}</span>` : ''}</span>
+        <span class="playback-track" aria-hidden="true"><span class="playback-fill"></span></span>
+      </button>`;
+    }).join('')}</div>
+    <div class="playback-status" data-playback-status></div>
+  </div>`;
+}
 function songCard(s, inGallery, rank, rankLabel) {
   const done = s.sections.filter(x => x.done).length;
   const mine = isMySong(s);
@@ -1379,8 +1397,8 @@ function songCard(s, inGallery, rank, rankLabel) {
       : s.revealed
       ? playbackSectionsHtml(`song:${s.id}`, s.sections,
           i => `playSongById('${s.id}', ${i})`,
-          x => x.assigneeName ? `：${x.assigneeName}` : '')
-      : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>`}
+          x => x.assigneeName ? `：${assigneeLabel(x)}` : '')
+      : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(assigneeLabel(x)) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>`}
     <div class="row">
       <button onclick="openSong('${s.id}', { scrollToHeading: true })">${s.roomLocked ? '🔒 パスワードを入れて入る' : '開く'}</button>
       ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
@@ -1390,6 +1408,7 @@ function songCard(s, inGallery, rank, rankLabel) {
       <button onclick="reportSong('${s.id}')">🚩 通報</button>`) : ''}
       ${inGallery && s.isCreator && s.revealed
         ? `<button onclick="publishSongFromGallery('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+      ${hideUserButtonHtml(s.creatorUserId, s.creatorName, s.creatorHidden, inGallery ? 'gallery' : 'home')}
     </div></div>`;
 }
 window.playSongById = (id, startIndex = 0) => {
@@ -1435,6 +1454,81 @@ window.publishSongFromGallery = async (id, published) => {
     if (e.code === 'auth_required') viewAuth('login'); else { alert(e.message); show(); }
   }
 };
+
+// ---------- 非表示（ブロックではなく、自分の画面だけの個人設定） ----------
+// 非表示にすると自分の画面でその人の曲・募集が見えにくくなるだけ。
+// 相手は自分の部屋に入って担当できるし、募集やマッチングからも外れない。
+// 相手に非表示にしたことは分からない（通知も行かない）。
+function assigneeLabel(sec) {
+  return sec.assigneeHidden && !sec.mine ? '非表示中の人' : sec.assigneeName;
+}
+function updateHiddenCount() {
+  const b = document.getElementById('hidden-count');
+  if (b) b.textContent = hiddenUsers.length ? `（${hiddenUsers.length}）` : '';
+}
+async function loadHiddenUsers() {
+  if (!me) { hiddenUsers = []; updateHiddenCount(); return; }
+  try {
+    const r = await api('/api/hidden-users');
+    hiddenUsers = r.hiddenUsers || [];
+  } catch(e) { hiddenUsers = []; }
+  updateHiddenCount();
+}
+function hideUserButtonHtml(userId, name, hidden, context) {
+  if (!me || !userId || (me.id && userId === me.id)) return '';
+  return hidden
+    ? `<button data-user-id="${escHtml(userId)}" data-name="${escHtml(name || '')}" onclick="unhideUser(this.dataset.userId, this.dataset.name, '${context}', this)">🙈 非表示を解除</button>`
+    : `<button data-user-id="${escHtml(userId)}" data-name="${escHtml(name || '')}" onclick="hideUser(this.dataset.userId, this.dataset.name, '${context}', this)">🙈 この人を非表示</button>`;
+}
+// 非表示・解除のあとは、結果が見える位置へ。カードが消える一覧では
+// スクロール位置を保ち、曲詳細で作成者を非表示にしたときは一覧へ戻る。
+async function refreshAfterHiddenChange(context, action) {
+  recruitingLoadedAt = 0;
+  await loadSongs(true);
+  if (context === 'gallery') viewGallery(null, null, false, { preserveScroll: true });
+  else if (context === 'recruiting') viewRecruiting(undefined, { preserveScroll: true });
+  else if (context === 'hidden') viewHiddenUsers({ preserveScroll: true });
+  else if (context === 'song' && action === 'hide') backToSongList();
+  else if ((context === 'song' || context === 'section') && currentSong)
+    openSong(currentSong.id, { preserveScroll: true });
+  else viewHome({ preserveScroll: true });
+}
+window.hideUser = async (userId, name, context, btn) => {
+  if (!me) return viewAuth('login');
+  if (!confirm(`${name || 'この人'}さんを非表示にしますか？\nあなたの画面でこの人の曲や募集が見えにくくなるだけです。相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。あとから解除もできます。`)) return;
+  const done = markBusy(btn, '処理中…');
+  try {
+    const r = await api('/api/hidden-users', { userId });
+    hiddenUsers = r.hiddenUsers || []; updateHiddenCount();
+    await refreshAfterHiddenChange(context, 'hide');
+  } catch(e) { done(); alert(e.message); }
+};
+window.unhideUser = async (userId, name, context, btn) => {
+  if (!me) return viewAuth('login');
+  const done = markBusy(btn, '処理中…');
+  try {
+    const r = await api('/api/hidden-users/remove', { userId });
+    hiddenUsers = r.hiddenUsers || []; updateHiddenCount();
+    await refreshAfterHiddenChange(context, 'unhide');
+  } catch(e) { done(); alert(e.message); }
+};
+function viewHiddenUsers(opts = {}) {
+  stopPlay(); currentView = 'hidden'; setActiveNav(null);
+  if (!me) return viewAuth('login');
+  app.innerHTML = `<h2 id="hidden-heading">🙈 非表示中の人</h2>
+  <p class="small">非表示は、あなたの画面でその人の曲や募集が見えにくくなるだけの設定です。相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。自分が作成者・担当参加者の曲は、作業に必要なのでそのまま表示されます。荒らしなどの問題は、曲の「通報」ボタンから知らせてください。</p>
+  ${hiddenUsers.length ? hiddenUsers.map(u => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(u.displayName)}</strong>
+    <span class="small">${new Date(u.createdAt).toLocaleDateString('ja-JP')}から非表示中</span></div>
+    <div class="row"><button data-user-id="${escHtml(u.userId)}" data-name="${escHtml(u.displayName)}" onclick="unhideUser(this.dataset.userId, this.dataset.name, 'hidden', this)">非表示を解除</button></div>
+  </div>`).join('')
+    : '<p class="small">非表示中の人はいません。曲カードや曲詳細の「🙈 この人を非表示」から設定できます。</p>'}
+  <div class="row"><button onclick="viewHome()">ホームへ</button>
+  <button onclick="viewGallery()">ギャラリーを見る</button>
+  <button onclick="viewRecruiting()">募集中を見る</button></div>`;
+  if (!opts.preserveScroll) scrollToOptimal('#hidden-heading');
+}
+window.viewHiddenUsers = viewHiddenUsers;
 
 const PRESETS = {
   '王道進行 (F G Em Am)': ['F','G','Em','Am'],
@@ -1624,7 +1718,7 @@ function recruitingCard(s) {
     ${roomNoteHtml(s)}
     ${s.roomLocked
       ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション（${s.sections.map(x => escHtml(x.name)).join('・')}）。</div>`
-      : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}（${x.chords.map(escHtml).join(' ')}）`).join('<br>')}</div>`}
+      : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(assigneeLabel(x)) + (x.done ? ' ✅' : ' ✏️') : '未担当'}（${x.chords.map(escHtml).join(' ')}）`).join('<br>')}</div>`}
     <div class="row">
       ${s.roomLocked
         ? `<button class="primary" onclick="openSong('${s.id}', { scrollToHeading: true })">🔒 パスワードを入れて入る</button>`
@@ -1632,13 +1726,15 @@ function recruitingCard(s) {
       ${alreadyMine
         ? '<span class="small">この曲ではすでに1セクション担当中です（つぎはぎモードは1人1セクションまで）</span>'
         : openSecs.map(x => `<button class="primary" onclick="claimFromRecruiting('${s.id}','${x.id}')">${escHtml(x.name)}を担当する</button>`).join('')}`}
+      ${hideUserButtonHtml(s.creatorUserId, s.creatorName, s.creatorHidden, 'recruiting')}
     </div></div>`;
 }
 function renderRecruiting(opts = {}) {
   currentView = 'recruiting';
   songListReturn = 'recruiting'; setActiveNav('recruiting');
   if (!me) {
-    app.innerHTML = `<h2 id="recruiting-heading">募集中</h2>
+    const visibleRecruiting = recruitingSongs.filter(s => !(s.creatorHidden && !isMySong(s)));
+  app.innerHTML = `<h2 id="recruiting-heading">募集中</h2>
     <div class="card"><strong>担当者を募集中の曲があります</strong>
     <p class="small">募集中一覧の閲覧とセクション担当にはログインが必要です。ログインすると、未担当セクションのあるつぎはぎ曲を見つけて、その場で担当に入れます。</p>
     <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
@@ -1652,7 +1748,7 @@ function renderRecruiting(opts = {}) {
     <button class="${recruitingTagFilter === '' ? 'on' : ''}" onclick="viewRecruiting('', { preserveScroll: true })">すべて</button>
     ${ROOM_TAGS.map(t => `<button class="${recruitingTagFilter === t ? 'on' : ''}" onclick="viewRecruiting('${t}', { preserveScroll: true })">${t}</button>`).join('')}
   </div>
-  ${recruitingSongs.length ? recruitingSongs.map(recruitingCard).join('')
+  ${visibleRecruiting.length ? visibleRecruiting.map(recruitingCard).join('')
     : `<p class="small">${recruitingTagFilter ? `「${escHtml(recruitingTagFilter)}」の部屋は今ありません。` : 'いま募集中の曲はありません。ホームから新しいつぎはぎ曲を作って、担当者を募集してみよう。'}</p>`}`;
   if (opts.focusSongId) {
     const card = document.querySelector(`[data-song-card="${CSS.escape(opts.focusSongId)}"]`);
@@ -1721,7 +1817,8 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
   const mineOnly = galleryFilter === 'mine';
   const base = mineOnly
     ? myPastSongs()
-    : songs.filter(s => s.published && (galleryFilter === 'all' || s.mode === galleryFilter));
+    : songs.filter(s => s.published && (galleryFilter === 'all' || s.mode === galleryFilter)
+        && !(s.creatorHidden && !isMySong(s)));
   let list, heading, note = '';
   if (gallerySort === 'new') {
     heading = mineOnly ? 'ギャラリー（自分の過去曲・新着順）' : 'ギャラリー（新着順）';
@@ -1833,6 +1930,7 @@ function viewTerms(opts = {}) {
   <p>・つぎはぎモードの曲は、既定で「募集中」一覧に公開され、ログインした人が曲名・作成者・コード進行・担当状況・部屋の雰囲気タグと一言を見て担当できます。募集を非公開にしたい場合は、曲詳細画面から切り替えてください。部屋のパスワードを設定した鍵付き部屋は、パスワードを知っている人だけ入って担当できます。部屋の一言に展開のネタバレや、他人の権利を侵害する内容は書かないでください。</p>
   <p>・アカウントはメールアドレスとパスワードで管理します。パスワードは他人に教えないでください。なりすましや、他人のアカウントの無断使用は禁止です。</p>
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
+  <p>・「非表示」は、自分の画面でその人の曲や募集が見えにくくなるだけの個人設定です。非表示にされた人が募集や担当から外れることはなく、相手に非表示にしたことも伝わりません。問題のある曲は通報ボタンから知らせてください。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
   if (!opts.preserveScroll) scrollToOptimal('#terms-card');
 }
@@ -1901,6 +1999,7 @@ function viewTutorial(opts = {}) {
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
     ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると「答え合わせ」ボタンが押せるようになり、曲を通して聞けます。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
     ['ギャラリーに公開しよう', '答え合わせ済みの曲は、作成者がギャラリーに公開できます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
+    ['気になる人は非表示にできる', '曲カードや曲詳細の「🙈 この人を非表示」を押すと、あなたの画面でその人の曲や募集が見えにくくなります。ブロックとは違い、相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。ヘッダーの「🙈 非表示中」から一覧の確認と解除ができます。荒らしなどの問題は「通報」ボタンから知らせてください。'],
     ['ダウンロード', '自分の関わった曲（作成者と担当参加者）は、曲の詳細からWAVとMIDIでダウンロードできます。MIDIはDAWに取り込んで再アレンジしたり、声を重ねたりできます。他人の曲はダウンロードできません。'],
   ];
   app.innerHTML = '<h2 id="tutorial-heading">使い方</h2>'
@@ -1968,6 +2067,7 @@ window.submitAuth = async mode => {
       me = r.user;
       localStorage.setItem('tsugi-name', me.displayName);
       renderAuthArea();
+      await loadHiddenUsers();
       cachedNotifications = null; refreshNotifications();
       await loadSongs(true); viewHome();
     } catch(e) { done(); throw e; }
@@ -2145,7 +2245,7 @@ window.openSong = async (id, opts = {}) => {
   const myUnfinished = s.sections.filter(x => x.mine && !x.done);
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
-  <p class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}
+  <p class="small">作成：${escHtml(s.creatorName)}${s.creatorHidden ? '（非表示中）' : ''} ／ BPM ${s.bpm}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
   ${!s.revealed ? `<div class="card" id="song-progress">
@@ -2155,7 +2255,7 @@ window.openSong = async (id, opts = {}) => {
   </div>` : ''}
   ${s.revealed ? playbackSectionsHtml(`song:${s.id}`, s.sections,
       i => `playSongById('${s.id}', ${i})`,
-      x => x.assigneeName ? `：${x.assigneeName}` : '') : ''}
+      x => x.assigneeName ? `：${assigneeLabel(x)}` : '') : ''}
   ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card" id="room-settings">
     <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : '非公開'}</strong>
     <p class="small">${s.recruiting
@@ -2183,7 +2283,7 @@ window.openSong = async (id, opts = {}) => {
   ${s.isCreator && s.sections.length > 1 ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）</p>' : ''}
   ${s.sections.map((sec, idx) => `<div class="card section-card" data-section-card="${sec.id}">
     <div class="section-head"><strong class="section-title">${idx + 1}. ${escHtml(sec.name)}</strong>
-    <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(sec.assigneeName) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
+    <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec)) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
     ${s.isCreator && s.sections.length > 1 ? `<div class="section-move">
       <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
@@ -2197,6 +2297,7 @@ window.openSong = async (id, opts = {}) => {
         ${s.revealed ? '' : `<button onclick="toggleDone('${s.id}','${sec.id}',${!sec.done})">${sec.done ? '未完成に戻す' : '完成にする'}</button>
         <button onclick="releaseSec('${s.id}','${sec.id}')">担当から外れる</button>`}` : ''}
       ${s.revealed && sec.notes ? `<button onclick="playOneSection('${s.id}','${sec.id}')">▶ このセクションだけ聞く</button>` : ''}
+      ${sec.assigneeName && !sec.mine ? hideUserButtonHtml(sec.assigneeUserId, sec.assigneeName, sec.assigneeHidden, 'section') : ''}
     </div></div>`).join('')}
   <div class="card" id="song-actions"><div class="row">
     ${!s.revealed ? `<button class="primary" ${allDone ? '' : 'disabled'} onclick="reveal('${s.id}')">🎉 答え合わせ</button>
@@ -2207,6 +2308,7 @@ window.openSong = async (id, opts = {}) => {
       <span class="small">${s.mode === 'solo' ? 'ダウンロードは作成者だけができます' : 'ダウンロードは作成者と担当参加者だけができます'}</span>` : ''}
     ${s.isCreator && s.revealed ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
     ${s.isCreator ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
+    ${!s.isCreator ? hideUserButtonHtml(s.creatorUserId, s.creatorName, s.creatorHidden, 'song') : ''}
   </div></div>`;
   // 曲作成直後は画面上部（曲名あたり）へ、一覧から開いたときは曲名の見出しへ、
   // 担当・並び替え・完成等のあとは対象セクション（または答え合わせボタン）へ飛ぶ。
@@ -2755,6 +2857,7 @@ window.downloadSong = async (id, format) => {
   ]);
   me = meResult.user;
   renderAuthArea();
+  if (me) await loadHiddenUsers();
   refreshNotifications();
   const resetToken = new URLSearchParams(location.search).get('reset_token');
   if (resetToken) viewResetPassword(resetToken, { preserveScroll: true });
