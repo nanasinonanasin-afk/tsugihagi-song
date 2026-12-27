@@ -980,8 +980,8 @@ const server = http.createServer(async (req, res) => {
           notify([song.creator_token], 'claim', song.id,
             `${name}さんが「${song.title}」の${sec.name}を担当しました`, token);
         } else if (action === 'release') {
-          if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが外せます' });
-          if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は担当を外せません' });
+          if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当している本人だけが担当から外れられます' });
+          if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は担当から外れられません' });
           db.prepare('UPDATE sections SET assignee_token=NULL, assignee_name=NULL, done=0, notes=NULL WHERE id=?').run(sec.id);
         } else if (action === 'save') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが保存できます' });
