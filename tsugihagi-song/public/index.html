@@ -216,6 +216,21 @@ button:disabled{opacity:.38;transform:none;box-shadow:inset 0 1px 0 #fff,0 2px 0
 button,a,input,select,textarea,label{touch-action:manipulation}
 button{-webkit-tap-highlight-color:rgba(244,123,76,.25)}
 button.busy{opacity:.55;pointer-events:none;filter:saturate(.6)}
+a.x-share{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 17px;color:#fff;background:#111;border:3px solid #111;border-radius:var(--radius-pill);box-shadow:0 4px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.25);font-weight:800;line-height:1.25;text-decoration:none}
+a.x-share:hover{filter:brightness(1.15);transform:translateY(-1px)}
+a.x-share:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.45),inset 0 2px 5px rgba(0,0,0,.35)}
+button.copy-share{min-height:48px}
+/* 曲カードの操作行は高さをそろえる（ハート数だけ小さく見えないように） */
+.card .row>button,.card .row>a.x-share{min-height:48px}
+.like-count{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 17px;color:var(--ink);background:linear-gradient(180deg,#fffdf8,#ffe9d2);border:3px solid var(--brown);border-radius:var(--radius-pill);box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--brown),0 7px 12px rgba(107,63,34,.16);font-weight:700;line-height:1.25;white-space:nowrap}
+button.like-count{white-space:nowrap}
+/* 自分の曲のハートは押せない表示。高さは他ボタンとそろえ、色と影を落として押せないことが分かるようにする */
+.like-count.own{color:#9a8871;background:linear-gradient(180deg,#fbf6ec,#f1e6d2);border-color:#c9b294;box-shadow:inset 0 2px 0 rgba(255,255,255,.8);cursor:default;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;pointer-events:none}
+.like-count.own:hover,.like-count.own:active,.like-count.own:focus{transform:none;filter:none;box-shadow:inset 0 2px 0 rgba(255,255,255,.8)}
+.share-copy-status{font-weight:700}
+.share-copy-status.ok{color:#2e7d32}
+.share-copy-status.error{color:#b3261e}
+.share-copy-manual{display:block;width:100%;min-height:96px;margin-top:6px;padding:8px;border:2px solid var(--line,#c9a37e);border-radius:12px;font:inherit;white-space:pre-wrap}
 nav button{border-radius:var(--radius-pill);padding-inline:15px}
 nav button::before{margin-right:6px}
 nav button[data-view="home"]::before{content:"🏠"}
@@ -291,6 +306,13 @@ main{padding-top:16px}
   overflow:hidden;background-clip:padding-box;
 }
 #notif-badge:empty{display:none}
+/* 曲数・部屋数などの件数は通知ではないので、赤い丸バッジにせず、
+   ボタンの中に単位付きの落ち着いた表示で出す（見ても消えない件数表示） */
+.nav-count{display:inline-block;margin-left:6px;padding:1px 8px;color:#6b3f22;
+  background:rgba(255,253,248,.82);border:2px solid rgba(138,90,51,.45);
+  border-radius:var(--radius-pill);font-size:12px;font-weight:900;line-height:1.25;vertical-align:middle}
+.nav-count:empty{display:none}
+nav button.on .nav-count{color:#7a2d08;background:rgba(255,253,248,.92);border-color:rgba(122,45,8,.45)}
 .badge.blue{background:linear-gradient(180deg,#e3f3ff,#b9ddff)}
 .badge.green{background:linear-gradient(180deg,#e8ffdf,#c8f2bd)}
 .badge.mine{background:linear-gradient(180deg,#ffe9a8,var(--yellow));border-color:#b97d10}
@@ -396,6 +418,21 @@ table.seq td.cell.note{box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -3
    角丸に沿う box-shadow のリングで付ける */
 table.seq td.cell.playing{box-shadow:0 0 0 3px var(--orange-dark),0 0 12px rgba(244,123,76,.75),inset 0 2px 0 rgba(255,255,255,.55)}
 .timbre-btn.on{box-shadow:0 0 0 3px var(--ink),inset 0 3px 7px rgba(146,94,0,.25),0 2px 0 #b97d10,0 4px 8px rgba(146,94,0,.18)}
+/* 選択中のボタンは、無効化・処理中と重なっても透けさせない。
+   タブ／モード・絞り込み／トラック／音名／音色／ドラムキットなど、
+   .on が付く選択ボタン全般で、背景・文字・枠をはっきり読める濃さに保つ。
+   iOS Safari が無効ボタンの文字を薄く描く場合にも備え、
+   -webkit-text-fill-color を文字色にそろえる */
+button.on,button.on:disabled,button.on.busy,button.playback-section.is-playing{
+  opacity:1;filter:none;color:var(--ink);font-weight:900;
+  -webkit-text-fill-color:currentColor;
+}
+nav button.on,button.primary.on{color:#fff;-webkit-text-fill-color:#fff}
+.timbre-btn.on,.timbre-btn.on:disabled{opacity:1;filter:none;-webkit-text-fill-color:currentColor}
+.timbre-btn[data-timbre-btn="organ"].on,.timbre-btn[data-timbre-btn="wood"].on,
+.timbre-btn[data-kit-btn="electronic"].on,.timbre-btn[data-kit-btn="taiko"].on{
+  color:#fff;-webkit-text-fill-color:#fff;
+}
 .editor-help{margin:8px 0}
 .editor-help summary{font-size:13px;font-weight:700;color:#7a5c42;cursor:pointer}
 .editor-help p{margin:6px 0}
@@ -422,6 +459,10 @@ footer{
   .section-actions button{min-height:58px;padding-inline:7px;font-size:14px}
   .section-actions button:only-child{flex-basis:100%}
   button{min-height:44px;padding-inline:14px}
+  a.x-share{min-height:50px;padding-inline:16px}
+  button.copy-share{min-height:50px;padding-inline:16px}
+  .card .row>button,.card .row>a.x-share{min-height:50px}
+  .like-count{min-height:50px;padding-inline:16px}
   .bar-chords{gap:6px}
   button.bar-chord-btn{min-height:58px;padding:6px 3px 8px}
   .bar-chord-name{font-size:18px}
@@ -479,9 +520,9 @@ footer{
   <h1><button type="button" onclick="viewHome()" aria-label="つぎはぎソング（ホームへ）">🧵 つぎはぎソング</button></h1>
   <nav>
     <button data-view="home">ホーム</button>
-    <button data-view="recruiting">募集中</button>
-    <button data-view="gallery">ギャラリー</button>
-    <button data-view="demo">デモ</button>
+    <button data-view="recruiting">募集中<span class="nav-count" data-nav-count="recruiting" aria-label="募集中の部屋数"></span></button>
+    <button data-view="gallery">ギャラリー<span class="nav-count" data-nav-count="gallery" aria-label="ギャラリーの公開曲数"></span></button>
+    <button data-view="demo">デモ<span class="nav-count" data-nav-count="demo" aria-label="公式デモ曲数"></span></button>
     <button data-view="terms">利用規約・著作権</button>
     <button onclick="viewTutorial()">使い方</button>
   </nav>
@@ -595,7 +636,7 @@ function renderAuthArea() {
       <span class="small field-error" id="myname-error" role="alert" style="display:none"></span>
       <span>${escHtml(me.email)}</span>
       <button onclick="viewHiddenUsers()">🙈 非表示中<span id="hidden-count"></span></button>
-      <button onclick="viewNotifications()">🔔<span id="notif-badge"></span></button>
+      <button id="notif-button" onclick="viewNotifications()" aria-label="通知" title="通知（未読があるときだけ赤い数字が出て、開くと消えます）">🔔 通知<span id="notif-badge" aria-hidden="true"></span></button>
       ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
       <button onclick="logout()">ログアウト</button>`;
     const input = document.getElementById('myname');
@@ -630,10 +671,13 @@ function renderAuthArea() {
     area.innerHTML = `<button onclick="viewAuth('login')">ログイン</button>
       <button class="primary" onclick="viewAuth('register')">新規登録</button>`;
   }
+  if (typeof renderNotifBadge === 'function') renderNotifBadge();
+  if (typeof updateHiddenCount === 'function') updateHiddenCount();
+  if (typeof updateNavCounts === 'function') updateNavCounts();
 }
 window.logout = async () => {
   try { await api('/api/auth/logout', {}); } catch(e) {}
-  me = null; hiddenUsers = []; unreadCount = 0; cachedNotifications = null; renderAuthArea(); await loadSongs(true); viewHome();
+  me = null; hiddenUsers = []; unreadCount = 0; cachedNotifications = null; resetAutoRefreshBaseline(); renderAuthArea(); await loadSongs(true); viewHome(); checkAutoUpdates(true);
 };
 
 async function api(path, body) {
@@ -1003,17 +1047,44 @@ let songs = [];
 // 書き込み系APIは更新後の曲を返すので、その曲だけ差し替えて一覧の再取得を省く。
 let songsLoadedAt = 0;
 let songsPromise = null;
+// 書き込み結果を手元へ反映した世代。一覧取得の途中で部屋から抜ける等の
+// 変更が入ったら、その取得結果は変更前の古い一覧として捨てて取り直す。
+// （抜けた曲が「今作ってる曲」に戻って残るのを防ぐ）
+let songsMutationGeneration = 0;
 const SONGS_TTL = 8000;
+// ナビの件数表示。ギャラリーの「6」などは通知ではなく曲数なので、
+ // 赤い通知バッジにはせず、単位付き（6曲／3部屋）でボタンの中に出す。
+ // 件数表示は見ても消えず、曲や部屋が増減したときだけ数が変わる。
+ // 赤い数字は通知の未読数だけに使い、通知を開いたら消える。
+function updateNavCounts() {
+  const set = (view, text) => {
+    const el = document.querySelector(`[data-nav-count="${view}"]`);
+    if (el) el.textContent = text;
+  };
+  if (!songsLoadedAt) { set('recruiting', ''); set('gallery', ''); set('demo', ''); return; }
+  const galleryCount = songs.filter(x => x.published).length;
+  const demoCount = songs.filter(x => x.officialDemo && x.revealed).length;
+  const recruitingCount = me ? songs.filter(x => x.mode === 'tsugihagi' && x.recruiting
+    && !x.revealed && (x.openSectionCount ?? x.sections.filter(sec => !sec.assigneeName).length) > 0
+    && !isHiddenCreatorSong(x)).length : null;
+  set('gallery', `${galleryCount}曲`);
+  set('demo', demoCount ? `${demoCount}曲` : '');
+  set('recruiting', recruitingCount == null ? '' : `${recruitingCount}部屋`);
+}
 function upsertSong(s) {
   if (!s || !s.id || !Array.isArray(s.sections)) return;
+  songsMutationGeneration++;
   const i = songs.findIndex(x => x.id === s.id);
   if (i >= 0) songs[i] = s; else songs.unshift(s);
   songsLoadedAt = Date.now();
+  updateNavCounts();
   if (typeof currentSong !== 'undefined' && currentSong && currentSong.id === s.id) currentSong = s;
 }
 function removeSongLocal(id) {
+  songsMutationGeneration++;
   songs = songs.filter(x => x.id !== id);
   songsLoadedAt = Date.now();
+  updateNavCounts();
 }
 async function loadSongs(force = false) {
   if (songsPromise) {
@@ -1024,19 +1095,36 @@ async function loadSongs(force = false) {
     return loadSongs(true);
   }
   if (!force && songsLoadedAt && Date.now() - songsLoadedAt < SONGS_TTL) return songs;
-  songsPromise = (async () => {
+  const generationAtStart = songsMutationGeneration;
+  const promise = (async () => {
     try {
-      songs = await api('/api/songs');
+      const fetched = await api('/api/songs');
+      if (generationAtStart !== songsMutationGeneration) {
+        // 取得中に抜ける・担当する等の変更が手元へ反映された。
+        // 変更前の一覧で上書きせず、最新の一覧を取り直す。
+        if (songsPromise === promise) songsPromise = null;
+        return loadSongs(true);
+      }
+      songs = fetched;
       songsLoadedAt = Date.now();
+      updateNavCounts();
       return songs;
-    } finally { songsPromise = null; }
+    } finally {
+      if (songsPromise === promise) songsPromise = null;
+    }
   })();
+  songsPromise = promise;
   return songsPromise;
 }
 const songsStale = () => !songsLoadedAt || Date.now() - songsLoadedAt >= SONGS_TTL;
 function songsSignature() {
-  return songs.map(s => [s.id, s.likeCount, s.published ? 1 : 0, s.revealed ? 1 : 0, s.officialDemo ? 1 : 0, isCreatorHidden(s) ? 1 : 0,
-    s.sections.map(x => (x.assigneeName || '') + (x.done ? '1' : '0')).join(',')].join(':')).join('|');
+  // 担当者の名前が同じでも、自分が抜けた／参加した変化を見落とさないよう
+  // isCreator・isParticipant・mine・鍵の状態まで含める。
+  return songs.map(s => [s.id, s.likeCount, s.published ? 1 : 0, s.revealed ? 1 : 0,
+    s.officialDemo ? 1 : 0, isCreatorHidden(s) ? 1 : 0, s.mode,
+    s.isCreator ? 1 : 0, s.isParticipant ? 1 : 0, s.recruiting ? 1 : 0,
+    s.roomLocked ? 1 : 0, s.openSectionCount ?? '',
+    s.sections.map(x => [x.assigneeUserId || x.assigneeName || '', x.mine ? 1 : 0, x.done ? 1 : 0].join('/')).join(',')].join(':')).join('|');
 }
 // キャッシュで先に描画した画面を、裏側の再取得で中身が変わっていたときだけ描き直す
 async function refreshSongsInBackground(view, rerender) {
@@ -1056,7 +1144,7 @@ const officialDemoBadge = s => s.officialDemo
 const isRecruiting = s => s.mode === 'tsugihagi' && s.recruiting && !s.revealed
   && (s.openSectionCount ?? s.sections.filter(x => !x.assigneeName).length) > 0;
 const recruitingBadge = s => isRecruiting(s)
-  ? `<span class="badge green">募集中（未担当 ${s.openSectionCount ?? s.sections.filter(x => !x.assigneeName).length}）</span>` : '';
+  ? `<span class="badge green">募集中（未担当 ${s.openSectionCount ?? s.sections.filter(x => !x.assigneeName).length}セクション）</span>` : '';
 const roomPasswordBadge = s => s.hasRoomPassword
   ? `<span class="badge locked">🔒 ${s.roomLocked ? '鍵付き部屋' : 'パスワード部屋'}</span>` : '';
 // 部屋の雰囲気タグ。長く書けるとネタバレになるため選択式（最大3つ）＋一言30文字まで
@@ -1089,6 +1177,35 @@ function rankBadgeHtml(rank, small, label) {
 function pastSongStatsHtml(s) {
   if (s.published) return '';
   return `<div class="small">ギャラリー未公開（この表示は自分だけに見えています）${s.isCreator ? '。下のボタンから公開できます' : ''}</div>`;
+}
+// 音符が1つも入っていない曲は、空の曲の乱立を防ぐためギャラリー公開できない。
+// 答え合わせ済み曲では音符が返ってくるので、公開前に画面側でも判定できる。
+// 最終判定はサーバー側でも行う。
+// 理由は利用者に明かさず、公開できなかったことだけを伝える（荒らし対策）。
+const PUBLISH_FAILED_ERROR = '公開できませんでした';
+// 全部のセクションが完成して答え合わせが終わるまでは公開できない
+// （途中答え合わせだけでも公開できない）。こちらは通常の手順案内なので、
+// 理由をはっきり出す。
+const PUBLISH_NOT_COMPLETED_ERROR = '全部のセクションが完成して答え合わせが終わってから公開できます';
+function songAllSectionsDone(s) {
+  return !!(s && Array.isArray(s.sections) && s.sections.length
+    && s.sections.every(sec => sec.assigneeName && sec.done));
+}
+function songHasAnyNotes(s) {
+  return !!(s && Array.isArray(s.sections) && s.sections.some(sec => {
+    const notes = sec && sec.notes;
+    return !!notes && ['melody', 'bass', 'drums'].some(key =>
+      Array.isArray(notes[key]) && notes[key].length > 0);
+  }));
+}
+function showPublishError(id, message) {
+  const target = document.querySelector(`[data-publish-error="${CSS.escape(id)}"]`)
+    || document.getElementById('publish-error');
+  if (!target) { alert(message); return; }
+  target.textContent = message;
+  target.style.display = '';
+  const card = target.closest('[data-song-card]');
+  scrollToOptimal(card || '#song-actions');
 }
 // ---------- セクションバーからの頭出し再生 ----------
 // ギャラリー等の曲カード、デモ、曲詳細で共通のバー。
@@ -1177,6 +1294,123 @@ function playbackSectionsHtml(key, sections, onClickForIndex, byLabel) {
     <div class="playback-status" data-playback-status></div>
   </div>`;
 }
+// 参加している他人の部屋から抜ける導線。なかなか完成しない部屋で
+// 同時参加3部屋の枠が埋まって次へ行けない、という詰まりを防ぐため、
+// ホームの参加中カード・募集中カード・曲詳細の上部に置く。
+// 抜けると担当セクションの音符は消え、参加枠が空く。
+function canLeaveRoom(s) {
+  return !!(me && s && !s.revealed && s.mode === 'tsugihagi' && !s.isCreator
+    && Array.isArray(s.sections) && s.sections.some(x => x.mine));
+}
+function leaveRoomButtonHtml(s, source) {
+  return canLeaveRoom(s)
+    ? `<button onclick="leaveRoom('${s.id}','${source}')">この部屋から抜ける</button>` : '';
+}
+// 部屋主は自分の部屋から「抜ける」ことはできない。担当から外れても
+// 部屋主の曲として「今作ってる曲」に残るため、その扱いを明示する。
+function creatorRoomNoteHtml(s) {
+  if (!s || !s.isCreator || s.revealed || s.mode !== 'tsugihagi') return '';
+  const hasOtherParticipants = s.sections.some(x => x.assigneeName && !x.mine);
+  return `<p class="small">あなたが部屋主の曲です。部屋からは抜けられず、担当から外れても「今作ってる曲」に残ります。やめたいときは曲詳細で${hasOtherParticipants ? '曲を削除' : 'ソロモードに変えるか、曲を削除'}してください。</p>`;
+}
+// ---------- Xで宣伝 ----------
+const APP_PUBLIC_URL = 'https://tsugihagi-song.com/';
+const canShareOnX = s => !!(s && s.revealed && (s.published || s.officialDemo));
+function shareTextPart(value, max) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  const chars = Array.from(text);
+  return chars.length > max ? chars.slice(0, Math.max(1, max - 1)).join('') + '…' : text;
+}
+function xShareText(s) {
+  const title = shareTextPart(s.title, 40) || '無題の曲';
+  let creator = shareTextPart(s.creatorName, 20) || 'だれか';
+  if (!creator.endsWith('さん')) creator += 'さん';
+  return `🎵「${title}」\n作成：${creator}\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
+}
+function songShareUrl(s) {
+  return `${APP_PUBLIC_URL}?song=${encodeURIComponent(s.id)}`;
+}
+function shareCopyText(s) {
+  return `${xShareText(s)}\n${songShareUrl(s)}`;
+}
+function xShareUrl(s) {
+  return 'https://x.com/intent/post?text=' + encodeURIComponent(xShareText(s))
+    + '&url=' + encodeURIComponent(songShareUrl(s));
+}
+function xShareButtonHtml(s) {
+  return canShareOnX(s)
+    ? `<a class="x-share" href="${escHtml(xShareUrl(s))}" target="_blank" rel="noopener noreferrer" aria-label="${escHtml(s.title)}をXで宣伝する（Xの投稿画面が開きます）">Xで宣伝する</a>`
+      + `<button type="button" class="copy-share" onclick="copyShareText(this,'${s.id}')" aria-label="${escHtml(s.title)}の宣伝文面とリンクをコピーする">文面とリンクをコピー</button>`
+      + `<span class="small share-copy-status" role="status" aria-live="polite"></span>`
+    : '';
+}
+async function copyShareText(btn, songId) {
+  const s = songs.find(x => x.id === songId)
+    || (typeof currentSong !== 'undefined' && currentSong && currentSong.id === songId ? currentSong : null);
+  const status = btn && btn.nextElementSibling && btn.nextElementSibling.classList.contains('share-copy-status')
+    ? btn.nextElementSibling : null;
+  const showStatus = (message, ok) => {
+    if (!status) return;
+    status.textContent = message;
+    status.className = `small share-copy-status ${ok ? 'ok' : 'error'}`;
+    if (!ok) status.setAttribute('role', 'alert'); else status.setAttribute('role', 'status');
+  };
+  if (!s || !canShareOnX(s)) {
+    showStatus('コピーできませんでした。ギャラリーに公開された曲でお試しください。', false);
+    return;
+  }
+  const text = shareCopyText(s);
+  // 前回の手動コピー欄が残っていたら消す
+  if (status) {
+    const oldManual = status.parentElement && status.parentElement.querySelector(':scope > .share-copy-manual');
+    if (oldManual) oldManual.remove();
+  }
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (_) { copied = false; }
+  if (!copied) {
+    // Clipboard APIが使えない環境向けのフォールバック
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch (_) { copied = false; }
+  }
+  if (copied) {
+    showStatus('コピーしました', true);
+    return;
+  }
+  showStatus('コピーできませんでした。下の文面を選択して手動でコピーしてください。', false);
+  if (status && status.parentElement) {
+    const manual = document.createElement('textarea');
+    manual.className = 'share-copy-manual';
+    manual.readOnly = true;
+    manual.value = text;
+    manual.setAttribute('aria-label', '宣伝文面とリンク（手動コピー用）');
+    status.parentElement.appendChild(manual);
+    manual.focus();
+    manual.select();
+  }
+}
+function xShareUnavailableHtml(s, context) {
+  if (!s || canShareOnX(s)) return '';
+  if (context === 'gallery' && !(s.revealed && !s.published)) return '';
+  const reason = !s.revealed
+    ? '答え合わせとギャラリー公開が終わると、Xで宣伝したり文面とリンクをコピーしたりできます。'
+    : 'ギャラリーに公開すると、Xで宣伝したり文面とリンクをコピーしたりできます。';
+  return `<span class="small" role="note">${reason}</span>`;
+}
 function songCard(s, inGallery, rank, rankLabel) {
   const done = s.sections.filter(x => x.done).length;
   const mine = isMySong(s);
@@ -1184,6 +1418,7 @@ function songCard(s, inGallery, rank, rankLabel) {
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
     <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
+    ${inGallery ? '' : creatorRoomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
     ${s.roomLocked
       ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション。</div>`
@@ -1195,14 +1430,17 @@ function songCard(s, inGallery, rank, rankLabel) {
     <div class="row">
       <button onclick="openSong('${s.id}', { scrollToHeading: true })">${s.roomLocked ? '🔒 パスワードを入れて入る' : '開く'}</button>
       ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
-      ${inGallery && s.published ? (s.isCreator
-        ? `<span class="small">❤️ ${s.likeCount}</span>`
-        : `<button onclick="toggleLike('${s.id}', this)">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>
+      ${inGallery && (s.published || (mine && s.revealed)) ? (mine
+        ? `<span class="like-count own" aria-label="いいね ${s.likeCount}件（自分の曲）">♥ ${s.likeCount} 自分の曲</span>`
+        : `<button class="like-count" onclick="toggleLike('${s.id}', this)" aria-label="いいね">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>
       <button onclick="reportSong('${s.id}')">🚩 通報</button>`) : ''}
       ${inGallery && s.isCreator && s.revealed && !(s.officialDemo && s.published)
         ? `<button onclick="publishSongFromGallery('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+      ${inGallery ? xShareButtonHtml(s) + xShareUnavailableHtml(s, 'gallery') : ''}
+      ${inGallery ? '' : leaveRoomButtonHtml(s, 'home')}
       ${hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), inGallery ? 'gallery' : 'home')}
-    </div></div>`;
+    </div>
+    <p class="small field-error" data-publish-error="${s.id}" role="alert" style="display:none"></p></div>`;
 }
 window.playSongById = (id, startIndex = 0) => {
   const s = songs.find(x => x.id === id);
@@ -1213,7 +1451,7 @@ window.playSongById = (id, startIndex = 0) => {
 window.toggleLike = async (id, btn) => {
   if (!me) return viewAuth('login');
   const song = songs.find(x => x.id === id);
-  if (!song || (btn && btn.disabled)) return;
+  if (!song || (btn && btn.disabled) || isMySong(song)) return;
   const prevLiked = song.liked, prevCount = song.likeCount;
   song.liked = !prevLiked;
   song.likeCount = Math.max(0, prevCount + (song.liked ? 1 : -1));
@@ -1233,6 +1471,14 @@ window.toggleLike = async (id, btn) => {
 // 非公開にした曲が今の絞り込みから消える場合は「自分の曲」に切り替えて、カードを見失わないようにする
 window.publishSongFromGallery = async (id, published) => {
   const song = songs.find(x => x.id === id);
+  if (published && song && (!song.revealed || !songAllSectionsDone(song))) {
+    showPublishError(id, PUBLISH_NOT_COMPLETED_ERROR);
+    return;
+  }
+  if (published && song && !songHasAnyNotes(song)) {
+    showPublishError(id, PUBLISH_FAILED_ERROR);
+    return;
+  }
   const prev = song ? { published: song.published, publishedAt: song.publishedAt } : null;
   // 先に画面を切り替えてから通信する。失敗したら元に戻す
   if (song) { song.published = published; song.publishedAt = published ? Date.now() : null; }
@@ -1244,7 +1490,13 @@ window.publishSongFromGallery = async (id, published) => {
   try { upsertSong(await api(`/api/songs/${id}/publish`, { published })); }
   catch(e) {
     if (song && prev) { song.published = prev.published; song.publishedAt = prev.publishedAt; }
-    if (e.code === 'auth_required') viewAuth('login'); else { alert(e.message); show(); }
+    if (e.code === 'auth_required') viewAuth('login');
+    else {
+      // 公開に失敗した未公開曲は「自分の曲」でしか見えないため、そちらへ戻して理由を出す
+      if (published) viewGallery('mine', 'likes', false, { focusSongId: id });
+      else show();
+      requestAnimationFrame(() => showPublishError(id, e.message));
+    }
   }
 };
 
@@ -1261,7 +1513,8 @@ function assigneeLabel(sec, showActualName = false) {
 }
 function updateHiddenCount() {
   const b = document.getElementById('hidden-count');
-  if (b) b.textContent = hiddenUsers.length ? `（${hiddenUsers.length}）` : '';
+  if (b) b.textContent = hiddenUsers.length ? `（${hiddenUsers.length}人）` : '';
+  if (typeof updateNavCounts === 'function') updateNavCounts();
 }
 async function loadHiddenUsers() {
   if (!me) { hiddenUsers = []; updateHiddenCount(); return; }
@@ -1379,6 +1632,13 @@ const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','G
 // ギャラリーの「自分の曲」フィルタで未公開分も含めて確認できる。
 const currentSongs = () => songs.filter(s => isMySong(s) && !s.revealed);
 const myPastSongs = () => songs.filter(s => isMySong(s) && s.revealed);
+// 荒らし対策：同時に参加できる部屋は3部屋まで。数えるのは答え合わせ前で
+// 進行中の他人の部屋のうち、自分がセクションを担当している部屋だけ
+// （同じ部屋で複数担当しても1部屋。自分が部屋主の部屋・ソロ曲・
+// 答え合わせ済みの曲は数えない）。サーバー側でも同じ条件で検証する。
+const participatingRoomCount = () => songs.filter(s =>
+  !s.isCreator && s.mode === 'tsugihagi' && !s.revealed
+  && s.sections.some(x => x.mine)).length;
 // 曲詳細の「← 戻る」で、開いた一覧（ホーム／募集中／ギャラリー）へ戻れるようにする
 let songListReturn = 'home';
 window.backToSongList = async () => {
@@ -1396,6 +1656,8 @@ function renderHome(opts = {}) {
     .sort((a, b) => (a.officialDemoAt || a.createdAt) - (b.officialDemoAt || b.createdAt))[0];
   const current = currentSongs();
   const pastCount = myPastSongs().length;
+  // 部屋の乱立防止：答え合わせ前で進行中のつぎはぎ部屋（自分が部屋主）は3部屋まで
+  const activeRoomCount = songs.filter(s => s.isCreator && s.mode === 'tsugihagi' && !s.revealed).length;
   app.innerHTML = `
   ${demo ? `<div class="card" id="home-demo"><strong>🎧 公式デモ「${escHtml(demo.title)}」</strong>
     <span class="small">作曲：${escHtml(demo.creatorName)} ／ コード進行：${escHtml(progressionNameOf(demo))}。こんな曲も作れちゃいます。</span>
@@ -1427,14 +1689,16 @@ function renderHome(opts = {}) {
       <p class="small">パスワードを設定すると鍵付きの非公開部屋になり、知っている人だけ入って担当できます。募集中一覧には鍵付きで表示されます（あとから変更・解除できます）。</p>
       <p class="small field-error" id="new-room-password-error" role="alert" style="display:none"></p>
     </div>
+    <p class="small">同時に作れるつぎはぎ部屋は3部屋までです（いま進行中の部屋：${activeRoomCount}／3。ソロ曲と答え合わせ済みの曲は数えません）。</p>
+    <p class="small field-error" id="new-room-limit-error" role="alert" style="display:none"></p>
     <div class="row"><button class="primary" id="create-song-btn" onclick="createSong()">曲を作る</button></div></div>`
   : `<div class="card" id="new-song-form"><strong>曲を作ってみよう</strong>
     <p class="small">曲の作成・セクション担当・募集中一覧・いいねにはログインが必要です。デモの試聴とギャラリーの閲覧はこのままできます。</p>
     <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
     <button onclick="viewAuth('login')">ログイン</button></div></div>`}
-  ${me ? `<h2 id="current-songs">今作ってる曲（${current.length}）</h2>
-  <p class="small">答え合わせ前の、作りかけの曲だけをここに出します。答え合わせ済みの過去の曲はギャラリーに収めました。</p>
-  <div class="row"><button onclick="viewGallery('mine','likes')">⭐ ギャラリーで過去の曲を見る（${pastCount}）</button></div>
+  ${me ? `<h2 id="current-songs">今作ってる曲（${current.length}曲）</h2>
+  <p class="small">答え合わせ前の、作りかけの曲だけをここに出します。答え合わせ済みの過去の曲はギャラリーに収めました。参加中の部屋は ${participatingRoomCount()}／3 部屋です。なかなか完成しない部屋は、カードの「この部屋から抜ける」で抜けると参加枠が空いて、新しい部屋に参加できます。</p>
+  <div class="row"><button onclick="viewGallery('mine','likes')">⭐ ギャラリーで過去の曲を見る（${pastCount}曲）</button></div>
   ${current.length ? current.map(s => songCard(s, false)).join('')
     : '<p class="small">今作ってる曲はありません。新しい曲を作るか、「募集中」から担当に入ってみよう。</p>'}`
   : `<h2>みんなの完成曲</h2>
@@ -1463,7 +1727,7 @@ async function viewHome(opts = {}) {
     renderHome({ preserveScroll: true });
   });
 }
-// 曲名のエラー（空欄・重複・NGワード）は、曲名欄のすぐ下にエラー文を出して、
+// 曲名のエラー（空欄・NGワード）は、曲名欄のすぐ下にエラー文を出して、
 // 入力場所が画面中央に見える位置までスクロール＋フォーカスする。
 // スマホでもキーボード表示後に曲名欄が見えるよう、フォーカス側の自動スクロールは止める。
 function showTitleError(message) {
@@ -1499,6 +1763,14 @@ window.clearRoomPasswordError = prefix => {
   if (err) { err.textContent = ''; err.style.display = 'none'; }
   if (input) input.removeAttribute('aria-invalid');
 };
+// 部屋の上限エラーは作成フォーム内に出して、フォームが見える位置へ戻す
+function showRoomLimitError(message) {
+  const err = $('#new-room-limit-error');
+  if (!err) return alert(message);
+  err.textContent = message;
+  err.style.display = '';
+  scrollToOptimal('#new-song-form');
+}
 // 作成中の連打で同じ曲を重複作成しないよう、送信中はボタンを無効化する。
 let creatingSong = false;
 window.createSong = async () => {
@@ -1532,7 +1804,8 @@ window.createSong = async () => {
     await openSong(s.id, { scrollTop: true });
   } catch(e){
     // 曲名まわりのエラーは曲名欄へ戻して直せるようにする
-    if (['title_required', 'title_duplicate', 'title_invalid'].includes(e.code)) showTitleError(e.message);
+    if (['title_required', 'title_invalid'].includes(e.code)) showTitleError(e.message);
+    else if (e.code === 'room_limit') showRoomLimitError(e.message);
     else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('new', e.message);
     else alert(e.message);
   } finally {
@@ -1565,7 +1838,7 @@ function recruitingCard(s) {
         ? `<button class="primary" onclick="openSong('${s.id}', { scrollToHeading: true })">🔒 パスワードを入れて入る</button>`
         : `<button onclick="openSong('${s.id}', { scrollToHeading: true })">曲を開く</button>
       ${alreadyMine
-        ? '<span class="small">この曲ではすでに1セクション担当中です（つぎはぎモードは1人1セクションまで）</span>'
+        ? `<span class="small">この曲ではすでに1セクション担当中です（つぎはぎモードは1人1セクションまで）</span>${leaveRoomButtonHtml(s, 'recruiting')}`
         : openSecs.map(x => `<button class="primary" onclick="claimFromRecruiting('${s.id}','${x.id}')">${escHtml(x.name)}を担当する</button>`).join('')}`}
       ${hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), 'recruiting')}
     </div></div>`;
@@ -1583,8 +1856,8 @@ function renderRecruiting(opts = {}) {
     if (!opts.preserveScroll) scrollToOptimal('#recruiting-heading');
     return;
   }
-  app.innerHTML = `<h2 id="recruiting-heading">募集中</h2>
-  <p class="small">未担当セクションのあるつぎはぎ曲です。部屋の雰囲気タグで絞り込めます。気になるセクションの「担当する」を押すと、その場で共作に入れます。🔒鍵付き部屋はパスワードを知っている人だけ入って担当できます。他の人の音符は答え合わせまで秘密です。</p>
+  app.innerHTML = `<h2 id="recruiting-heading">募集中（${visibleRecruiting.length}部屋）</h2>
+  <p class="small">未担当セクションのあるつぎはぎ曲です。部屋の雰囲気タグで絞り込めます。気になるセクションの「担当する」を押すと、その場で共作に入れます。🔒鍵付き部屋はパスワードを知っている人だけ入って担当できます。他の人の音符は答え合わせまで秘密です。同時に参加できる部屋は3部屋までです（いま参加中の部屋：${participatingRoomCount()}／3。自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。なかなか完成しない部屋は、カードや曲詳細の「この部屋から抜ける」で抜けると参加枠が空きます。</p>
   <div class="row">
     <button class="${recruitingTagFilter === '' ? 'on' : ''}" onclick="viewRecruiting('', { preserveScroll: true })">すべて</button>
     ${ROOM_TAGS.map(t => `<button class="${recruitingTagFilter === t ? 'on' : ''}" onclick="viewRecruiting('${t}', { preserveScroll: true })">${t}</button>`).join('')}
@@ -1597,7 +1870,14 @@ function renderRecruiting(opts = {}) {
   } else if (!opts.preserveScroll) scrollToOptimal('#recruiting-heading');
 }
 async function fetchRecruiting() {
-  recruitingSongs = await api('/api/recruiting' + (recruitingTagFilter ? '?tag=' + encodeURIComponent(recruitingTagFilter) : ''));
+  const generationAtStart = songsMutationGeneration;
+  const fetched = await api('/api/recruiting' + (recruitingTagFilter ? '?tag=' + encodeURIComponent(recruitingTagFilter) : ''));
+  if (generationAtStart !== songsMutationGeneration) {
+    // 取得中に部屋から抜ける等の変更が入ったら、変更前の参加状態で
+    // 上書きせず取り直す。
+    return fetchRecruiting();
+  }
+  recruitingSongs = fetched;
   recruitingLoadedAt = Date.now();
   recruitingLoadedTag = recruitingTagFilter;
   // 一覧の曲を songs にも混ぜておくと、詳細画面や再生がそのまま使える
@@ -1612,7 +1892,9 @@ async function viewRecruiting(tag, opts = {}) {
     // まずキャッシュで即表示し、古ければ裏側で取り直して変わっていたら描き直す
     renderRecruiting(opts);
     if (Date.now() - recruitingLoadedAt >= SONGS_TTL) {
-      const sig = () => recruitingSongs.map(x => x.id + ':' + x.sections.map(y => (y.assigneeName || '') + (y.done ? '1' : '0')).join(',')).join('|');
+      const sig = () => recruitingSongs.map(x => [x.id, x.isCreator ? 1 : 0, x.isParticipant ? 1 : 0,
+        x.roomLocked ? 1 : 0, x.openSectionCount ?? '',
+        x.sections.map(y => [y.assigneeUserId || y.assigneeName || '', y.mine ? 1 : 0, y.done ? 1 : 0].join('/')).join(',')].join(':')).join('|');
       const before = sig();
       try { await fetchRecruiting(); } catch(e) { return; }
       if (currentView === 'recruiting' && sig() !== before)
@@ -1701,8 +1983,12 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
       未公開の曲は自分（作成者と担当参加者）にだけ表示され、他の人には見えません。
       公開中の曲には「⭐ 自分の曲」バッジが付き、いいねランキング表示では全体順位のバッジがタイトル横に1つだけ付きます。</p>` + note;
   }
+  if (!mineOnly) {
+    const publishedTotal = songs.filter(s => s.published).length;
+    note = `<p class="small">公開曲は全部で${publishedTotal}曲です。ナビの「ギャラリー ${publishedTotal}曲」は通知ではなく公開曲の数なので、見ても消えません。</p>` + note;
+  }
   const filterButtons = [['all','すべて'],['solo','ソロ'],['tsugihagi','つぎはぎ']];
-  if (me) filterButtons.push(['mine', `⭐ 自分の曲（${myPastSongs().length}）`]);
+  if (me) filterButtons.push(['mine', `⭐ 自分の曲（${myPastSongs().length}曲）`]);
   app.innerHTML = `<h2 id="gallery-heading">${heading}</h2>
   <div class="row">${[['likes','❤️ いいねランキング'],['new','🆕 新着順'],['random','🎲 ランダム10曲']].map(([v,l]) =>
     `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}',false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
@@ -1776,7 +2062,7 @@ function viewDemo(opts = {}) {
   // デモ一覧には、管理者が公式デモに指定した曲（依頼曲）だけを指定が古い順に並べる
   const official = songs.filter(s => s.officialDemo && s.revealed)
     .sort((a, b) => (a.officialDemoAt || a.createdAt) - (b.officialDemoAt || b.createdAt));
-  app.innerHTML = `<h2 id="demo-heading">デモソング</h2>`
+  app.innerHTML = `<h2 id="demo-heading">デモソング${official.length ? `（${official.length}曲）` : ''}</h2>`
     + (official.length ? official.map(officialDemoCard).join('')
       : `<p class="small">依頼して作ってもらった曲ができたら、ここに並びます。</p>
         <div class="card"><strong>運営用：公式デモ</strong>
@@ -1807,7 +2093,7 @@ function viewTerms(opts = {}) {
   <p>・アカウントはメールアドレスとパスワードで管理します。パスワードは他人に教えないでください。なりすましや、他人のアカウントの無断使用は禁止です。</p>
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・「非表示」は、自分の画面の募集中一覧などでその人の募集が見えにくくなるだけの個人設定です。ギャラリーとランキングは全員共通で表示されます。非表示にされた人が募集や担当から外れることはなく、相手に非表示にしたことも伝わりません。問題のある曲は通報ボタンから知らせてください。</p>
-  <p>・運営が公式デモに指定した曲は、作曲者名とともにデモ一覧に表示されます。公式デモ指定中は、作成者が曲を削除したりギャラリーから下げたり構成を変更したりできません（解除は運営のみ）。公式デモは試聴専用で、作成者・担当参加者以外はダウンロードできません。</p>
+  <p>・運営が公式デモに指定した曲は、作曲者名とともにデモ一覧に表示されます。公式デモ指定中は、作成者が曲を削除したりギャラリーから下げたり構成やテンポを変更したりできません（解除は運営のみ）。公式デモは試聴専用で、作成者・担当参加者以外はダウンロードできません。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
   if (!opts.preserveScroll) scrollToOptimal('#terms-card');
 }
@@ -1820,6 +2106,16 @@ let cachedNotifications = null;
 function renderNotifBadge() {
   const b = document.getElementById('notif-badge');
   if (b) b.textContent = unreadCount ? String(unreadCount) : '';
+  const btn = document.getElementById('notif-button');
+  if (btn) btn.setAttribute('aria-label', unreadCount ? `通知（未読${unreadCount}件）` : '通知（未読なし）');
+}
+// 赤い数字は通知の未読数だけ。通知画面を開いて見たら既読にして消す。
+// 表示中の🆕はその画面では残し、次に開いたときは既読表示になる。
+async function markNotificationsSeen() {
+  if (!me || !unreadCount) return;
+  unreadCount = 0; renderNotifBadge();
+  if (cachedNotifications) cachedNotifications.forEach(n => n.read = true);
+  try { await api('/api/notifications/read', {}); } catch(e) {}
 }
 async function refreshNotifications() {
   if (!me) { unreadCount = 0; renderNotifBadge(); return; }
@@ -1828,7 +2124,7 @@ async function refreshNotifications() {
     unreadCount = r.unread; renderNotifBadge();
     cachedNotifications = r.notifications;
     return r.notifications;
-  } catch(e) { return []; }
+  } catch(e) { return null; }
 }
 function renderNotifications(list, opts = {}) {
   currentView = 'notifications';
@@ -1841,20 +2137,21 @@ function renderNotifications(list, opts = {}) {
         + (n.songId ? '<button onclick="openSong(\'' + n.songId + '\', { scrollToHeading: true })">曲を開く</button>' : '')
         + '</div></div>').join('')
       : '<p class="small">通知はまだありません。</p>')
-    + (list.length ? '<div class="row"><button onclick="markNotificationsRead()">すべて既読にする</button></div>' : '');
+    + (list.length ? '<p class="small">通知を開いたので、未読の赤い数字は消えました。</p>' : '');
   if (!opts.preserveScroll) scrollToOptimal('#notifications-heading');
 }
 async function viewNotifications(opts = {}) {
   stopPlay();
   if (cachedNotifications) {
     renderNotifications(cachedNotifications, opts);
-    refreshNotifications().then(list => {
-      if (currentView === 'notifications' && list) renderNotifications(list, { preserveScroll: true });
-    });
+    const list = await refreshNotifications();
+    if (currentView === 'notifications' && list) renderNotifications(list, { preserveScroll: true });
+    if (currentView === 'notifications') markNotificationsSeen();
     return;
   }
   const list = await refreshNotifications() || [];
   renderNotifications(list, opts);
+  markNotificationsSeen();
 }
 window.viewNotifications = viewNotifications;
 window.markNotificationsRead = async () => {
@@ -1864,18 +2161,217 @@ window.markNotificationsRead = async () => {
   renderNotifications(cachedNotifications || [], { preserveScroll: true });
   try { await api('/api/notifications/read', {}); } catch(e) {}
 };
+// ---------- 自動更新 ----------
+// 別端末や他の人が曲を作る・公開する・担当するなどしても、
+// 開きっぱなしの画面に反映されるようにする。
+// サーバー負荷を抑えるため、通常は短い版数だけを約20秒間隔で確認し、
+// 変化があったときだけ曲一覧・募集中・通知などを取り直す。
+// 画面が非表示の間と作曲画面では確認自体を止める。入力中・再生中・
+// ボタン処理中はデータだけ先に取り、描き直しは終わるまで後回しにする。
+const AUTO_REFRESH_VIEWS = new Set(['home', 'recruiting', 'gallery', 'demo', 'song', 'notifications', 'hidden']);
+let autoVersions = null;
+let autoCheckTimer = null;
+let autoRetryTimer = null;
+let autoCheckPromise = null;
+let autoLastCheckAt = 0;
+let autoFailureDelay = 20000;
+let autoPending = null;
+function resetAutoRefreshBaseline() {
+  autoVersions = null;
+  autoPending = null;
+  autoLastCheckAt = 0;
+}
+function hasUnsavedInput() {
+  const ae = document.activeElement;
+  if (ae && (ae.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName))) return true;
+  return [...app.querySelectorAll('input, select, textarea')].some(el => {
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName === 'SELECT') {
+      const options = [...el.options];
+      const defaultIndex = Math.max(0, options.findIndex(o => o.defaultSelected));
+      return el.selectedIndex !== defaultIndex;
+    }
+    return el.value !== el.defaultValue;
+  });
+}
+function isPlaybackActive() {
+  return !!playTimer || !!playbackUiKey
+    || !!document.querySelector('.is-playing, table.seq td.cell.playing');
+}
+function canAutoRerender() {
+  return AUTO_REFRESH_VIEWS.has(currentView)
+    && !hasUnsavedInput()
+    && !isPlaybackActive()
+    && !document.querySelector('[aria-busy="true"]');
+}
+function scheduleAutoRetry() {
+  if (autoRetryTimer || !autoPending) return;
+  autoRetryTimer = setTimeout(() => {
+    autoRetryTimer = null;
+    applyAutoRefresh();
+  }, 2000);
+}
+async function applyAutoRefresh() {
+  if (!autoPending) return;
+  if (!AUTO_REFRESH_VIEWS.has(currentView)) {
+    // 規約・使い方などでは描き直す必要がない。キャッシュは更新済みなので、
+    // 次に一覧へ移ったときに新しい内容で描画される。
+    autoPending = null;
+    return;
+  }
+  if (document.visibilityState === 'hidden' || !canAutoRerender()) {
+    scheduleAutoRetry();
+    return;
+  }
+  const pending = autoPending;
+  autoPending = null;
+  const scrollY = window.scrollY;
+  const view = currentView;
+  try {
+    if (view === 'home') renderHome({ preserveScroll: true });
+    else if (view === 'recruiting') renderRecruiting({ preserveScroll: true });
+    else if (view === 'gallery') viewGallery(null, null, false, { preserveScroll: true });
+    else if (view === 'demo') viewDemo({ preserveScroll: true });
+    else if (view === 'notifications') renderNotifications(cachedNotifications || [], { preserveScroll: true });
+    else if (view === 'hidden') viewHiddenUsers({ preserveScroll: true });
+    else if (view === 'song') {
+      const songId = pending.songId || (currentSong && currentSong.id);
+      if (pending.songState === 'unavailable') {
+        app.innerHTML = `<div class="card" id="song-unavailable">
+          <strong>この曲は表示できなくなりました</strong>
+          <p class="small">削除されたか、公開・参加の状態が変わった可能性があります。</p>
+          <div class="row"><button onclick="backToSongList()">← 一覧へ戻る</button></div></div>`;
+        scrollToOptimal('#song-unavailable');
+        return;
+      }
+      if (pending.songState === 'locked') {
+        const info = songs.find(x => x.id === songId) || currentSong || { id: songId };
+        renderRoomPassword(info);
+        return;
+      }
+      if (songId) await openSong(songId, { preserveScroll: true });
+    }
+    // 新しいカードが増えても、読んでいた位置から飛ばないようにする
+    if (currentView === view) window.scrollTo(0, scrollY);
+  } catch(e) {
+    // 描き直しに失敗しても、次回の確認で拾い直せるよう保留に戻す
+    autoPending = pending;
+    scheduleAutoRetry();
+  }
+}
+function scheduleAutoCheck() {
+  if (autoCheckTimer) clearTimeout(autoCheckTimer);
+  // 同時に開いた端末が同じ瞬間に集中しないよう、少しだけばらす
+  const delay = autoFailureDelay + Math.random() * 5000;
+  autoCheckTimer = setTimeout(() => {
+    autoCheckTimer = null;
+    checkAutoUpdates(false);
+  }, delay);
+}
+async function checkAutoUpdates(force = false) {
+  if (document.visibilityState === 'hidden' || currentView === 'editor') {
+    scheduleAutoCheck();
+    return;
+  }
+  if (autoCheckPromise) return autoCheckPromise;
+  if (document.querySelector('[aria-busy="true"]')) {
+    // 書き込み処理中に一覧を取り直して、楽観的更新を巻き戻さない
+    setTimeout(() => checkAutoUpdates(false), 2000);
+    return;
+  }
+  const now = Date.now();
+  if (!force && autoLastCheckAt && now - autoLastCheckAt < 5000) return;
+  autoLastCheckAt = now;
+  const viewAtStart = currentView;
+  const songIdAtStart = viewAtStart === 'song' && currentSong ? currentSong.id : null;
+  autoCheckPromise = (async () => {
+    try {
+      const updates = await api('/api/updates'
+        + (songIdAtStart ? '?songId=' + encodeURIComponent(songIdAtStart) : ''));
+      if (me) { unreadCount = updates.unread || 0; renderNotifBadge(); }
+      updates._songId = songIdAtStart;
+      if (!autoVersions) {
+        autoVersions = updates;
+        autoFailureDelay = 20000;
+        return;
+      }
+      const songsChanged = updates.songsVersion !== autoVersions.songsVersion;
+      const recruitingChanged = updates.recruitingVersion !== autoVersions.recruitingVersion;
+      const notificationsChanged = updates.notificationsVersion !== autoVersions.notificationsVersion;
+      const hiddenChanged = updates.hiddenVersion !== autoVersions.hiddenVersion;
+      const songChanged = !!songIdAtStart && (
+        autoVersions._songId !== songIdAtStart
+        || updates.songVersion !== autoVersions.songVersion
+        || updates.songState !== autoVersions.songState);
+      if (!songsChanged && !recruitingChanged && !notificationsChanged && !hiddenChanged && !songChanged) {
+        autoVersions = updates;
+        autoFailureDelay = 20000;
+        return;
+      }
+      // 変化があったものだけ取り直す。描き直しを後回しにする場合も、
+      // キャッシュは先に新しくしておく。
+      if (songsChanged || recruitingChanged || songChanged) await loadSongs(true);
+      if (recruitingChanged) {
+        if (currentView === 'recruiting') await fetchRecruiting();
+        else recruitingLoadedAt = 0;
+      }
+      if (songChanged && songIdAtStart && updates.songState === 'available') {
+        // 募集非公開の曲など、一覧に含まれない詳細も直接取り直す
+        upsertSong(await api(`/api/songs/${songIdAtStart}`));
+      }
+      if (notificationsChanged && me) {
+        const list = await refreshNotifications();
+        if (!list) throw new Error('notifications refresh failed');
+      }
+      if (hiddenChanged && me) await loadHiddenUsers();
+      if (currentSong) {
+        const fresh = songs.find(x => x.id === currentSong.id);
+        if (fresh) currentSong = fresh;
+      }
+      autoVersions = updates;
+      autoFailureDelay = 20000;
+      const needsRerender =
+        (['home', 'gallery', 'demo'].includes(currentView) && songsChanged)
+        || (currentView === 'recruiting' && (songsChanged || recruitingChanged))
+        || (currentView === 'song' && songChanged)
+        || (currentView === 'notifications' && notificationsChanged)
+        || (currentView === 'hidden' && hiddenChanged);
+      if (needsRerender) {
+        autoPending = { songId: songIdAtStart, songState: updates.songState };
+        await applyAutoRefresh();
+      }
+    } catch(e) {
+      // 失敗時は版数を進めず、間隔を伸ばして再試行する
+      autoFailureDelay = Math.min(120000, autoFailureDelay * 2);
+    } finally {
+      autoCheckPromise = null;
+      scheduleAutoCheck();
+    }
+  })();
+  return autoCheckPromise;
+}
+function startAutoRefresh() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkAutoUpdates(false);
+  });
+  window.addEventListener('focus', () => checkAutoUpdates(false));
+  window.addEventListener('pageshow', () => checkAutoUpdates(false));
+  window.addEventListener('online', () => checkAutoUpdates(false));
+  document.addEventListener('focusout', () => scheduleAutoRetry());
+  checkAutoUpdates(true);
+}
 // ---------- チュートリアル（使い方ガイド） ----------
 function viewTutorial(opts = {}) {
   stopPlay(); currentView = 'tutorial'; setActiveNav(null);
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行は「王道進行」などのプリセットから選べ、選んだ進行名が曲カード・曲詳細などに表示されます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
-    ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。担当をやめたくなったら、曲詳細の「担当から外れる」から外れられます（打ち込んだ音符は消えます）。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行は「王道進行」などのプリセットから選べ、選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
     ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
-    ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると「答え合わせ」ボタンが押せるようになり、曲を通して聞けます。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
-    ['ギャラリーに公開しよう', '答え合わせ済みの曲は、作成者がギャラリーに公開できます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
+    ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると、部屋主と担当参加者が「答え合わせ」ボタンで曲を通して聞けます。途中で答え合わせできるのは部屋主だけです（パスワードで入っただけの人は答え合わせできません）。完成の取り消しと答え合わせがほぼ同時に起きた場合は、先に成立した方だけが反映されます。取り消しが先なら答え合わせはできず、答え合わせが先なら完成を取り消して編集することはできません。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
+    ['ギャラリーに公開しよう', '全部のセクションが完成して答え合わせが終わった曲は、作成者がギャラリーに公開できます（途中答え合わせだけでは公開できません）。人が集まらなかったつぎはぎ部屋は、他の参加者がいなければ曲詳細からソロモードに変えて、自分で全部完成させることもできます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。公開した曲は、曲詳細やギャラリーカードの「Xで宣伝する」から、曲名・作成者・曲へのリンク入りの投稿画面を開けます（自動投稿はせず、内容を確認して自分で投稿します）。隣の「文面とリンクをコピー」で同じ文面とリンクをコピーして、他のSNSなどにも貼れます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
     ['気になる人は非表示にできる', '曲カードや曲詳細の「🙈 この人を非表示」を押すと、あなたの画面の募集中一覧などでその人の募集が見えにくくなります。ギャラリーとランキングは全員共通で表示されます。ブロックとは違い、相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。すでに非表示中の人には「🙈 すでに非表示中です」と表示され、その場の「非表示を解除」やヘッダーの「🙈 非表示中」から解除できます。荒らしなどの問題は「通報」ボタンから知らせてください。'],
     ['ダウンロード', '自分の関わった曲（作成者と担当参加者）は、曲の詳細からWAVとMIDIでダウンロードできます。MIDIはDAWに取り込んで再アレンジしたり、声を重ねたりできます。他人の曲はダウンロードできません。'],
   ];
@@ -1890,7 +2386,7 @@ function viewTutorial(opts = {}) {
 window.viewTutorial = viewTutorial;
 // ---------- 認証画面 ----------
 function viewAuth(mode, opts = {}) {
-  stopPlay(); setActiveNav(null);
+  stopPlay(); currentView = 'auth'; setActiveNav(null);
   const isReg = mode === 'register';
   app.innerHTML = `<div class="card" id="auth-card"><h2>${isReg ? '新規登録' : 'ログイン'}</h2>
   <p class="small">曲を作ったり担当したりするにはログインが必要です。デモの試聴とギャラリーの閲覧はログインなしでできます。</p>
@@ -1946,7 +2442,8 @@ window.submitAuth = async mode => {
       renderAuthArea();
       await loadHiddenUsers();
       cachedNotifications = null; refreshNotifications();
-      await loadSongs(true); viewHome();
+      resetAutoRefreshBaseline();
+      await loadSongs(true); viewHome(); checkAutoUpdates(true);
     } catch(e) { done(); throw e; }
   } catch(e) {
     // 名前まわりのエラーは名前の入力欄へ戻して直せるようにする
@@ -1957,7 +2454,7 @@ window.submitAuth = async mode => {
 };
 // ---------- パスワード再設定 ----------
 function viewForgot(opts = {}) {
-  stopPlay(); setActiveNav(null);
+  stopPlay(); currentView = 'auth'; setActiveNav(null);
   app.innerHTML = `<div class="card" id="forgot-card"><h2>パスワード再設定</h2>
   <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります。</p>
   <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
@@ -1980,7 +2477,7 @@ window.submitForgot = async () => {
   } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
 };
 function viewResetPassword(token, opts = {}) {
-  stopPlay(); setActiveNav(null);
+  stopPlay(); currentView = 'auth'; setActiveNav(null);
   app.innerHTML = `<div class="card" id="reset-card"><h2>新しいパスワードの設定</h2>
   <p class="small">新しいパスワードを入力してください（8文字以上）。設定すると、他の端末のログインは切れます。</p>
   <div class="row"><label class="small">新しいパスワード <input id="reset-password" type="password" autocomplete="new-password" size="28"></label></div>
@@ -2016,7 +2513,7 @@ window.reportSong = async id => {
   } catch(e) { alert(e.message); }
 };
 async function viewAdmin(opts = {}) {
-  stopPlay(); setActiveNav(null);
+  stopPlay(); currentView = 'admin'; setActiveNav(null);
   let reports = [];
   try { reports = await api('/api/admin/reports'); }
   catch(e) { alert(e.message); return viewHome(); }
@@ -2060,6 +2557,9 @@ function renderRoomPassword(info, opts = {}) {
   stopPlay();
   currentView = 'song';
   const sid = info && info.id;
+  // 自動更新でもこの部屋の状態変化（パスワード解除など）を拾えるようにする
+  currentSong = songs.find(x => x.id === sid)
+    || { id: sid, title: (info && info.title) || '鍵付き部屋', creatorName: info && info.creatorName, roomLocked: true, sections: [] };
   app.innerHTML = `
   <div class="card" id="room-password-card">
     <div class="row"><button onclick="backToSongList()">← 戻る</button>
@@ -2120,6 +2620,23 @@ window.openSong = async (id, opts = {}) => {
   const allDone = s.sections.every(x => x.assigneeName && x.done);
   const doneCount = s.sections.filter(x => x.assigneeName && x.done).length;
   const myUnfinished = s.sections.filter(x => x.mine && !x.done);
+  // 答え合わせ権限：全完成時は部屋主／担当参加者、途中はつぎはぎモードの部屋主だけ。
+  // パスワードで入っただけの人（isParticipant でない）にはボタンを出さない。
+  const canRevealEarly = !allDone && s.isCreator && s.mode === 'tsugihagi';
+  const canReveal = !!s.isParticipant && (allDone || canRevealEarly);
+  // 構成の入れ替えは、他の参加者がおらず答え合わせ前だけ。
+  // 参加者が入ったあとや答え合わせ後に、作った曲の構成を変えられないようにする。
+  const hasOtherParticipants = s.sections.some(x => x.assigneeName && !x.mine);
+  const canReorderSections = s.isCreator && s.sections.length > 1 && !s.officialDemo
+    && !s.revealed && !hasOtherParticipants;
+  const reorderBlockedReason = !s.isCreator || s.sections.length <= 1 ? ''
+    : s.officialDemo ? '公式デモ指定中のため、構成を変更できません。'
+    : s.revealed ? '答え合わせ済みのため、構成を変更できません。'
+    : hasOtherParticipants ? '他の参加者がいるため、構成を変更できません。'
+    : '';
+  // テンポ変更は作っている途中の曲だけ部屋主ができる。出来上がった曲では
+  // 変更カード自体を出さない（テンポは曲詳細の上部にすでに表示されている）。
+  const canChangeBpm = s.isCreator && !s.revealed && !s.published && !s.officialDemo;
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
   <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
@@ -2130,19 +2647,33 @@ window.openSong = async (id, opts = {}) => {
     <p style="margin:8px 0 0">${allDone ? `全部のセクションが完成しました（${doneCount}/${s.sections.length} 完成）` : `答え合わせまであと ${s.sections.length - doneCount} セクション（${doneCount}/${s.sections.length} 完成）`}</p>
     ${myUnfinished.length ? `<p class="small" style="margin:6px 0 0">あなたの担当「${myUnfinished.map(sec => escHtml(sec.name)).join('・')}」が未完成です。下のセクションカードから選んで作曲してください。</p>` : ''}
   </div>` : ''}
+  ${canLeaveRoom(s) ? `<div class="card" id="leave-room-card">
+    <strong>参加中の部屋（${participatingRoomCount()}／3 部屋）</strong>
+    <p class="small" style="margin:6px 0">なかなか完成しなくて次へ行きたいときは、この部屋から抜けられます。抜けると担当「${s.sections.filter(x => x.mine).map(sec => escHtml(sec.name)).join('・')}」から外れて打ち込んだ音符は消えますが、参加枠が空いて新しい部屋に参加できます。</p>
+    <div class="row">${leaveRoomButtonHtml(s, 'song')}</div>
+  </div>` : ''}
+  ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card" id="creator-room-card">
+    <strong>あなたが部屋主の曲です</strong>
+    <p class="small" style="margin:6px 0">部屋主はこの部屋から抜けられません。担当から外れても「今作ってる曲」に残ります。${s.sections.some(x => x.assigneeName && !x.mine)
+      ? '他の参加者がいるためソロモードには変えられません。やめたいときは曲を削除してください。'
+      : '人が集まらなかったら、下の部屋設定からソロモードに変えて自分で全部完成させるか、曲を削除してください。'}</p>
+    <div class="row">${s.sections.some(x => x.assigneeName && !x.mine) ? '' : `<button onclick="convertToSolo('${s.id}')">ソロモードに変える</button>`}<button onclick="deleteSong('${s.id}')">曲を削除</button></div>
+  </div>` : ''}
   ${s.revealed ? playbackSectionsHtml(`song:${s.id}`, s.sections,
       i => `playSongById('${s.id}', ${i})`,
       x => x.assigneeName ? `：${assigneeLabel(x, true)}` : '') : ''}
   ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card" id="room-settings">
-    <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : '非公開'}</strong>
+    <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : (s.recruitingAutoClosedAt ? '自動で閉じました' : '非公開')}</strong>
     <p class="small">${s.recruiting
       ? (s.hasRoomPassword
-        ? '「募集中」タブには鍵付き部屋として表示され、パスワードを知っている人だけ入って担当できます。'
-        : 'ログインした人は「募集中」タブからこの曲を見つけて、未担当セクションを担当できます。')
-      : (s.hasRoomPassword
-        ? '「募集中」一覧には出ません。曲のリンクとパスワードを知っているログイン済みの人だけが担当できます。'
-        : '「募集中」一覧には出ません。曲のリンクを知っているログイン済みの人だけが担当できます。')}</p>
-    <div class="row"><button onclick="setRecruiting('${s.id}',${!s.recruiting})">${s.recruiting ? '募集を非公開にする' : '募集中一覧に公開する'}</button></div>
+        ? '「募集中」タブには鍵付き部屋として表示され、パスワードを知っている人だけ入って担当できます。参加者が集まらず30日間活動がないと、募集は自動で閉じます（曲は消えません）。'
+        : 'ログインした人は「募集中」タブからこの曲を見つけて、未担当セクションを担当できます。参加者が集まらず30日間活動がないと、募集は自動で閉じます（曲は消えません）。')
+      : (s.recruitingAutoClosedAt
+        ? '参加者が集まらず、30日間活動がなかったため募集を自動で閉じました。曲はそのまま残っています。募集を再開すると、再開した時点からあらためて30日数えます。'
+        : (s.hasRoomPassword
+          ? '「募集中」一覧には出ません。曲のリンクとパスワードを知っているログイン済みの人だけが担当できます。'
+          : '「募集中」一覧には出ません。曲のリンクを知っているログイン済みの人だけが担当できます。'))}</p>
+    <div class="row"><button onclick="setRecruiting('${s.id}',${!s.recruiting})">${s.recruiting ? '募集を非公開にする' : (s.recruitingAutoClosedAt ? '募集を再開する' : '募集中一覧に公開する')}</button></div>
     <div class="row"><strong>部屋のパスワード：${s.hasRoomPassword ? '設定中（鍵付き非公開部屋）' : '未設定'}</strong></div>
     <p class="small">設定すると、パスワードを知っている人だけ入って担当できます。あなたと既に担当している参加者はパスワードなしで入れます。変更すると、旧パスワードで入った人は入り直しになります。</p>
     <div class="row"><input id="edit-room-password" type="password" autocomplete="new-password" maxlength="64"
@@ -2156,20 +2687,30 @@ window.openSong = async (id, opts = {}) => {
     <div class="row">${roomTagCheckboxes('edit', s.roomTags)}</div>
     <div class="row"><input id="edit-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" value="${escHtml(s.roomNote || '')}" style="flex:1;min-width:220px">
     <button onclick="saveRoom('${s.id}')">部屋の雰囲気を保存</button></div>
+    <div class="row"><strong>人が集まらなかったら</strong></div>
+    ${s.sections.some(x => x.assigneeName && !x.mine)
+      ? '<p class="small">他の参加者がいるため、ソロモードには変えられません。</p>'
+      : `<p class="small">他の参加者がいないので、ソロモードに変えて自分で全部のセクションを完成させることもできます。変えると募集と部屋のパスワードはなくなります。</p>
+    <div class="row"><button onclick="convertToSolo('${s.id}')">ソロモードに変える</button></div>`}
   </div>` : ''}
   ${me && me.isAdmin && s.revealed ? `<div class="card" id="official-demo-admin">
     <strong>🎧 公式デモ：${s.officialDemo ? '指定中（デモ一覧に表示中）' : '未指定'}</strong>
-    <p class="small">${s.officialDemo
-      ? '指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。解除するとデモ一覧から外れます。'
-      : '指定すると、デモ一覧に作曲者名入りで並びます。指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。'}</p>
     <div class="row"><button onclick="setOfficialDemo('${s.id}',${!s.officialDemo},'song')">${s.officialDemo ? '公式デモ指定を解除' : '公式デモに指定する'}</button>
     ${s.officialDemo ? '<button onclick="viewDemo()">デモ一覧で見る</button>' : ''}</div>
   </div>` : ''}
-  ${s.isCreator && s.sections.length > 1 && !s.officialDemo ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）</p>' : ''}
+  ${canChangeBpm ? `<div class="card" id="tempo-settings">
+    <strong>テンポを変更</strong>
+    <p class="small" style="margin:6px 0">作っている途中は部屋主がテンポを変更できます。答え合わせが終わると変更できなくなります。</p>
+    <div class="row"><label class="small">BPM <input id="edit-bpm" type="number" value="${s.bpm}" min="60" max="200" step="1" style="width:80px" aria-describedby="bpm-error" oninput="clearBpmError()" onkeydown="if(event.key==='Enter')saveBpm('${s.id}')"></label>
+    <button id="save-bpm-btn" onclick="saveBpm('${s.id}')">テンポを変更</button></div>
+    <p class="small field-error" id="bpm-error" role="alert" style="display:none"></p>
+  </div>` : ''}
+  ${canReorderSections ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）。他の参加者が入るか答え合わせが終わると、構成は変更できなくなります。</p>' : ''}
+  ${reorderBlockedReason ? `<p class="small" role="note">${reorderBlockedReason}</p>` : ''}
   ${s.sections.map((sec, idx) => `<div class="card section-card" data-section-card="${sec.id}">
     <div class="section-head"><strong class="section-title">${idx + 1}. ${escHtml(sec.name)}</strong>
     <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec, s.revealed)) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
-    ${s.isCreator && s.sections.length > 1 && !s.officialDemo ? `<div class="section-move">
+    ${canReorderSections ? `<div class="section-move">
       <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
     </div>` : ''}
@@ -2180,22 +2721,31 @@ window.openSong = async (id, opts = {}) => {
         : `<button class="primary" onclick="viewAuth('login')">ログインして担当する</button>`) : ''}
       ${sec.mine ? `<button class="primary" onclick="openEditor('${s.id}','${sec.id}')">${sec.done ? '見る（完成済み）' : '作曲する'}</button>
         ${s.revealed ? '' : `<button onclick="toggleDone('${s.id}','${sec.id}',${!sec.done})">${sec.done ? '未完成に戻す' : '完成にする'}</button>
-        <button onclick="releaseSec('${s.id}','${sec.id}')">担当から外れる</button>`}` : ''}
+        ${canLeaveRoom(s)
+          ? `<button onclick="leaveRoom('${s.id}','song')">この部屋から抜ける</button>`
+          : `<button onclick="releaseSec('${s.id}','${sec.id}')">担当から外れる</button>`}`}` : ''}
       ${s.revealed && sec.notes ? `<button onclick="playOneSection('${s.id}','${sec.id}')">▶ このセクションだけ聞く</button>` : ''}
       ${sec.assigneeName && !sec.mine ? hideUserButtonHtml(sec.assigneeUserId, sec.assigneeName, sec.assigneeHidden, 'section') : ''}
     </div></div>`).join('')}
   <div class="card" id="song-actions"><div class="row">
-    ${!s.revealed ? `<button class="primary" ${allDone ? '' : 'disabled'} onclick="reveal('${s.id}')">🎉 答え合わせ</button>
-      <span class="small">${allDone ? (s.mode === 'solo' ? '全部のセクションが完成しました！答え合わせできます' : '全員完成！開示できます') : '全部のセクションが完成すると答え合わせできます'}</span>` : ''}
+    ${!s.revealed && s.isParticipant ? `<button class="primary" id="reveal-btn" ${canReveal ? '' : 'disabled'} aria-describedby="reveal-error" onclick="reveal('${s.id}')">🎉 答え合わせ${canRevealEarly ? '（途中でも）' : ''}</button>
+      <span class="small">${allDone
+        ? (s.mode === 'solo' ? '全部のセクションが完成しました！答え合わせできます' : '全員完成！開示できます')
+        : canRevealEarly
+          ? '部屋主なので、全部完成していなくても答え合わせできます'
+          : '全部のセクションが完成すると答え合わせできます。途中で答え合わせできるのは部屋主だけです'}</span>` : ''}
+    ${!s.revealed && !s.isParticipant ? '<span class="small">答え合わせできるのは部屋主と担当参加者だけです</span>' : ''}
     ${s.revealed ? `<button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : ''}
     ${s.canDownload ? `<button onclick="downloadSong('${s.id}','wav')">⬇ WAVダウンロード</button>
       <button onclick="downloadSong('${s.id}','midi')">⬇ MIDIダウンロード</button>
       <span class="small">${s.mode === 'solo' ? 'ダウンロードは作成者だけができます' : 'ダウンロードは作成者と担当参加者だけができます'}</span>` : ''}
-    ${s.isCreator && s.revealed && !(s.officialDemo && s.published) ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${s.isCreator && !(s.officialDemo && s.published) ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${xShareButtonHtml(s)}${xShareUnavailableHtml(s, 'detail')}
     ${s.isCreator && !s.officialDemo ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
-    ${s.officialDemo ? '<span class="small">🎧 公式デモ指定中です。削除・ギャラリーから下げる・構成変更はできません（解除は管理者のみ）。</span>' : ''}
+    ${s.officialDemo ? '<span class="small">🎧 公式デモ指定中です。削除・ギャラリーから下げる・構成変更・テンポ変更はできません（解除は管理者のみ）。</span>' : ''}
     ${!s.isCreator ? hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), 'song') : ''}
-  </div></div>`;
+  </div><p class="small field-error" id="reveal-error" role="alert" style="display:none"></p>
+  <p class="small field-error" id="publish-error" data-publish-error="${s.id}" role="alert" style="display:none"></p></div>`;
   // 曲作成直後は画面上部（曲名あたり）へ、一覧から開いたときは曲名の見出しへ、
   // 担当・並び替え・完成等のあとは対象セクション（または答え合わせボタン）へ飛ぶ。
   // 指定がなければスクロール位置を保つ。
@@ -2238,7 +2788,7 @@ async function act(path, body, after) {
 }
 window.claim = (sid, secid) => act(`/api/songs/${sid}/claim`, { sectionId: secid },
   () => openSong(sid, { focusSectionId: secid }));
-// セクション構成の入れ替え（作成者のみ。サーバー側でも権限チェックする）
+// セクション構成の入れ替え（作成者のみ・他の参加者がおらず答え合わせ前だけ。サーバー側でも検証する）
 window.moveSection = (sid, secid, dir) => {
   const s = songs.find(x => x.id === sid); if (!s) return;
   const ids = s.sections.map(x => x.id);
@@ -2247,19 +2797,139 @@ window.moveSection = (sid, secid, dir) => {
   [ids[i], ids[j]] = [ids[j], ids[i]];
   act(`/api/songs/${sid}/reorder`, { sectionIds: ids }, () => openSong(sid, { focusSectionId: secid }));
 };
+// テンポ変更（部屋主のみ・作っている途中だけ。サーバー側でも検証する）
+window.clearBpmError = () => {
+  const errEl = $('#bpm-error');
+  if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+};
+window.saveBpm = async sid => {
+  const input = $('#edit-bpm');
+  const bpm = Number(input && input.value);
+  const showError = message => {
+    const errEl = $('#bpm-error');
+    if (errEl) {
+      errEl.textContent = message;
+      errEl.style.display = '';
+      scrollToOptimal('#tempo-settings');
+    } else alert(message);
+  };
+  if (!Number.isInteger(bpm) || bpm < 60 || bpm > 200)
+    return showError('BPMは60〜200の整数で入力してください。');
+  clearBpmError();
+  const done = markBusy($('#save-bpm-btn') || lastPressedButton, '保存中…');
+  try {
+    upsertSong(await api(`/api/songs/${sid}/bpm`, { bpm }));
+    recruitingLoadedAt = 0;
+    await openSong(sid, { scrollTarget: '#tempo-settings' });
+  } catch(e) {
+    done();
+    if (e.code === 'auth_required') return viewAuth('login');
+    if (e.code === 'room_password_required')
+      return renderRoomPassword(e.data && e.data.song || { id: sid });
+    // 直前に答え合わせ・公開・公式デモ指定が成立していた場合は、
+    // 最新の曲を取り直して、テンポ変更カードが消えた状態を表示する。
+    if (['already_revealed', 'already_published', 'official_demo_protected', 'bpm_locked'].includes(e.code)) {
+      try {
+        upsertSong(await api(`/api/songs/${sid}`));
+        await openSong(sid, { scrollTarget: '#song-detail-head' });
+        return;
+      } catch(e2) {}
+    }
+    showError(e.message || 'テンポを変更できませんでした。もう一度お試しください。');
+  }
+};
 window.releaseSec = (sid, secid) => { if (confirm('担当から外れると、打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => openSong(sid, { focusSectionId: secid })); };
+// 参加している部屋から抜ける（担当から外れる）。確認で音符が消えることと
+// 参加枠が空くことを伝え、抜けたあとは次に参加できる画面へ移動する。
+// 権限（担当している本人だけ・答え合わせ後は不可）はサーバー側でも検証する。
+window.leaveRoom = async (sid, source) => {
+  const s = songs.find(x => x.id === sid) || (currentSong && currentSong.id === sid ? currentSong : null)
+    || recruitingSongs.find(x => x.id === sid);
+  if (!s) return;
+  const mine = s.sections.filter(x => x.mine);
+  if (!mine.length) { alert('この部屋では担当していないため、抜ける操作はできません。'); return; }
+  const secNames = mine.map(x => x.name).join('・');
+  if (!confirm(`「${s.title}」から抜けますか？\n担当「${secNames}」から外れて、打ち込んだ音符は消えます。\n抜けると参加枠が空いて、新しい部屋に参加できます。`)) return;
+  const done = markBusy(lastPressedButton, '抜けています…');
+  try {
+    let updated = null;
+    for (const sec of mine)
+      updated = await api(`/api/songs/${sid}/release`, { sectionId: sec.id });
+    if (updated) {
+      upsertSong(updated);
+      // 募集中キャッシュにも抜けた後の状態を即反映する。募集対象で
+      // なくなった曲は募集中キャッシュからも外す。
+      recruitingSongs = recruitingSongs
+        .map(x => x.id === sid ? updated : x)
+        .filter(x => x.id !== sid || isRecruiting(x));
+    }
+    recruitingLoadedAt = 0;
+    // 「今作ってる曲」と参加中部屋数（n／3）が古い一覧のまま残らないよう、
+    // サーバーの最新一覧で確定させる。取得に失敗しても、上の更新済み曲で
+    // 参加状態は外れているため表示はそのまま進める。
+    try { await loadSongs(true); } catch(e) {}
+    done();
+    if (source === 'recruiting') viewRecruiting(undefined, { preserveScroll: true });
+    else if (source === 'home') viewHome({ preserveScroll: true });
+    else viewRecruiting(undefined);
+  } catch(e) {
+    done();
+    if (e.code === 'auth_required') viewAuth('login');
+    else if (e.code === 'room_password_required')
+      renderRoomPassword(e.data && e.data.song || { id: sid });
+    else alert(e.message);
+  }
+};
 // 完成にしたら、そのセクションへ。全部完成したときは答え合わせボタンが見える位置へ
 window.toggleDone = (sid, secid, done) => act(`/api/songs/${sid}/done`, { sectionId: secid, done }, () => {
   const s = songs.find(x => x.id === sid);
   const allDone = s && s.sections.every(x => x.assigneeName && x.done);
   openSong(sid, done && allDone ? { scrollTarget: '#song-actions' } : { focusSectionId: secid });
 });
-// 答え合わせの結果（開示された曲）が見えるよう、曲名の見出しへ
-window.reveal = sid => act(`/api/songs/${sid}/reveal`, {}, () => openSong(sid, { scrollToHeading: true }));
+// 答え合わせの結果（開示された曲）が見えるよう、曲名の見出しへ。
+// エラーはボタンのすぐ下に出してその位置へ移動する（画面外の通知だけにしない）。
+window.reveal = async sid => {
+  const s = songs.find(x => x.id === sid) || currentSong;
+  const allDone = s && s.sections.every(x => x.assigneeName && x.done);
+  if (s && !allDone && !confirm('まだ全部のセクションが完成していません。途中で答え合わせすると、みんなの音符が開示されます。いいですか？')) return;
+  const errEl = $('#reveal-error');
+  if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+  const done = markBusy($('#reveal-btn') || lastPressedButton, '答え合わせ中…');
+  try {
+    const updated = await api(`/api/songs/${sid}/reveal`, {});
+    if (!updated || !updated.revealed)
+      throw new Error('答え合わせの結果を確認できませんでした。もう一度お試しください。');
+    upsertSong(updated);
+    recruitingLoadedAt = 0;
+    await openSong(sid, { scrollToHeading: true });
+  } catch(e) {
+    done();
+    if (e.code === 'auth_required') return viewAuth('login');
+    if (e.code === 'room_password_required')
+      return renderRoomPassword(e.data && e.data.song || { id: sid });
+    const message = e && e.message ? e.message : '答え合わせできませんでした。もう一度お試しください。';
+    const target = $('#reveal-error');
+    if (target) {
+      target.textContent = message;
+      target.style.display = '';
+      scrollToOptimal('#song-actions');
+    } else {
+      alert(message);
+    }
+  }
+};
 // ギャラリー公開／非公開のあとはギャラリーへ移動し、その曲のカードが見える位置へ
 // （非公開の曲は「自分の曲」でしか見えないため、そちらで表示する）
 window.publishSong = async (sid, published) => {
   const song = songs.find(x => x.id === sid);
+  if (published && song && (!song.revealed || !songAllSectionsDone(song))) {
+    showPublishError(sid, PUBLISH_NOT_COMPLETED_ERROR);
+    return;
+  }
+  if (published && song && !songHasAnyNotes(song)) {
+    showPublishError(sid, PUBLISH_FAILED_ERROR);
+    return;
+  }
   const prev = song ? { published: song.published, publishedAt: song.publishedAt } : null;
   if (song) { song.published = published; song.publishedAt = published ? Date.now() : null; }
   viewGallery(published ? 'all' : 'mine', 'likes', false, { focusSongId: sid });
@@ -2267,7 +2937,10 @@ window.publishSong = async (sid, published) => {
   catch(e) {
     if (song && prev) { song.published = prev.published; song.publishedAt = prev.publishedAt; }
     if (e.code === 'auth_required') viewAuth('login');
-    else { alert(e.message); openSong(sid, { scrollToHeading: true }); }
+    else {
+      await openSong(sid, { scrollTarget: '#song-actions' });
+      requestAnimationFrame(() => showPublishError(sid, e.message));
+    }
   }
 };
 window.setRecruiting = (sid, recruiting) => act(`/api/songs/${sid}/recruiting`, { recruiting },
@@ -2300,6 +2973,12 @@ window.removeRoomPassword = sid => {
   if (!confirm('部屋のパスワードを解除しますか？パスワードなしで入れるようになります。')) return;
   act(`/api/songs/${sid}/room-password`, { remove: true },
     () => openSong(sid, { scrollTarget: '#room-settings' }));
+};
+// 人が集まらなかったつぎはぎ部屋をソロモードに変える。
+// 他の参加者がいる場合はサーバー側でも拒否される。
+window.convertToSolo = sid => {
+  if (!confirm('ソロモードに変えますか？\n募集と部屋のパスワードはなくなり、全部のセクションを自分で担当することになります。')) return;
+  act(`/api/songs/${sid}/convert-solo`, {}, () => openSong(sid, { scrollTop: true }));
 };
 // 削除後は、開いていた一覧（ホーム／募集中／ギャラリー）の先頭へ戻る
 window.deleteSong = sid => { if (confirm('この曲を削除しますか？')) act(`/api/songs/${sid}/delete`, {}, () => {
@@ -2746,10 +3425,29 @@ window.downloadSong = async (id, format) => {
   renderAuthArea();
   if (me) await loadHiddenUsers();
   refreshNotifications();
-  const resetToken = new URLSearchParams(location.search).get('reset_token');
+  const params = new URLSearchParams(location.search);
+  const resetToken = params.get('reset_token');
+  const sharedSongId = params.get('song');
   if (resetToken) viewResetPassword(resetToken, { preserveScroll: true });
+  else if (sharedSongId && /^[\w-]+$/.test(sharedSongId)) {
+    // Xの宣伝リンク（?song=曲ID）から来たら、その曲の詳細を開く。
+    // 未公開・削除済みなどで開けない場合はホームへ戻す。
+    songListReturn = 'gallery';
+    const shared = songs.find(x => x.id === sharedSongId);
+    if (shared && (shared.published || shared.officialDemo)) openSong(sharedSongId, { scrollToHeading: true });
+    else {
+      try {
+        const fetched = await api(`/api/songs/${sharedSongId}`);
+        if (fetched && fetched.revealed && (fetched.published || fetched.officialDemo)) {
+          upsertSong(fetched);
+          openSong(sharedSongId, { scrollToHeading: true });
+        } else viewHome({ preserveScroll: true });
+      } catch(e) { viewHome({ preserveScroll: true }); }
+    }
+  }
   else if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial({ preserveScroll: true });
   else viewHome({ preserveScroll: true });
+  startAutoRefresh();
 })();
 </script>
 </body></html>

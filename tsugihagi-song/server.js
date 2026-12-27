@@ -103,6 +103,19 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'progression_name')) {
   db.exec('ALTER TABLE songs ADD COLUMN progression_name TEXT');
 }
+// 既存DBへのマイグレーション：空の部屋の自動クローズ用。
+// last_activity_at は担当・保存・部屋設定など、部屋で最後に活動があった時刻。
+// 既存曲は作成日時を最後の活動として扱う。recruiting_auto_closed_at は
+// 30日無活動で募集を自動で閉じた時刻（手動で閉じた場合は NULL）。
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'last_activity_at')) {
+  db.exec('ALTER TABLE songs ADD COLUMN last_activity_at INTEGER');
+}
+db.exec('UPDATE songs SET last_activity_at=created_at WHERE last_activity_at IS NULL');
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'recruiting_auto_closed_at')) {
+  db.exec('ALTER TABLE songs ADD COLUMN recruiting_auto_closed_at INTEGER');
+}
+db.exec(`CREATE INDEX IF NOT EXISTS idx_songs_empty_room_expiry
+  ON songs(mode, recruiting, revealed, last_activity_at)`);
 db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
   user_token TEXT NOT NULL, hidden_user_token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -122,6 +135,23 @@ const cleanDisplayName = s => String(s ?? '').trim();
 const displayNameTooLong = s => cleanDisplayName(s).length > DISPLAY_NAME_MAX_LENGTH;
 const DISPLAY_NAME_TOO_LONG_ERROR = '表示名は30文字までです。30文字以内にしてください';
 const DISPLAY_NAME_TAKEN_ERROR = 'その表示名はすでに使われています。別の表示名にしてください';
+// 部屋の乱立防止：同時に作れるのは、答え合わせ前で進行中の
+// つぎはぎ部屋（自分が部屋主のもの）3部屋まで。
+// ソロ曲と答え合わせ済みの曲は数えない。
+const ACTIVE_ROOM_LIMIT = 3;
+const ACTIVE_ROOM_LIMIT_ERROR = '同時に作れる部屋は3部屋までです。今ある部屋を答え合わせするか削除してから、新しい部屋を作ってください';
+// 荒らし対策：同時に参加できる部屋も3部屋まで。
+// 数えるのは答え合わせ前で進行中の部屋のうち、自分がセクションを
+// 担当している他人の部屋だけ（同じ部屋で複数セクション担当しても1部屋）。
+// 自分が部屋主の部屋は上の「同時に作れる部屋は3部屋まで」で別に数え、
+// ソロ曲と答え合わせ済みの曲は数えない。
+const PARTICIPATION_ROOM_LIMIT = 3;
+const PARTICIPATION_ROOM_LIMIT_ERROR = '同時に参加できる部屋は3部屋までです。今参加している部屋の「この部屋から抜ける」で抜けるか、答え合わせが終わってから、新しい部屋に参加してください';
+// 空の部屋の自動クローズ：参加者（部屋主以外でセクションを担当している人）が
+// 集まらず、30日間活動がない募集中の部屋は、曲を削除せず募集だけを閉じる。
+// 部屋主には通知し、曲詳細からいつでも募集を再開できる。再開した時点から
+// あらためて30日数えるため、再開直後にすぐ閉じることはない。
+const EMPTY_ROOM_AUTO_CLOSE_MS = 30 * 24 * 60 * 60e3;
 
 // 既存DBへのマイグレーション：正規化した表示名を保持する列を追加する。
 // 既存ユーザー同士で表示名が重複していても移行で失敗しないよう、
@@ -301,6 +331,10 @@ function songView(song, token, ranks, hiddenSet) {
     // 募集公開設定。実際に募集中一覧へ出るのは、つぎはぎモード・未答え合わせ・
     // 未担当セクションあり、の条件も満たした曲だけ（下の isRecruitingSong）。
     recruiting: song.recruiting === undefined ? true : !!song.recruiting,
+    // 空の部屋の自動クローズ。曲詳細で「自動で閉じました」と案内し、
+    // 部屋主が募集を再開できるようにするための情報。
+    lastActivityAt: song.last_activity_at || song.created_at,
+    recruitingAutoClosedAt: song.recruiting_auto_closed_at || null,
     // 部屋の雰囲気タグと短い一言（募集中一覧で部屋の空気感が分かるように）
     roomTags: parseStoredRoomTags(song.room_tags),
     roomNote: song.room_note || '',
@@ -342,6 +376,29 @@ function songViews(list, token) {
   return list.map(s => songView(s, token, ranks, hidden));
 }
 const getSong = sid => db.prepare('SELECT * FROM songs WHERE id=?').get(sid);
+// ギャラリー公開できるのは、メロディ・ベース・ドラムのどれかに
+// 音符（ドラムの打点を含む）が1つ以上入っている曲だけ。
+// 空の曲の乱立を防ぐため、画面だけでなくサーバー側でも判定する。
+function songHasAnyNotes(songId) {
+  const sections = db.prepare('SELECT notes FROM sections WHERE song_id=?').all(songId);
+  return sections.some(sec => {
+    if (!sec.notes) return false;
+    try {
+      const notes = JSON.parse(sec.notes);
+      return ['melody', 'bass', 'drums'].some(key =>
+        Array.isArray(notes && notes[key]) && notes[key].length > 0);
+    } catch {
+      return false;
+    }
+  });
+}
+// ギャラリー公開できるのは、全部のセクションが完成して
+// 答え合わせが終わった曲だけ。途中答え合わせだけでは公開できない。
+function songAllSectionsDone(songId) {
+  const sections = db.prepare('SELECT assignee_token, done FROM sections WHERE song_id=?').all(songId);
+  return sections.length > 0 && sections.every(sec => sec.assignee_token && sec.done);
+}
+const PUBLISH_NOT_COMPLETED_ERROR = '全部のセクションが完成して答え合わせが終わってから公開できます';
 // 「募集中」の条件：つぎはぎモードで、作成者が募集公開にしていて、
 // まだ答え合わせ前で、未担当セクションが残っている曲。
 const RECRUITING_WHERE = `s.mode='tsugihagi' AND s.recruiting=1 AND s.revealed=0
@@ -349,6 +406,174 @@ const RECRUITING_WHERE = `s.mode='tsugihagi' AND s.recruiting=1 AND s.revealed=0
 function isRecruitingSong(song) {
   if (!song || song.mode !== 'tsugihagi' || !song.recruiting || song.revealed) return false;
   return !!db.prepare('SELECT 1 FROM sections WHERE song_id=? AND assignee_token IS NULL').get(song.id);
+}
+// 部屋で活動があった時刻を更新する。担当・担当解除・保存・完成状態・
+// 部屋設定・募集再開などで呼ぶ。活動がある部屋は自動クローズの対象にならない。
+function touchSongActivity(songId, now = Date.now()) {
+  db.prepare('UPDATE songs SET last_activity_at=? WHERE id=?').run(now, songId);
+}
+// 期限切れの空き部屋を閉じる。対象は、募集中・未答え合わせ・未担当セクションありで、
+// 部屋主以外の担当参加者がおらず、最後の活動から30日以上たった部屋だけ。
+// 曲自体は削除せず recruiting=0 にして募集中一覧から外し、部屋主に通知する。
+// 判定と更新を条件付きUPDATEで行うため、担当が入るタイミングと重なっても
+// 参加者がいる部屋を閉じることはない（この関数自体も同期処理）。
+// 起動時・1時間ごとの定期処理・一覧／通知／曲詳細の取得時に呼ぶ。
+function closeExpiredEmptyRooms(now = Date.now()) {
+  const cutoff = now - EMPTY_ROOM_AUTO_CLOSE_MS;
+  const candidates = db.prepare(`SELECT s.id, s.title, s.creator_token FROM songs s
+    WHERE s.mode='tsugihagi' AND s.recruiting=1 AND s.revealed=0
+      AND COALESCE(s.last_activity_at, s.created_at) <= ?
+      AND EXISTS (SELECT 1 FROM sections x
+        WHERE x.song_id=s.id AND x.assignee_token IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM sections p
+        WHERE p.song_id=s.id AND p.assignee_token IS NOT NULL
+          AND p.assignee_token<>s.creator_token)
+    ORDER BY s.last_activity_at, s.id`).all(cutoff);
+  let closed = 0;
+  for (const song of candidates) {
+    const info = db.prepare(`UPDATE songs
+      SET recruiting=0, recruiting_auto_closed_at=?
+      WHERE id=? AND mode='tsugihagi' AND recruiting=1 AND revealed=0
+        AND COALESCE(last_activity_at, created_at) <= ?
+        AND EXISTS (SELECT 1 FROM sections x
+          WHERE x.song_id=songs.id AND x.assignee_token IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM sections p
+          WHERE p.song_id=songs.id AND p.assignee_token IS NOT NULL
+            AND p.assignee_token<>songs.creator_token)`)
+      .run(now, song.id, cutoff);
+    if (!info.changes) continue;
+    closed++;
+    notify([song.creator_token], 'recruiting_auto_closed', song.id,
+      `「${song.title}」は参加者が集まらず、30日間活動がなかったため募集を自動で閉じました。曲はそのまま残っています。曲詳細から募集を再開できます`);
+  }
+  return closed;
+}
+
+// ---------- 自動更新用の軽い変更チェック ----------
+// 開きっぱなしの画面が、別端末・他人の変更を拾えるようにする。
+// 曲一覧全体（音符を含む）を毎回返すと1GBサーバーでも通信・CPUが無駄になるため、
+// 表示に関係する値だけをハッシュ化した短い版数文字列を返す。
+// 答え合わせ前の他人の音符は、ハッシュの材料にも入れない。
+function visibleSongRows(user, token) {
+  return user
+    ? db.prepare(`SELECT s.* FROM songs s
+        WHERE (s.creator_token=?
+           OR EXISTS (SELECT 1 FROM sections x WHERE x.song_id=s.id AND x.assignee_token=?)
+           OR s.published=1
+           OR s.official_demo=1
+           OR (${RECRUITING_WHERE}))
+          AND NOT (
+            s.published=0 AND s.official_demo=0
+            AND EXISTS (SELECT 1 FROM hidden_users h
+              WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
+            AND s.creator_token<>?
+            AND NOT EXISTS (SELECT 1 FROM sections p
+              WHERE p.song_id=s.id AND p.assignee_token=?))
+        ORDER BY s.created_at DESC, s.id`).all(token, token, token, token, token)
+    : db.prepare('SELECT * FROM songs WHERE published=1 OR official_demo=1 ORDER BY created_at DESC, id').all();
+}
+function recruitingSongRows(token) {
+  return db.prepare(`SELECT s.* FROM songs s
+    WHERE ${RECRUITING_WHERE}
+      AND NOT (
+        EXISTS (SELECT 1 FROM hidden_users h
+          WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
+        AND s.creator_token<>?
+        AND NOT EXISTS (SELECT 1 FROM sections p
+          WHERE p.song_id=s.id AND p.assignee_token=?))
+    ORDER BY s.created_at DESC, s.id`).all(token, token, token);
+}
+function songRowsVersion(rows, token) {
+  const hash = crypto.createHash('sha256');
+  const hidden = hiddenTokenSet(token);
+  hash.update(JSON.stringify([...hidden].sort()));
+  if (!rows.length) return hash.digest('hex');
+  const ids = rows.map(s => s.id);
+  const sectionsBySong = new Map(ids.map(id => [id, []]));
+  const likeCounts = new Map();
+  const liked = new Set();
+  // 曲数が増えてもSQLiteの変数上限に当たらないよう分割して取る
+  for (let i = 0; i < ids.length; i += 400) {
+    const chunk = ids.slice(i, i + 400);
+    const placeholders = chunk.map(() => '?').join(',');
+    for (const sec of db.prepare(`SELECT * FROM sections WHERE song_id IN (${placeholders}) ORDER BY song_id, ord, id`).all(...chunk)) {
+      if (sectionsBySong.has(sec.song_id)) sectionsBySong.get(sec.song_id).push(sec);
+    }
+    for (const r of db.prepare(
+      `SELECT song_id, COUNT(*) c FROM likes WHERE song_id IN (${placeholders}) GROUP BY song_id`
+    ).all(...chunk)) likeCounts.set(r.song_id, r.c);
+    if (token) {
+      for (const r of db.prepare(
+        `SELECT song_id FROM likes WHERE user_token=? AND song_id IN (${placeholders})`
+      ).all(token, ...chunk)) liked.add(r.song_id);
+    }
+  }
+  for (const song of rows) {
+    const sections = sectionsBySong.get(song.id) || [];
+    const roomLocked = isRoomLocked(song, token, sections);
+    hash.update(JSON.stringify([
+      song.id, song.title, song.mode, song.bpm, song.creator_token, song.creator_name,
+      song.revealed, song.published, song.published_at, song.recruiting,
+      song.room_tags, song.room_note, song.official_demo, song.official_demo_at,
+      song.progression_name, song.created_at,
+      song.last_activity_at, song.recruiting_auto_closed_at,
+      // パスワード自体ではなく、鍵の有無と今入れるかだけを版数に反映する
+      !!song.room_password_hash, roomLocked,
+      isSongParticipant(song, token, sections), hidden.has(song.creator_token),
+      likeCounts.get(song.id) || 0, liked.has(song.id),
+    ]));
+    for (const sec of sections) {
+      const mine = !!token && sec.assignee_token === token;
+      hash.update(JSON.stringify(roomLocked
+        ? [sec.id, sec.name, sec.ord, sec.bars]
+        : [
+            sec.id, sec.name, sec.ord, sec.bars, sec.chords,
+            sec.assignee_token, sec.assignee_name, sec.done, mine,
+            !!sec.assignee_token && hidden.has(sec.assignee_token),
+            // 自分の音符と答え合わせ済みの音符だけ。秘密の音符は材料にしない
+            (mine || song.revealed) ? sec.notes : null,
+          ]));
+    }
+  }
+  return hash.digest('hex');
+}
+function updatesView(user, token, songId) {
+  const result = {
+    songsVersion: songRowsVersion(visibleSongRows(user, token), token),
+    recruitingVersion: user ? songRowsVersion(recruitingSongRows(token), token) : null,
+    notificationsVersion: null,
+    hiddenVersion: null,
+    unread: 0,
+    songVersion: null,
+    songState: null,
+  };
+  if (user) {
+    const notifications = db.prepare(
+      'SELECT id, type, song_id, message, is_read, created_at FROM notifications WHERE user_token=? ORDER BY created_at DESC, id DESC LIMIT 50'
+    ).all(token);
+    result.unread = db.prepare(
+      'SELECT COUNT(*) c FROM notifications WHERE user_token=? AND is_read=0'
+    ).get(token).c;
+    result.notificationsVersion = crypto.createHash('sha256')
+      .update(JSON.stringify(notifications)).digest('hex');
+    result.hiddenVersion = crypto.createHash('sha256')
+      .update(JSON.stringify(hiddenUsersList(token))).digest('hex');
+  }
+  if (songId) {
+    const song = getSong(songId);
+    if (!song || (!user && !song.published && !song.official_demo)
+        || (song.revealed && !song.published && !song.official_demo
+          && !isSongParticipant(song, token))) {
+      result.songState = 'unavailable';
+    } else if (isRoomLocked(song, token)) {
+      result.songState = 'locked';
+      result.songVersion = songRowsVersion([song], token);
+    } else {
+      result.songState = 'available';
+      result.songVersion = songRowsVersion([song], token);
+    }
+  }
+  return result;
 }
 
 // ---------- 部屋の雰囲気タグ ----------
@@ -838,6 +1063,7 @@ const server = http.createServer(async (req, res) => {
       // 募集中一覧もログイン必須にする。未完成曲の曲名・作成者・コード進行を
       // ログインなしで見せないためと、担当にはログインが必要なため。
       if (url.pathname === '/api/songs' && req.method === 'GET') {
+        closeExpiredEmptyRooms();
         // ログイン時は、自分の曲（今作ってる曲＋答え合わせ済みの過去曲。未公開分も含む）と
         // 公開曲・募集中の曲を返す。過去曲はギャラリーの「自分の曲」で表示する。
         // 他人の未公開の過去曲はこの条件に入らないので、他人には見えない。
@@ -845,43 +1071,28 @@ const server = http.createServer(async (req, res) => {
         // 公開曲はギャラリー／ランキングを全員共通にするため必ず残し、
         // 自分が作成者・担当参加者の曲も作業に必要なので残す
         // （マッチングや担当には影響しない）。
-        const songs = user
-          ? db.prepare(`SELECT s.* FROM songs s
-              WHERE (s.creator_token=?
-                 OR EXISTS (SELECT 1 FROM sections x WHERE x.song_id=s.id AND x.assignee_token=?)
-                 OR s.published=1
-                 OR s.official_demo=1
-                 OR (${RECRUITING_WHERE}))
-                AND NOT (
-                  s.published=0 AND s.official_demo=0
-                  AND EXISTS (SELECT 1 FROM hidden_users h
-                    WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
-                  AND s.creator_token<>?
-                  AND NOT EXISTS (SELECT 1 FROM sections p
-                    WHERE p.song_id=s.id AND p.assignee_token=?))
-              ORDER BY s.created_at DESC`).all(token, token, token, token, token)
-          : db.prepare('SELECT * FROM songs WHERE published=1 OR official_demo=1 ORDER BY created_at DESC').all();
-        return send(res, 200, songViews(songs, token));
+        return send(res, 200, songViews(visibleSongRows(user, token), token));
       }
       if (url.pathname === '/api/recruiting' && req.method === 'GET') {
         if (!user) return send(res, 401, { error: 'ログインが必要です', code: 'auth_required' });
+        closeExpiredEmptyRooms();
         // 部屋の雰囲気タグでの絞り込み（?tag=初心者歓迎 など）
         const tag = url.searchParams.get('tag') || '';
         if (tag && !ROOM_TAGS.includes(tag)) return send(res, 400, { error: '選べない部屋のタグです' });
         // 非表示中の人の募集は自分の画面から外すだけ。相手の募集自体や、
         // 相手が自分の部屋に入って担当することは一切妨げない。
         // 自分がすでに担当参加者の部屋は作業に必要なので残す。
-        const songs = db.prepare(`SELECT s.* FROM songs s
-          WHERE ${RECRUITING_WHERE}
-            AND NOT (
-              EXISTS (SELECT 1 FROM hidden_users h
-                WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
-              AND s.creator_token<>?
-              AND NOT EXISTS (SELECT 1 FROM sections p
-                WHERE p.song_id=s.id AND p.assignee_token=?))
-          ORDER BY s.created_at DESC`).all(token, token, token)
+        const songs = recruitingSongRows(token)
           .filter(s => !tag || parseStoredRoomTags(s.room_tags).includes(tag));
         return send(res, 200, songViews(songs, token));
+      }
+      // 自動更新用の軽い変更チェック。曲一覧・募集中・通知・非表示・
+      // 開いている曲詳細について、表示に関係する値のハッシュだけを返す。
+      // 変化があった画面だけが通常の一覧APIを取り直す。
+      if (url.pathname === '/api/updates' && req.method === 'GET') {
+        closeExpiredEmptyRooms();
+        const songId = esc(url.searchParams.get('songId') || '', 100) || null;
+        return send(res, 200, updatesView(user, token, songId));
       }
       // 曲詳細の直接取得。募集非公開の曲でも、リンクや通知から開いた
       // ログイン済みユーザーは担当に入れる（友達招待の導線を残すため）。
@@ -890,6 +1101,7 @@ const server = http.createServer(async (req, res) => {
       // （ギャラリーの「自分の曲」で自分だけ確認できる形にするため）。
       const singleSongMatch = url.pathname.match(/^\/api\/songs\/([\w-]+)$/);
       if (singleSongMatch && req.method === 'GET') {
+        closeExpiredEmptyRooms();
         const song = getSong(singleSongMatch[1]);
         if (!song) return send(res, 404, { error: 'not found' });
         if (!user && !song.published && !song.official_demo)
@@ -939,6 +1151,7 @@ const server = http.createServer(async (req, res) => {
 
       // ----- 通知 -----
       if (url.pathname === '/api/notifications' && req.method === 'GET') {
+        closeExpiredEmptyRooms();
         const rows = db.prepare('SELECT * FROM notifications WHERE user_token=? ORDER BY created_at DESC LIMIT 50').all(token);
         const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_token=? AND is_read=0').get(token).c;
         return send(res, 200, {
@@ -964,18 +1177,8 @@ const server = http.createServer(async (req, res) => {
           return send(res, 400, { error: '曲名を入力してください', code: 'title_required' });
         if (hasNgWord(title))
           return send(res, 400, { error: 'その曲名は使えません。別の曲名にしてください', code: 'title_invalid' });
-        // 曲名の重複は、自分の曲・他人の曲を問わず既存の全曲と比べる。
-        // 大文字小文字・前後の空白・全角／半角の違いは同じ曲名として扱う
-        // （表示名の重複チェックと同じ正規化）。既存データに重複が残っていても
-        // そのまま保持し、新規作成で同じ曲名を増やさない。
-        const titleNorm = normalizeDisplayName(title);
-        const titleTaken = db.prepare('SELECT title FROM songs').all()
-          .some(r => normalizeDisplayName(r.title) === titleNorm);
-        if (titleTaken)
-          return send(res, 400, {
-            error: 'その曲名はすでに使われています。別の曲名にしてください',
-            code: 'title_duplicate',
-          });
+        // 曲名は重複してもよい。曲カードや詳細には作成者名も表示されるため、
+        // 自分の曲同士でも他人とでも、同じ曲名の曲を複数作れる。
         const mode = body.mode === 'solo' ? 'solo' : 'tsugihagi';
         // 選んだプリセット名だけを保存する。未知の名前は保存せず、
         // 表示時にコード列から推定／カスタム進行として扱う。
@@ -996,10 +1199,20 @@ const server = http.createServer(async (req, res) => {
           const vp = validateRoomPassword(body.roomPassword, false);
           if (vp.error) return send(res, 400, { error: vp.error, code: vp.code });
           roomTags = vt.tags; roomNote = vn.note; roomPasswordHash = vp.hash;
+          // 部屋の乱立防止（サーバー側検証）。数えるのは答え合わせ前で
+          // 進行中のつぎはぎ部屋のうち、自分が部屋主のものだけ。
+          // ソロ曲・答え合わせ済みの曲・他人の部屋の担当は数えない。
+          // ここからINSERTまでは同期処理なので、同時リクエストでも
+          // 上限を超えて作られることはない。
+          const activeRooms = db.prepare(`SELECT COUNT(*) c FROM songs
+            WHERE creator_token=? AND mode='tsugihagi' AND revealed=0`).get(token).c;
+          if (activeRooms >= ACTIVE_ROOM_LIMIT)
+            return send(res, 409, { error: ACTIVE_ROOM_LIMIT_ERROR, code: 'room_limit' });
         }
         const sid = id();
-        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(sid, title, mode, bpm, token, name, 0, 0, Date.now(), recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName);
+        const createdAt = Date.now();
+        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
         const ins = db.prepare('INSERT INTO sections VALUES (?,?,?,?,?,?,?,?,?,?)');
         secs.forEach((s, i) => {
           const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
@@ -1075,7 +1288,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'not found' });
       }
 
-      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|recruiting|room|room-password|unlock|like|delete|bpm|reorder|download|report)$/);
+      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|recruiting|room|room-password|convert-solo|unlock|like|delete|bpm|reorder|download|report)$/);
       if (m && req.method === 'POST') {
         const song = getSong(m[1]);
         if (!song) return send(res, 404, { error: 'not found' });
@@ -1105,7 +1318,9 @@ const server = http.createServer(async (req, res) => {
               return send(res, 400, { error: '部屋のパスワードを入力してください', code: 'room_password_required' });
             if (!verifyPassword(password, song.room_password_hash))
               return send(res, 403, { error: 'パスワードが違います', code: 'room_password_wrong' });
-            db.prepare('INSERT OR IGNORE INTO room_access VALUES (?,?,?)').run(song.id, token, Date.now());
+            const accessInfo = db.prepare('INSERT OR IGNORE INTO room_access VALUES (?,?,?)')
+              .run(song.id, token, Date.now());
+            if (accessInfo.changes) touchSongActivity(song.id);
           }
         } else if (action === 'room-password') {
           // 部屋主だけが、つぎはぎモードの答え合わせ前に設定・変更・解除できる。
@@ -1123,6 +1338,7 @@ const server = http.createServer(async (req, res) => {
             // （部屋主と担当参加者は元々パスワードなしで入れる）。
             db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
           }
+          touchSongActivity(song.id);
         } else if (action === 'claim') {
           if (!sec) return send(res, 404, { error: 'section not found' });
           if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は担当できません' });
@@ -1132,26 +1348,81 @@ const server = http.createServer(async (req, res) => {
           if (song.mode === 'tsugihagi') {
             const mine = db.prepare('SELECT COUNT(*) c FROM sections WHERE song_id=? AND assignee_token=?').get(song.id, token).c;
             if (mine >= 1) return send(res, 409, { error: 'つぎはぎモードは1人1セクションまでです' });
+            // 荒らし対策（サーバー側検証）：同時に参加できる部屋は3部屋まで。
+            // 数えるのは答え合わせ前で進行中の他人の部屋のうち、自分が
+            // セクションを担当している部屋だけ。同じ部屋で複数セクション
+            // 担当していても1部屋と数える（DISTINCT）。自分が部屋主の部屋は
+            // 「同時に作れる部屋は3部屋まで」で別に数えるため、ここでは
+            // 数えず、自分の部屋の担当もこの上限では止めない。
+            // ソロ曲と答え合わせ済みの曲は数えない。担当から外れる・
+            // 答え合わせが終わる等で空きが出れば新しく参加できる。
+            // ここから下の条件付きUPDATEまでは同期処理なので、
+            // 同時リクエストでも上限を超えて参加することはない。
+            if (song.creator_token !== token) {
+              const participatingRooms = db.prepare(`SELECT COUNT(DISTINCT s.id) c
+                FROM songs s JOIN sections sec ON sec.song_id = s.id
+                WHERE sec.assignee_token=? AND s.mode='tsugihagi' AND s.revealed=0
+                  AND s.creator_token<>?`).get(token, token).c;
+              if (participatingRooms >= PARTICIPATION_ROOM_LIMIT)
+                return send(res, 409, { error: PARTICIPATION_ROOM_LIMIT_ERROR, code: 'participation_room_limit' });
+            }
           }
-          db.prepare('UPDATE sections SET assignee_token=?, assignee_name=? WHERE id=?').run(token, name, sec.id);
+          // 答え合わせと競合しても、成立したのは片方だけになるよう条件付きで更新する。
+          const claimInfo = db.prepare(`UPDATE sections SET assignee_token=?, assignee_name=?
+            WHERE id=? AND song_id=? AND assignee_token IS NULL
+              AND EXISTS (SELECT 1 FROM songs WHERE id=sections.song_id AND revealed=0)`)
+            .run(token, name, sec.id, song.id);
+          if (!claimInfo.changes)
+            return send(res, 409, { error: '答え合わせ済みか、すでに担当者がいるため担当できません' });
+          touchSongActivity(song.id);
           notify([song.creator_token], 'claim', song.id,
             `${name}さんが「${song.title}」の${sec.name}を担当しました`, token);
         } else if (action === 'release') {
-          if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当している本人だけが担当から外れられます' });
-          if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は担当から外れられません' });
-          db.prepare('UPDATE sections SET assignee_token=NULL, assignee_name=NULL, done=0, notes=NULL WHERE id=?').run(sec.id);
+          if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当している本人だけが担当から外れて部屋から抜けられます' });
+          if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は担当から外れて部屋から抜けられません' });
+          const releaseInfo = db.prepare(`UPDATE sections
+            SET assignee_token=NULL, assignee_name=NULL, done=0, notes=NULL
+            WHERE id=? AND song_id=? AND assignee_token=?
+              AND EXISTS (SELECT 1 FROM songs WHERE id=sections.song_id AND revealed=0)`)
+            .run(sec.id, song.id, token);
+          if (!releaseInfo.changes)
+            return send(res, 409, { error: '答え合わせ済みの曲は担当から外れて部屋から抜けられません' });
+          // 他人のパスワード部屋から抜けたら入室記録も消す。残すと
+          // 「入ったまま」の状態になり、入り直しにパスワードが要らなくなる。
+          // まだ別のセクションを担当している間は参加者なので消さない。
+          if (song.creator_token !== token && !isSongParticipant(song, token))
+            db.prepare('DELETE FROM room_access WHERE song_id=? AND user_token=?').run(song.id, token);
+          touchSongActivity(song.id);
+          // 部屋主には、担当が空いたことを知らせる（自分の部屋の担当解除は除く）
+          if (song.creator_token !== token)
+            notify([song.creator_token], 'release', song.id,
+              `${name}さんが「${song.title}」の${sec.name}の担当から外れて、部屋から抜けました`, token);
         } else if (action === 'save') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが保存できます' });
           // 完成済みセクションは編集できない（画面側でも読み取り専用にする）。
           // 直したいときは先に「未完成に戻す」必要がある。答え合わせ済みも同様。
           if (sec.done || song.revealed)
             return send(res, 409, { error: '完成済みのセクションは編集できません。未完成に戻してから編集してください' });
-          db.prepare('UPDATE sections SET notes=? WHERE id=?').run(JSON.stringify(sanitizeNotes(body.notes, sec.bars)), sec.id);
+          const saveInfo = db.prepare(`UPDATE sections SET notes=?
+            WHERE id=? AND song_id=? AND assignee_token=? AND done=0
+              AND EXISTS (SELECT 1 FROM songs WHERE id=sections.song_id AND revealed=0)`)
+            .run(JSON.stringify(sanitizeNotes(body.notes, sec.bars)), sec.id, song.id, token);
+          if (!saveInfo.changes)
+            return send(res, 409, { error: '完成済みか答え合わせ済みのため編集できません。未完成に戻してから編集してください' });
+          touchSongActivity(song.id);
         } else if (action === 'done') {
           if (!sec || sec.assignee_token !== token) return send(res, 403, { error: '担当者だけが変更できます' });
           // 答え合わせ後は完成状態を変えられない（開示済みの曲が未完成に戻らないように）
           if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は完成状態を変更できません' });
-          db.prepare('UPDATE sections SET done=? WHERE id=?').run(body.done ? 1 : 0, sec.id);
+          // 完成の取り消しと答え合わせが競合した場合も、条件付き更新により
+          // 先に成立した方だけが反映される。答え合わせが先ならここは 409 になる。
+          const doneInfo = db.prepare(`UPDATE sections SET done=?
+            WHERE id=? AND song_id=? AND assignee_token=?
+              AND EXISTS (SELECT 1 FROM songs WHERE id=sections.song_id AND revealed=0)`)
+            .run(body.done ? 1 : 0, sec.id, song.id, token);
+          if (!doneInfo.changes)
+            return send(res, 409, { error: 'すでに答え合わせ済みのため、完成状態を変更できません' });
+          touchSongActivity(song.id);
           if (body.done) {
             const secs = db.prepare('SELECT * FROM sections WHERE song_id=?').all(song.id);
             if (secs.every(x => x.assignee_token && x.done) && !song.revealed) {
@@ -1162,31 +1433,93 @@ const server = http.createServer(async (req, res) => {
             }
           }
         } else if (action === 'reveal') {
+          // 答え合わせ権限：全セクション完成時は部屋主／担当参加者。
+          // 途中（未完成）で答え合わせできるのは、つぎはぎモードの部屋主だけ。
+          // パスワードで解錠して入っただけの人（room_access のみ）は参加者ではない。
           const secs = db.prepare('SELECT * FROM sections WHERE song_id=?').all(song.id);
-          const allDone = secs.every(s => s.assignee_token && s.done);
-          const participant = song.creator_token === token || secs.some(s => s.assignee_token === token);
-          if (!participant) return send(res, 403, { error: '参加者だけが答え合わせできます' });
-          if (!allDone) return send(res, 409, { error: '全部のセクションが完成してから答え合わせできます' });
-          db.prepare('UPDATE songs SET revealed=1 WHERE id=?').run(song.id);
+          const allDone = secs.length > 0 && secs.every(s => s.assignee_token && s.done);
+          const isCreator = song.creator_token === token;
+          const participant = isSongParticipant(song, token, secs);
+          if (song.revealed) return send(res, 409, { error: 'この曲はすでに答え合わせ済みです' });
+          if (!participant) return send(res, 403, { error: '答え合わせできるのは部屋主と担当参加者だけです。パスワードで入っただけでは答え合わせできません' });
+          const canRevealEarly = isCreator && song.mode === 'tsugihagi';
+          if (!allDone && !canRevealEarly)
+            return send(res, 409, { error: '全部のセクションが完成していないため、まだ答え合わせできません。直前に完成が取り消された場合も、もう一度全員完成してから試してください。途中で答え合わせできるのは部屋主だけです' });
+          // 判定と更新を1つの条件付きUPDATEで行い、完成取り消しと競合しても
+          // 片方だけが成立するようにする。部屋主の途中答え合わせは従来どおり可。
+          const revealInfo = db.prepare(`UPDATE songs SET revealed=1
+            WHERE id=? AND revealed=0 AND (
+              ?=1 OR (
+                EXISTS (SELECT 1 FROM sections WHERE song_id=songs.id)
+                AND NOT EXISTS (
+                  SELECT 1 FROM sections
+                  WHERE song_id=songs.id AND (assignee_token IS NULL OR done=0)
+                )
+              )
+            )`).run(song.id, canRevealEarly ? 1 : 0);
+          if (!revealInfo.changes) {
+            const fresh = getSong(song.id);
+            if (fresh && fresh.revealed)
+              return send(res, 409, { error: 'この曲はすでに答え合わせ済みです' });
+            return send(res, 409, { error: '全部のセクションが完成していないため、まだ答え合わせできません。直前に完成が取り消された場合も、もう一度全員完成してから試してください。途中で答え合わせできるのは部屋主だけです' });
+          }
+          touchSongActivity(song.id);
           notify(songParticipants(song), 'reveal', song.id,
             `「${song.title}」が答え合わせされました。通して聞いてみよう`, token);
         } else if (action === 'publish') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが公開できます' });
           if (!body.published && song.official_demo)
             return send(res, 409, { error: '公式デモに指定されている曲はギャラリーから下げられません。管理者に公式デモ指定の解除を依頼してください', code: 'official_demo_protected' });
-          if (body.published && !song.revealed) return send(res, 409, { error: '答え合わせ済みの曲だけ公開できます' });
+          if (body.published && !song.published && (!song.revealed || !songAllSectionsDone(song.id)))
+            return send(res, 409, {
+              error: PUBLISH_NOT_COMPLETED_ERROR,
+              code: 'not_completed',
+            });
+          if (body.published && !song.published && !songHasAnyNotes(song.id))
+            return send(res, 409, {
+              error: '公開できませんでした',
+              code: 'publish_failed',
+            });
           if (body.published) {
             // 新たに公開したときだけ公開日時を更新（再公開で新着に上がる）
             if (!song.published) db.prepare('UPDATE songs SET published=1, published_at=? WHERE id=?').run(Date.now(), song.id);
           } else {
             db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
           }
+        } else if (action === 'convert-solo') {
+          // 人が集まらなかったつぎはぎ部屋を、部屋主がソロモードに変える。
+          // 他の参加者（部屋主以外でセクションを担当している人）がいる部屋は
+          // 勝手に変えられない。判定と更新を条件付きUPDATEで行い、
+          // 担当が入るタイミングと重なっても片方だけが成立する。
+          if (song.creator_token !== token) return send(res, 403, { error: '部屋主だけがソロモードに変えられます' });
+          if (song.mode !== 'tsugihagi') return send(res, 400, { error: 'ソロモードに変えられるのはつぎはぎモードの曲だけです' });
+          if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲はソロモードに変えられません' });
+          const convertInfo = db.prepare(`UPDATE songs
+            SET mode='solo', recruiting=0, room_password_hash=NULL,
+                recruiting_auto_closed_at=NULL, last_activity_at=?
+            WHERE id=? AND mode='tsugihagi' AND revealed=0
+              AND NOT EXISTS (
+                SELECT 1 FROM sections
+                WHERE song_id=songs.id AND assignee_token IS NOT NULL AND assignee_token<>?
+              )`).run(Date.now(), song.id, token);
+          if (!convertInfo.changes)
+            return send(res, 409, { error: '他の参加者がいるため、ソロモードに変えられません', code: 'has_participants' });
+          // 未担当セクションは全部部屋主の担当にして、自分で完成まで進められるようにする。
+          db.prepare(`UPDATE sections SET assignee_token=?, assignee_name=?
+            WHERE song_id=? AND assignee_token IS NULL`).run(token, name, song.id);
+          // 鍵付き部屋だった場合、パスワードで入っただけの人の入室記録も消す。
+          db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
         } else if (action === 'recruiting') {
           // 募集中一覧への掲載可否。作成者だけが切り替えられる。
           // 非公開にしても、リンクを知っているログイン済みユーザーは担当できる。
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが募集設定を変更できます' });
           if (song.mode !== 'tsugihagi') return send(res, 400, { error: '募集設定はつぎはぎモードの曲だけ変更できます' });
-          db.prepare('UPDATE songs SET recruiting=? WHERE id=?').run(body.recruiting ? 1 : 0, song.id);
+          // 自動クローズ後の再開もここを通る。再開時点を最後の活動にして
+          // あらためて30日数え、自動クローズ表示も消す。手動で閉じた場合も
+          // 自動クローズとは区別するため recruiting_auto_closed_at は消す。
+          db.prepare(`UPDATE songs
+            SET recruiting=?, recruiting_auto_closed_at=NULL, last_activity_at=?
+            WHERE id=?`).run(body.recruiting ? 1 : 0, Date.now(), song.id);
         } else if (action === 'room') {
           // 部屋の雰囲気タグと一言の変更。作成者だけが、つぎはぎモードの曲で変更できる。
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが部屋のタグを変更できます' });
@@ -1197,11 +1530,13 @@ const server = http.createServer(async (req, res) => {
           if (vn.error) return send(res, 400, { error: vn.error });
           db.prepare('UPDATE songs SET room_tags=?, room_note=? WHERE id=?')
             .run(JSON.stringify(vt.tags), vn.note, song.id);
+          touchSongActivity(song.id);
         } else if (action === 'like') {
           if (rateLimited('like:' + token, 60, 10 * 60e3))
             return send(res, 429, { error: 'いいねが続いています。しばらく待ってから試してください' });
           if (!song.published) return send(res, 409, { error: '公開中の曲だけいいねできます' });
-          if (song.creator_token === token) return send(res, 409, { error: '自分の曲にはいいねできません' });
+          // 作成者・担当参加者は自分の曲にいいねできない（既存のいいねは消さずに残す）
+          if (isSongParticipant(song, token)) return send(res, 403, { error: '自分の曲にはいいねできません', code: 'own_song_like' });
           const has = db.prepare('SELECT 1 FROM likes WHERE song_id=? AND user_token=?').get(song.id, token);
           if (has) db.prepare('DELETE FROM likes WHERE song_id=? AND user_token=?').run(song.id, token);
           else {
@@ -1219,32 +1554,72 @@ const server = http.createServer(async (req, res) => {
           db.prepare('DELETE FROM songs WHERE id=?').run(song.id);
           return send(res, 200, { ok: true });
         } else if (action === 'bpm') {
-          if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが変更できます' });
-          if (song.official_demo)
-            return send(res, 409, { error: '公式デモに指定されている曲はテンポを変更できません', code: 'official_demo_protected' });
-          db.prepare('UPDATE songs SET bpm=? WHERE id=?').run(Math.min(200, Math.max(60, Number(body.bpm) || 120)), song.id);
+          // テンポ変更は、作っている途中の曲だけ部屋主ができる。
+          // 答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲は、
+          // 出来上がった曲としてテンポを固定する。答え合わせ等と競合しても
+          // 片方だけが成立するよう、条件付きUPDATEで原子的に判定する。
+          if (song.creator_token !== token) return send(res, 403, { error: '作成者だけがテンポを変更できます' });
+          const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
+          const bpmInfo = db.prepare(`UPDATE songs
+            SET bpm=?, last_activity_at=?
+            WHERE id=? AND creator_token=? AND revealed=0 AND published=0 AND official_demo=0`)
+            .run(bpm, Date.now(), song.id, token);
+          if (!bpmInfo.changes) {
+            const fresh = getSong(song.id);
+            if (fresh && fresh.official_demo)
+              return send(res, 409, { error: '公式デモに指定されている曲はテンポを変更できません', code: 'official_demo_protected' });
+            if (fresh && fresh.published)
+              return send(res, 409, { error: 'ギャラリー公開済みの曲はテンポを変更できません', code: 'already_published' });
+            if (fresh && fresh.revealed)
+              return send(res, 409, { error: '答え合わせ済みの曲はテンポを変更できません', code: 'already_revealed' });
+            return send(res, 409, { error: 'この曲はテンポを変更できません', code: 'bpm_locked' });
+          }
         } else if (action === 'reorder') {
-          // セクション構成の入れ替え。作成者だけが、答え合わせ前後どちらでも変更できる。
-          // 担当者・音符・コード進行はセクション行に付いたまま ord だけを更新するので、
-          // 秘匿（他人の音符を返さない仕組み）にも影響しない。
+          // セクション構成の入れ替え。作成者だけが変更できるが、他の参加者が
+          // 担当している曲や答え合わせ済みの曲では、作ったあとの構成を
+          // 勝手に変えられないようにする。他の参加者がいない間だけ変更できる。
+          // 担当が入るタイミングと重なっても片方だけが成立するよう、
+          // 判定と更新を1つのトランザクションで行う。
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが構成を変更できます' });
-          if (song.official_demo)
-            return send(res, 409, { error: '公式デモに指定されている曲は構成を変更できません', code: 'official_demo_protected' });
-          const secs = db.prepare('SELECT id FROM sections WHERE song_id=?').all(song.id);
           const ids = Array.isArray(body.sectionIds) ? body.sectionIds.map(x => String(x)) : [];
-          const valid = ids.length === secs.length
-            && new Set(ids).size === ids.length
-            && ids.every(id => secs.some(s => s.id === id));
-          if (!valid) return send(res, 400, { error: 'セクションの並びが正しくありません' });
-          const upd = db.prepare('UPDATE sections SET ord=? WHERE id=? AND song_id=?');
-          db.exec('BEGIN');
+          db.exec('BEGIN IMMEDIATE');
           try {
+            const current = db.prepare('SELECT revealed, official_demo FROM songs WHERE id=?').get(song.id);
+            if (!current) {
+              db.exec('ROLLBACK');
+              return send(res, 404, { error: '曲が見つかりません' });
+            }
+            if (current.official_demo) {
+              db.exec('ROLLBACK');
+              return send(res, 409, { error: '公式デモに指定されている曲は構成を変更できません', code: 'official_demo_protected' });
+            }
+            if (current.revealed) {
+              db.exec('ROLLBACK');
+              return send(res, 409, { error: '答え合わせ済みの曲は構成を変更できません', code: 'already_revealed' });
+            }
+            const hasOtherParticipants = db.prepare(`SELECT 1 FROM sections
+              WHERE song_id=? AND assignee_token IS NOT NULL AND assignee_token<>? LIMIT 1`)
+              .get(song.id, token);
+            if (hasOtherParticipants) {
+              db.exec('ROLLBACK');
+              return send(res, 409, { error: '他の参加者がいるため、構成を変更できません', code: 'has_participants' });
+            }
+            const secs = db.prepare('SELECT id FROM sections WHERE song_id=?').all(song.id);
+            const valid = ids.length === secs.length
+              && new Set(ids).size === ids.length
+              && ids.every(id => secs.some(s => s.id === id));
+            if (!valid) {
+              db.exec('ROLLBACK');
+              return send(res, 400, { error: 'セクションの並びが正しくありません' });
+            }
+            const upd = db.prepare('UPDATE sections SET ord=? WHERE id=? AND song_id=?');
             ids.forEach((id, i) => upd.run(i, id, song.id));
             db.exec('COMMIT');
           } catch (e) {
-            db.exec('ROLLBACK');
+            try { db.exec('ROLLBACK'); } catch {}
             throw e;
           }
+          touchSongActivity(song.id);
         } else if (action === 'report') {
           // ギャラリーの曲への通報。1人1曲1回まで、管理者が確認する
           if (!song.published) return send(res, 409, { error: '公開中の曲だけ通報できます' });
@@ -1294,4 +1669,11 @@ const server = http.createServer(async (req, res) => {
     send(res, 500, { error: 'server error' });
   }
 });
+// 空の部屋の自動クローズは、起動時と1時間ごとの定期処理でも行う。
+// 一覧・通知・曲詳細の取得時にも判定するため、定期処理の間隔を待たずに反映される。
+closeExpiredEmptyRooms();
+const emptyRoomTimer = setInterval(() => {
+  try { closeExpiredEmptyRooms(); } catch (e) { console.error(e); }
+}, 60 * 60e3);
+if (emptyRoomTimer.unref) emptyRoomTimer.unref();
 server.listen(PORT, HOST, () => console.log(`つぎはぎソング listening on http://${HOST}:${PORT}`));
