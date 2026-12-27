@@ -996,230 +996,6 @@ function playSections(sections, bpm, opts = {}) {
 </script>
 <script>
 'use strict';
-// ---------- デモソング ----------
-// 音符ごとの音色と♯を活かした公式デモ。主旋律・伴奏・装飾・ベース・ドラムを分けて鳴らす。
-// lead: [step, pitch, len, timbre, vol]（stepは8分音符単位、4小節=32step）
-function demoVoicing(chord) {
-  return [...new Set((CHORD_TONES[chord] || CHORD_TONES.C).map(p => {
-    while (p < 60) p += 12;
-    while (p > 71) p -= 12;
-    return p;
-  }))].sort((a, b) => a - b);
-}
-function demoSection(name, chords, opt) {
-  const melody = opt.lead.map(([step, pitch, len, timbre, vol]) =>
-    ({ step, pitch, len: len || 1, timbre: timbre || 'piano', vol: vol == null ? 0.22 : vol }));
-  const bass = [], drums = [];
-  const arpSteps = { pop:[0,2,4,6], popDense:[0,1,2,3,4,5,6,7], ballad:[0,3,6], balladChorus:[0,2,4,6], dance:[0,1,2,3,4,5,6,7], chip:[0,1,2,3,4,5,6,7], sparse:[0,4], jazz:[0,3,4,6] }[opt.arpStyle] || [];
-  const arpPattern = [0,1,2,1,0,1,2,1];
-  chords.forEach((chord, bar) => {
-    const base = bar * 8, tones = demoVoicing(chord), root = opt.bassRoots[bar];
-    const minor = chord.endsWith('m'), third = minor ? 3 : 4;
-    // 伴奏（コードトーンのアルペジオ）。主旋律と同音・同タイミングのものは省く。
-    if (opt.arpStyle === 'pad') { // コードトーンを小節いっぱい伸ばすパッド伴奏
-      tones.forEach(pitch => {
-        if (!melody.some(n => n.step === base && n.pitch === pitch)) {
-          melody.push({ step: base, pitch, len: 8, timbre: opt.arpTimbre, vol: opt.arpVol });
-        }
-      });
-    }
-    arpSteps.forEach((o, i) => {
-      const pitch = tones[arpPattern[i % arpPattern.length] % tones.length] + (opt.arpStyle === 'dance' ? 12 : 0);
-      if (!melody.some(n => n.step === base + o && n.pitch === pitch)) {
-        melody.push({ step: base + o, pitch, len: 1, timbre: opt.arpTimbre, vol: opt.arpVol });
-      }
-    });
-    // ベース
-    const nextRoot = opt.bassRoots[bar + 1];
-    const approach = nextRoot == null ? null : (nextRoot - 1 >= 36 ? nextRoot - 1 : nextRoot + 1);
-    const high = root + 12 <= 55 ? root + 12 : root + third;
-    if (opt.bassStyle === 'dance') {
-      for (let o = 0; o < 8; o++) {
-        bass.push({ step: base + o, pitch: o === 7 && approach != null ? approach : (o % 2 ? high : root),
-          len: 1, timbre: opt.bassTimbre, vol: 0.16 });
-      }
-    } else if (opt.bassStyle === 'walk') { // ジャズ風ウォーキング（4分音符で歩く）
-      bass.push({ step: base, pitch: root, len: 2, timbre: opt.bassTimbre, vol: 0.24 });
-      bass.push({ step: base + 2, pitch: root + third, len: 2, timbre: opt.bassTimbre, vol: 0.2 });
-      bass.push({ step: base + 4, pitch: root + 7, len: 2, timbre: opt.bassTimbre, vol: 0.2 });
-      bass.push({ step: base + 6, pitch: approach != null ? approach : root + 9, len: 2, timbre: opt.bassTimbre, vol: 0.18 });
-    } else if (opt.bassStyle === 'root8') { // 8bit風：ルートとオクターブの8分刻み
-      for (let o = 0; o < 8; o++) {
-        bass.push({ step: base + o, pitch: o % 2 ? high : root, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
-      }
-    } else if (opt.bassStyle === 'ballad') {
-      bass.push({ step: base, pitch: root, len: 4, timbre: opt.bassTimbre, vol: 0.22 });
-      bass.push({ step: base + 4, pitch: root + 7, len: opt.bassChorus ? 2 : 3, timbre: opt.bassTimbre, vol: 0.18 });
-      if (opt.bassChorus) bass.push({ step: base + 6, pitch: root + third, len: 2, timbre: opt.bassTimbre, vol: 0.16 });
-    } else { // pop
-      bass.push({ step: base, pitch: root, len: 2, timbre: opt.bassTimbre, vol: 0.24 });
-      bass.push({ step: base + 3, pitch: root + 7, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
-      bass.push({ step: base + 4, pitch: root, len: 1, timbre: opt.bassTimbre, vol: 0.22 });
-      bass.push({ step: base + 6, pitch: high, len: 1, timbre: opt.bassTimbre, vol: 0.18 });
-      if (approach != null) bass.push({ step: base + 7, pitch: approach, len: 1, timbre: opt.bassTimbre, vol: 0.16 });
-    }
-    // ドラム（最終小節はフィルに差し替え）
-    const pattern = (bar === chords.length - 1 && opt.fill) ? opt.fill : opt.drums;
-    pattern.forEach(([o, t]) => {
-      if (!drums.some(n => n.step === base + o && n.type === t)) drums.push({ step: base + o, type: t, kit: opt.kit || 'standard' });
-    });
-    // サビの頭だけクラッシュを一発（鳴らしすぎない）
-    if (name === 'サビ' && bar === 0 && !drums.some(n => n.step === base && n.type === 'crash')) {
-      drums.push({ step: base, type: 'crash', kit: opt.kit || 'standard' });
-    }
-  });
-  melody.sort((a, b) => a.step - b.step || a.pitch - b.pitch);
-  return { name, bars: chords.length, chords, notes: { melody, bass, drums, timbre: 'piano' } };
-}
-const POP_DRUMS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
-const POP_DRUMS_B = [[0,'kick'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'kick']];
-const POP_DRUMS_CHORUS = [[0,'kick'],[1,'hat'],[2,'hat'],[4,'snare'],[5,'hat'],[6,'hat'],[7,'kick']];
-const POP_FILL = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']];
-const BALLAD_DRUMS = [[0,'kick'],[4,'hat'],[6,'hat']];
-const BALLAD_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
-const DANCE_DRUMS = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'kick'],[6,'snare'],[7,'hat']];
-const DANCE_FILL = [[0,'kick'],[1,'hat'],[2,'kick'],[2,'snare'],[4,'snare'],[5,'tomHi'],[6,'tomLo'],[7,'snare']];
-const JAZZ_DRUMS = [[0,'hat'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'hat']];
-const JAZZ_DRUMS_B = [[0,'kick'],[2,'hat'],[3,'hat'],[4,'snare'],[6,'hat'],[7,'snare']];
-const TAIKO_DRUMS = [[0,'kick'],[3,'hat'],[4,'kick'],[6,'snare']];
-const TAIKO_DRUMS_CHORUS = [[0,'kick'],[2,'hat'],[3,'kick'],[4,'snare'],[6,'kick'],[7,'hat']];
-const CHIP_DRUMS = [[0,'kick'],[1,'hat'],[2,'snare'],[3,'hat'],[4,'kick'],[5,'hat'],[6,'snare'],[7,'hat']];
-const DEMOS = [
-  { title:'パッチワーク・パレード', desc:'王道ポップス（ピアノ伴奏＋シンセのサビ）', bpm:132, sections:[
-    demoSection('Aメロ', ['F','G','Em','Am'], {
-      bassRoots:[41,43,40,45], bassStyle:'pop', bassTimbre:'sine',
-      arpStyle:'pop', arpTimbre:'piano', arpVol:0.07, drums:POP_DRUMS, fill:POP_FILL,
-      lead:[[0,69,1,'piano'],[2,72,1,'piano'],[3,74,1,'piano'],[4,72,2,'piano'],[6,69,1,'square',0.08],
-        [8,71,1,'piano'],[10,74,1,'piano'],[11,78,1,'piano'],[12,79,2,'piano'],[15,76,1,'square',0.08],
-        [16,76,2,'piano'],[18,74,1,'piano'],[20,71,1,'piano'],[22,72,1,'piano'],[23,75,1,'piano'],
-        [24,76,2,'sine'],[27,72,1,'square',0.08],[28,71,1,'piano'],[30,69,2,'piano']] }),
-    demoSection('Bメロ', ['Dm','G','C','A'], {
-      bassRoots:[38,43,36,45], bassStyle:'pop', bassTimbre:'sine',
-      arpStyle:'pop', arpTimbre:'piano', arpVol:0.07, drums:POP_DRUMS_B, fill:POP_FILL,
-      lead:[[0,74,1,'sine'],[2,77,1,'sine'],[4,76,1,'sine'],[6,74,1,'sine'],
-        [8,74,1,'sine'],[10,79,2,'sine'],[12,78,1,'sine'],[14,76,1,'square',0.08],
-        [16,76,1,'sine'],[18,79,1,'sine'],[20,81,2,'sine'],[22,79,1,'sine'],
-        [24,76,1,'sine'],[26,73,1,'sine'],[28,74,1,'sine'],[30,76,2,'sine']] }),
-    demoSection('サビ', ['F','G','C','Am'], {
-      bassRoots:[41,43,36,45], bassStyle:'pop', bassTimbre:'saw',
-      arpStyle:'popDense', arpTimbre:'piano', arpVol:0.05, drums:POP_DRUMS_CHORUS, fill:POP_FILL,
-      lead:[[0,77,1,'saw'],[0,72,2,'square',0.07],[2,81,1,'saw'],[4,79,1,'saw'],[6,77,1,'saw'],
-        [8,79,2,'saw'],[8,74,2,'square',0.07],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],
-        [16,79,1,'saw'],[16,76,2,'square',0.07],[18,76,1,'saw'],[20,79,1,'saw'],[22,84,2,'saw'],
-        [24,81,1,'saw'],[24,76,2,'square',0.07],[26,79,1,'saw'],[28,81,4,'saw']] }),
-  ]},
-  { title:'夕凪のシグナル', desc:'夜のバラード（ストリングスのパッド＋やわらかな旋律）', bpm:84, sections:[
-    demoSection('Aメロ', ['Am','F','C','E'], {
-      bassRoots:[45,41,36,40], bassStyle:'ballad', bassTimbre:'sine',
-      arpStyle:'ballad', arpTimbre:'piano', arpVol:0.06, drums:BALLAD_DRUMS,
-      lead:[[0,69,3,'sine'],[4,72,3,'sine'],[8,69,2,'sine'],[12,72,4,'sine'],
-        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,68,3,'sine'],[28,71,4,'sine'],
-        [15,77,1,'epiano',0.06],[31,76,1,'epiano',0.06]] }),
-    demoSection('Bメロ', ['F','G','Em','E'], {
-      bassRoots:[41,43,40,40], bassStyle:'ballad', bassTimbre:'sine',
-      arpStyle:'pad', arpTimbre:'strings', arpVol:0.045, drums:BALLAD_DRUMS,
-      lead:[[0,77,3,'sine'],[4,76,2,'sine'],[6,74,2,'sine'],[8,74,2,'sine'],[12,78,2,'sine'],[14,79,2,'sine'],
-        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,2,'sine'],[24,80,4,'sine'],[28,71,4,'sine']] }),
-    demoSection('サビ', ['F','G','Em','Am'], {
-      bassRoots:[41,43,40,45], bassStyle:'ballad', bassTimbre:'sine', bassChorus:true,
-      arpStyle:'pad', arpTimbre:'strings', arpVol:0.05, drums:BALLAD_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi']],
-      lead:[[0,81,3,'sine'],[4,79,2,'sine'],[6,77,2,'sine'],
-        [8,79,4,'sine'],[12,78,2,'sine'],[14,76,2,'sine'],
-        [16,76,3,'sine'],[20,74,2,'sine'],[22,71,1,'sine'],[23,75,1,'sine'],
-        [24,76,2,'sine'],[27,72,1,'epiano',0.06],[28,69,4,'sine']] }),
-  ]},
-  { title:'ネオン・ステップ', desc:'ダンス（電子ドラム＋808サブベース）', bpm:140, sections:[
-    demoSection('Aメロ', ['Am','Am','F','E'], {
-      bassRoots:[45,45,41,40], bassStyle:'dance', bassTimbre:'saw', kit:'electronic',
-      arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
-      lead:[[0,69,1,'saw'],[1,69,1,'saw'],[2,72,1,'saw'],[3,75,1,'saw'],[4,76,2,'saw'],[6,74,1,'saw'],[7,72,1,'saw'],
-        [8,69,1,'saw'],[9,69,1,'saw'],[10,76,1,'saw'],[11,74,1,'saw'],[12,72,1,'saw'],[13,71,1,'saw'],[14,68,1,'saw'],[15,69,1,'saw'],
-        [16,77,1,'saw'],[18,76,1,'saw'],[20,72,1,'saw'],[22,74,1,'saw'],[24,80,1,'saw'],[26,76,1,'saw'],[28,75,1,'saw'],[29,76,3,'saw']] }),
-    demoSection('Bメロ', ['Dm','F','G','E'], {
-      bassRoots:[38,41,43,40], bassStyle:'dance', bassTimbre:'sub', kit:'electronic',
-      arpStyle:'dance', arpTimbre:'piano', arpVol:0.05, drums:DANCE_DRUMS, fill:DANCE_FILL,
-      lead:[[0,74,1,'square'],[1,77,1,'square'],[2,81,1,'square'],[3,79,1,'square'],[4,77,1,'square'],[5,76,1,'square'],[6,74,1,'square'],[7,73,1,'square'],
-        [8,77,1,'square'],[9,81,1,'square'],[10,84,1,'square'],[11,83,1,'square'],[12,81,1,'square'],[13,79,1,'square'],[14,77,1,'square'],[15,76,1,'square'],
-        [16,79,1,'square'],[18,83,1,'square'],[20,81,1,'square'],[22,78,1,'square'],[24,80,1,'square'],[26,83,1,'square'],[28,81,1,'square'],[29,80,1,'square'],[30,76,2,'square']] }),
-    demoSection('サビ', ['F','G','Am','Am'], {
-      bassRoots:[41,43,45,45], bassStyle:'dance', bassTimbre:'sub', kit:'electronic',
-      arpStyle:'dance', arpTimbre:'square', arpVol:0.04, drums:DANCE_DRUMS, fill:DANCE_FILL,
-      lead:[[0,81,1,'saw'],[0,77,2,'square',0.06],[2,84,1,'saw'],[4,81,1,'saw'],[6,79,1,'saw'],[7,77,1,'saw'],
-        [8,79,2,'saw'],[8,74,2,'square',0.06],[10,83,1,'saw'],[12,81,1,'saw'],[14,78,1,'saw'],[15,79,1,'saw'],
-        [16,81,1,'saw'],[16,76,2,'square',0.06],[18,79,1,'saw'],[20,76,1,'saw'],[21,73,1,'saw'],[22,74,1,'saw'],
-        [24,76,1,'saw'],[26,80,1,'saw'],[28,81,4,'saw']] }),
-  ]},
-  { title:'ピクセル・ダッシュ', desc:'8bitチップチューン（矩形波＋三角波ベース＋ノイズ）', bpm:150, sections:[
-    demoSection('Aメロ', ['C','G','Am','F'], {
-      bassRoots:[36,43,45,41], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
-      arpStyle:'chip', arpTimbre:'square', arpVol:0.035, drums:CHIP_DRUMS, fill:POP_FILL,
-      lead:[[0,72,1,'pulse'],[1,76,1,'pulse'],[2,79,1,'pulse'],[3,76,1,'pulse'],[4,81,1,'pulse'],[5,79,1,'pulse'],[6,76,1,'pulse'],[7,74,1,'noise',0.06],
-        [8,74,1,'pulse'],[9,79,1,'pulse'],[10,83,1,'pulse'],[11,79,1,'pulse'],[12,81,1,'pulse'],[13,79,1,'pulse'],[14,76,1,'pulse'],[15,74,1,'noise',0.06],
-        [16,76,1,'pulse'],[17,81,1,'pulse'],[18,84,1,'pulse'],[19,81,1,'pulse'],[20,79,1,'pulse'],[21,76,1,'pulse'],[22,74,1,'pulse'],[23,72,1,'pulse'],
-        [24,77,1,'pulse'],[25,81,1,'pulse'],[26,79,1,'pulse'],[27,76,1,'pulse'],[28,74,2,'pulse'],[30,72,2,'pulse']] }),
-    demoSection('Bメロ', ['Dm','G','C','A'], {
-      bassRoots:[38,43,36,45], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
-      arpStyle:'chip', arpTimbre:'pulse', arpVol:0.03, drums:CHIP_DRUMS, fill:POP_FILL,
-      lead:[[0,74,1,'square'],[2,77,1,'square'],[4,81,1,'square'],[6,77,1,'square'],
-        [8,79,1,'square'],[10,83,1,'square'],[12,81,1,'square'],[14,79,1,'noise',0.06],
-        [16,76,1,'square'],[18,79,1,'square'],[20,84,1,'square'],[22,79,1,'square'],
-        [24,73,1,'square'],[26,76,1,'square'],[28,81,2,'square'],[30,76,2,'square']] }),
-    demoSection('サビ', ['F','G','C','Am'], {
-      bassRoots:[41,43,36,45], bassStyle:'root8', bassTimbre:'tri8', kit:'electronic',
-      arpStyle:'chip', arpTimbre:'square', arpVol:0.035, drums:CHIP_DRUMS, fill:DANCE_FILL,
-      lead:[[0,77,1,'pulse'],[1,81,1,'pulse'],[2,84,2,'pulse'],[4,81,1,'pulse'],[5,79,1,'pulse'],[6,77,1,'pulse'],[7,76,1,'noise',0.06],
-        [8,79,1,'pulse'],[9,83,1,'pulse'],[10,84,2,'pulse'],[12,83,1,'pulse'],[13,81,1,'pulse'],[14,79,1,'pulse'],[15,78,1,'pulse'],
-        [16,79,1,'pulse'],[17,76,1,'pulse'],[18,79,1,'pulse'],[20,84,2,'pulse'],[22,81,1,'pulse'],[23,79,1,'pulse'],
-        [24,81,1,'pulse'],[25,79,1,'pulse'],[26,76,1,'pulse'],[27,74,1,'pulse'],[28,72,4,'pulse']] }),
-  ]},
-  { title:'桜の回廊', desc:'和風（琴風＋尺八風＋和太鼓）', bpm:96, sections:[
-    demoSection('Aメロ', ['Am','Am','F','E'], {
-      bassRoots:[45,45,41,40], bassStyle:'ballad', bassTimbre:'sine', kit:'taiko',
-      arpStyle:'sparse', arpTimbre:'koto', arpVol:0.09, drums:TAIKO_DRUMS,
-      lead:[[0,69,2,'koto'],[2,72,1,'koto'],[3,74,1,'koto'],[4,76,3,'koto'],[7,74,1,'koto'],
-        [8,72,2,'koto'],[10,69,1,'koto'],[12,71,3,'koto'],[15,68,1,'koto'],
-        [16,69,2,'koto'],[18,77,1,'koto'],[19,76,1,'koto'],[20,74,3,'koto'],[23,72,1,'koto'],
-        [24,71,2,'koto'],[26,68,1,'koto'],[28,69,4,'koto']] }),
-    demoSection('Bメロ', ['Dm','Am','F','E'], {
-      bassRoots:[38,45,41,40], bassStyle:'ballad', bassTimbre:'sine', kit:'taiko',
-      arpStyle:'sparse', arpTimbre:'koto', arpVol:0.08, drums:TAIKO_DRUMS,
-      lead:[[0,74,4,'shaku',0.16],[4,72,2,'shaku',0.16],[6,69,2,'shaku',0.16],
-        [8,69,4,'shaku',0.16],[12,72,2,'shaku',0.16],[14,74,2,'shaku',0.16],
-        [16,77,4,'shaku',0.16],[20,76,2,'shaku',0.16],[22,74,2,'shaku',0.16],
-        [24,71,4,'shaku',0.16],[28,68,4,'shaku',0.16]] }),
-    demoSection('サビ', ['F','G','Am','E'], {
-      bassRoots:[41,43,45,40], bassStyle:'pop', bassTimbre:'sine', kit:'taiko',
-      arpStyle:'pop', arpTimbre:'koto', arpVol:0.08, drums:TAIKO_DRUMS_CHORUS, fill:[[0,'kick'],[2,'hat'],[4,'kick'],[6,'tomHi'],[7,'tomLo']],
-      lead:[[0,77,2,'koto'],[2,81,1,'koto'],[3,79,1,'koto'],[4,76,3,'koto'],[7,74,1,'shaku',0.12],
-        [8,79,2,'koto'],[10,83,1,'koto'],[11,81,1,'koto'],[12,79,3,'koto'],[15,76,1,'koto'],
-        [16,81,2,'koto'],[18,84,1,'koto'],[19,81,1,'koto'],[20,76,3,'koto'],[23,74,1,'shaku',0.12],
-        [24,80,2,'koto'],[26,76,1,'koto'],[27,74,1,'koto'],[28,69,4,'koto']] }),
-  ]},
-  { title:'ミッドナイト・カフェ', desc:'ジャズ風（エレピ＋スラップベース＋オルガン）', bpm:112, sections:[
-    demoSection('Aメロ', ['Dm','G','C','A'], {
-      bassRoots:[38,43,36,45], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
-      arpStyle:'jazz', arpTimbre:'epiano', arpVol:0.07, drums:JAZZ_DRUMS, fill:[[0,'hat'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']],
-      lead:[[0,74,1,'epiano'],[1,77,1,'epiano'],[2,81,2,'epiano'],[4,79,1,'epiano'],[6,77,1,'epiano'],[7,76,1,'epiano'],
-        [8,74,1,'epiano'],[9,78,1,'epiano'],[10,79,2,'epiano'],[12,83,1,'epiano'],[14,81,1,'epiano'],
-        [16,79,1,'epiano'],[17,76,1,'epiano'],[18,74,2,'epiano'],[20,72,1,'epiano'],[22,71,1,'epiano'],
-        [24,73,1,'epiano'],[25,76,1,'epiano'],[26,81,2,'epiano'],[28,79,1,'epiano'],[30,76,2,'epiano']] }),
-    demoSection('Bメロ', ['Em','A','Dm','G'], {
-      bassRoots:[40,45,38,43], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
-      arpStyle:'pad', arpTimbre:'organ', arpVol:0.05, drums:JAZZ_DRUMS_B, fill:[[0,'kick'],[2,'hat'],[4,'snare'],[6,'tomHi'],[7,'tomLo']],
-      lead:[[0,76,2,'epiano'],[3,79,1,'epiano'],[4,83,2,'epiano'],[7,81,1,'epiano'],
-        [8,73,1,'epiano'],[10,76,1,'epiano'],[12,81,2,'epiano'],[14,79,1,'epiano'],[15,76,1,'epiano'],
-        [16,74,1,'epiano'],[18,77,1,'epiano'],[20,81,2,'epiano'],[22,79,1,'epiano'],
-        [24,78,1,'epiano'],[26,74,1,'epiano'],[28,71,2,'epiano'],[30,74,2,'epiano']] }),
-    demoSection('サビ', ['F','G','C','Am'], {
-      bassRoots:[41,43,36,45], bassStyle:'walk', bassTimbre:'slap', kit:'jazz',
-      arpStyle:'jazz', arpTimbre:'organ', arpVol:0.06, drums:JAZZ_DRUMS_B, fill:[[0,'kick'],[2,'snare'],[4,'snare'],[6,'tomHi'],[7,'tomLo']],
-      lead:[[0,77,1,'organ',0.16],[2,81,1,'organ',0.16],[3,84,1,'organ',0.16],[4,81,2,'organ',0.16],[6,79,1,'organ',0.16],
-        [8,79,1,'organ',0.16],[10,83,1,'organ',0.16],[12,81,2,'organ',0.16],[14,78,1,'organ',0.16],
-        [16,76,1,'organ',0.16],[18,79,1,'organ',0.16],[20,84,2,'organ',0.16],[22,81,1,'organ',0.16],
-        [24,81,1,'epiano'],[26,79,1,'epiano'],[28,76,1,'epiano'],[29,74,1,'epiano'],[30,72,2,'epiano']] }),
-  ]},
-];
-
 // ---------- 画面 ----------
 let songs = [];
 // 曲一覧はキャッシュして即表示し、古いときだけ裏側で取り直す。
@@ -1595,16 +1371,20 @@ window.backToSongList = async () => {
 function renderHome(opts = {}) {
   currentView = 'home';
   songListReturn = 'home'; setActiveNav('home');
-  const demo = DEMOS[0];
+  const demo = songs.filter(x => x.officialDemo && x.revealed)
+    .sort((a, b) => (a.officialDemoAt || a.createdAt) - (b.officialDemoAt || b.createdAt))[0];
   const current = currentSongs();
   const pastCount = myPastSongs().length;
   app.innerHTML = `
-  <div class="card" id="home-demo"><strong>🎧 公式デモ「${demo.title}」</strong>
-    <span class="small">${demo.desc}。こんな曲も作れちゃいます。</span>
-    ${playbackSectionsHtml('demo:0', demo.sections, i => `playDemo(0, ${i})`)}
-    <div class="row"><button class="primary" onclick="playDemo(0)">▶ 試聴する</button>
+  ${demo ? `<div class="card" id="home-demo"><strong>🎧 公式デモ「${escHtml(demo.title)}」</strong>
+    <span class="small">作曲：${escHtml(demo.creatorName)}。こんな曲も作れちゃいます。</span>
+    ${playbackSectionsHtml(`song:${demo.id}`, demo.sections, i => `playSongById('${demo.id}', ${i})`)}
+    <div class="row"><button class="primary" onclick="playSongById('${demo.id}')">▶ 試聴する</button>
     <button onclick="stopPlay()">■ 止める</button>
-    <button onclick="viewDemo()">デモ一覧へ</button></div></div>
+    <button onclick="viewDemo()">デモ一覧へ</button></div></div>`
+  : `<div class="card" id="home-demo"><strong>🎧 公式デモソング</strong>
+    <span class="small">公式デモは準備中です。完成したら、ここで聞けるようになります。</span>
+    <div class="row"><button onclick="viewDemo()">デモ一覧へ</button></div></div>`}
   ${me ? `<div class="card" id="new-song-form"><strong>新しい曲を作る</strong>
     <div class="row"><input id="new-title" placeholder="曲名" maxlength="60" aria-describedby="new-title-error" oninput="clearTitleError()">
     <select id="new-mode" onchange="document.getElementById('new-room').style.display=this.value==='tsugihagi'?'':'none'"><option value="tsugihagi">つぎはぎモード（1人1セクション）</option>
@@ -1932,19 +1712,11 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
   }
 }
 window.viewGallery = viewGallery;
-window.playDemo = (i, startIndex = 0) => {
-  const d = DEMOS[i];
-  if (d) startSectionPlayback(`demo:${i}`, d.sections, d.bpm, startIndex);
-};
-window.playDemoSectionOnly = (i, j) => {
-  const d = DEMOS[i];
-  if (d) startSectionPlayback(`demo:${i}`, d.sections, d.bpm, j, j + 1);
-};
 window.playSongSectionOnly = (id, j) => {
   const s = songs.find(x => x.id === id);
   if (s) startSectionPlayback(`song:${s.id}`, s.sections, s.bpm, j, j + 1);
 };
-// 管理者が公式デモに指定した曲も、組み込みデモと同じカード表示で並べる。
+// 管理者が公式デモに指定した曲（依頼して作ってもらった曲）をカード表示で並べる。
 // 作った人の名前をクレジットとして出し、ダウンロードボタンは出さない。
 function officialDemoCard(s) {
   return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
@@ -1977,18 +1749,15 @@ window.setOfficialDemo = async (sid, on, from) => {
 };
 function viewDemo(opts = {}) {
   stopPlay(); currentView = 'demo'; setActiveNav('demo');
-  // 管理者が指定した公式デモ（依頼曲）は指定が古い順に、組み込みデモのあとへ並べる
+  // デモ一覧には、管理者が公式デモに指定した曲（依頼曲）だけを指定が古い順に並べる
   const official = songs.filter(s => s.officialDemo && s.revealed)
     .sort((a, b) => (a.officialDemoAt || a.createdAt) - (b.officialDemoAt || b.createdAt));
-  app.innerHTML = `<h2 id="demo-heading">公式デモソング</h2>` + DEMOS.map((d, i) => `
-    <div class="card"><strong>${d.title}</strong><span class="small">${d.desc} ／ BPM ${d.bpm}</span>
-    ${playbackSectionsHtml(`demo:${i}`, d.sections, j => `playDemo(${i}, ${j})`)}
-    <div class="row"><button class="primary" onclick="playDemo(${i})">▶ 通して聞く</button>
-    <button onclick="stopPlay()">■ 止める</button></div>
-    ${d.sections.map((s, j) => `<div class="row"><span class="small">${s.name}</span>
-      ${s.chords.map(c => `<span class="chord">${c}</span>`).join('')}
-      <button onclick="playDemoSectionOnly(${i}, ${j})">このセクションだけ</button></div>`).join('')}
-    </div>`).join('') + official.map(officialDemoCard).join('');
+  app.innerHTML = `<h2 id="demo-heading">公式デモソング</h2>`
+    + (official.length ? official.map(officialDemoCard).join('')
+      : `<div class="card"><strong>公式デモは準備中です</strong>
+        <p class="small">まだ公式デモソングはありません。完成したら、ここに作曲者名と一緒に並びます。それまではギャラリーでみんなの完成曲を聞いてみてね。</p>
+        <div class="row"><button onclick="viewGallery('all','likes')">ギャラリーを見る</button>
+        <button onclick="viewHome()">ホームへ</button></div></div>`);
   if (!opts.preserveScroll) scrollToOptimal('#demo-heading');
   // 公式デモはサーバーの曲一覧から来るので、キャッシュが古ければ裏側で取り直す
   if (songsStale()) {
@@ -2074,7 +1843,7 @@ window.markNotificationsRead = async () => {
 function viewTutorial(opts = {}) {
   stopPlay(); currentView = 'tutorial'; setActiveNav(null);
   const steps = [
-    ['まずはデモを聞いてみよう', '「デモ」タブに公式デモがあります（組み込み6曲＋依頼して作ってもらった公式デモ）。王道ポップスから8bit、和風、ジャズ風まで。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
+    ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
     ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。担当をやめたくなったら、曲詳細の「担当から外れる」から外れられます（打ち込んだ音符は消えます）。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
@@ -2367,7 +2136,7 @@ window.openSong = async (id, opts = {}) => {
     <strong>🎧 公式デモ：${s.officialDemo ? '指定中（デモ一覧に表示中）' : '未指定'}</strong>
     <p class="small">${s.officialDemo
       ? '指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。解除するとデモ一覧から外れます。'
-      : '指定すると、組み込みデモと同じ表示でデモ一覧に作曲者名入りで並びます。指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。'}</p>
+      : '指定すると、デモ一覧に作曲者名入りで並びます。指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。'}</p>
     <div class="row"><button onclick="setOfficialDemo('${s.id}',${!s.officialDemo},'song')">${s.officialDemo ? '公式デモ指定を解除' : '公式デモに指定する'}</button>
     ${s.officialDemo ? '<button onclick="viewDemo()">デモ一覧で見る</button>' : ''}</div>
   </div>` : ''}
