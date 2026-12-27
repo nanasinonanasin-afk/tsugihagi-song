@@ -296,6 +296,7 @@ main{padding-top:16px}
 .badge.mine{background:linear-gradient(180deg,#ffe9a8,var(--yellow));border-color:#b97d10}
 .badge.unpublished{background:linear-gradient(180deg,#f4f4f4,#dedede);border-style:dashed;color:#555}
 .badge.room{background:linear-gradient(180deg,#fff3d6,#ffe0a3);border-color:#b97d10}
+.badge.official-demo{background:linear-gradient(180deg,#ffe9a8,var(--yellow));border-color:#b97d10}
 .badge.locked{background:linear-gradient(180deg,#e8e2ff,#cfc2ff);border:1px solid #7b61c9;font-weight:bold}
 /* ギャラリーの順位カード自体には色の縁や帯を付けず、通常カードと同じ
    茶色の枠とステッチだけにする。豪華さは順位バッジ自体で出し、
@@ -1258,7 +1259,7 @@ async function loadSongs(force = false) {
 }
 const songsStale = () => !songsLoadedAt || Date.now() - songsLoadedAt >= SONGS_TTL;
 function songsSignature() {
-  return songs.map(s => [s.id, s.likeCount, s.published ? 1 : 0, s.revealed ? 1 : 0, isCreatorHidden(s) ? 1 : 0,
+  return songs.map(s => [s.id, s.likeCount, s.published ? 1 : 0, s.revealed ? 1 : 0, s.officialDemo ? 1 : 0, isCreatorHidden(s) ? 1 : 0,
     s.sections.map(x => (x.assigneeName || '') + (x.done ? '1' : '0')).join(',')].join(':')).join('|');
 }
 // キャッシュで先に描画した画面を、裏側の再取得で中身が変わっていたときだけ描き直す
@@ -1272,8 +1273,10 @@ function modeBadge(s) { return `<span class="badge ${s.mode==='solo'?'blue':'gre
 // 自分が作成者か担当参加者の曲。サーバーも同じ条件で未公開曲を本人（参加者）にだけ返す
 const isMySong = s => !!(s.isCreator || s.isParticipant || s.sections.some(x => x.mine));
 const mySongBadge = s => isMySong(s) ? '<span class="badge mine">⭐ 自分の曲</span>' : '';
-const unpublishedBadge = s => s.revealed && !s.published
+const unpublishedBadge = s => s.revealed && !s.published && !s.officialDemo
   ? '<span class="badge unpublished">未公開（自分だけ）</span>' : '';
+const officialDemoBadge = s => s.officialDemo
+  ? '<span class="badge official-demo">🎧 公式デモ</span>' : '';
 const isRecruiting = s => s.mode === 'tsugihagi' && s.recruiting && !s.revealed
   && (s.openSectionCount ?? s.sections.filter(x => !x.assigneeName).length) > 0;
 const recruitingBadge = s => isRecruiting(s)
@@ -1403,7 +1406,7 @@ function songCard(s, inGallery, rank, rankLabel) {
   const mine = isMySong(s);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
-    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
     ${s.roomLocked
@@ -1420,7 +1423,7 @@ function songCard(s, inGallery, rank, rankLabel) {
         ? `<span class="small">❤️ ${s.likeCount}</span>`
         : `<button onclick="toggleLike('${s.id}', this)">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>
       <button onclick="reportSong('${s.id}')">🚩 通報</button>`) : ''}
-      ${inGallery && s.isCreator && s.revealed
+      ${inGallery && s.isCreator && s.revealed && !(s.officialDemo && s.published)
         ? `<button onclick="publishSongFromGallery('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
       ${hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), inGallery ? 'gallery' : 'home')}
     </div></div>`;
@@ -1511,7 +1514,7 @@ async function refreshAfterHiddenChange(context, action) {
   // 未公開の募集曲だけを自分の画面分から外す（通信が遅れても募集中に残さない）。
   if (action === 'hide') {
     for (const s of songs) if (isCreatorHidden(s)) s.creatorHidden = true;
-    songs = songs.filter(s => s.published || !isHiddenCreatorSong(s));
+    songs = songs.filter(s => s.published || s.officialDemo || !isHiddenCreatorSong(s));
   }
   await loadSongs(true);
   if (context === 'gallery') viewGallery(null, null, false, { preserveScroll: true });
@@ -1937,8 +1940,46 @@ window.playDemoSectionOnly = (i, j) => {
   const d = DEMOS[i];
   if (d) startSectionPlayback(`demo:${i}`, d.sections, d.bpm, j, j + 1);
 };
+window.playSongSectionOnly = (id, j) => {
+  const s = songs.find(x => x.id === id);
+  if (s) startSectionPlayback(`song:${s.id}`, s.sections, s.bpm, j, j + 1);
+};
+// 管理者が公式デモに指定した曲も、組み込みデモと同じカード表示で並べる。
+// 作った人の名前をクレジットとして出し、ダウンロードボタンは出さない。
+function officialDemoCard(s) {
+  return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
+    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)} ／ BPM ${s.bpm}</span>
+    ${playbackSectionsHtml(`song:${s.id}`, s.sections, j => `playSongById('${s.id}', ${j})`,
+      x => x.assigneeName ? `：${escHtml(x.assigneeName)}` : '')}
+    <div class="row"><button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button>
+    <button onclick="stopPlay()">■ 止める</button>
+    ${me && me.isAdmin ? `<button onclick="setOfficialDemo('${s.id}',false,'demo')">公式デモ指定を解除</button>` : ''}</div>
+    ${s.sections.map((sec, j) => `<div class="row"><span class="small">${escHtml(sec.name)}</span>
+      ${sec.chords.map(c => `<span class="chord">${escHtml(c)}</span>`).join('')}
+      <button onclick="playSongSectionOnly('${s.id}', ${j})">このセクションだけ</button></div>`).join('')}
+    </div>`;
+}
+window.setOfficialDemo = async (sid, on, from) => {
+  if (!confirm(on
+    ? 'この曲を公式デモに指定しますか？デモ一覧に作曲者名入りで並び、作成者は削除・ギャラリーから下げる・構成変更ができなくなります。'
+    : '公式デモ指定を解除しますか？デモ一覧から外れます。')) return;
+  const done = markBusy(lastPressedButton, '処理中…');
+  try {
+    upsertSong(await api(`/api/admin/songs/${sid}/official-demo`, { officialDemo: on }));
+    if (from === 'demo') {
+      viewDemo({ preserveScroll: true });
+      const card = document.querySelector(`[data-official-demo-card="${CSS.escape(sid)}"]`);
+      scrollToOptimal(card || '#demo-heading');
+    } else {
+      await openSong(sid, { scrollTarget: '#official-demo-admin' });
+    }
+  } catch(e) { done(); alert(e.message); }
+};
 function viewDemo(opts = {}) {
   stopPlay(); currentView = 'demo'; setActiveNav('demo');
+  // 管理者が指定した公式デモ（依頼曲）は指定が古い順に、組み込みデモのあとへ並べる
+  const official = songs.filter(s => s.officialDemo && s.revealed)
+    .sort((a, b) => (a.officialDemoAt || a.createdAt) - (b.officialDemoAt || b.createdAt));
   app.innerHTML = `<h2 id="demo-heading">公式デモソング</h2>` + DEMOS.map((d, i) => `
     <div class="card"><strong>${d.title}</strong><span class="small">${d.desc} ／ BPM ${d.bpm}</span>
     ${playbackSectionsHtml(`demo:${i}`, d.sections, j => `playDemo(${i}, ${j})`)}
@@ -1947,8 +1988,15 @@ function viewDemo(opts = {}) {
     ${d.sections.map((s, j) => `<div class="row"><span class="small">${s.name}</span>
       ${s.chords.map(c => `<span class="chord">${c}</span>`).join('')}
       <button onclick="playDemoSectionOnly(${i}, ${j})">このセクションだけ</button></div>`).join('')}
-    </div>`).join('');
+    </div>`).join('') + official.map(officialDemoCard).join('');
   if (!opts.preserveScroll) scrollToOptimal('#demo-heading');
+  // 公式デモはサーバーの曲一覧から来るので、キャッシュが古ければ裏側で取り直す
+  if (songsStale()) {
+    if (!songsLoadedAt) loadSongs().then(() => {
+      if (currentView === 'demo') viewDemo({ preserveScroll: true });
+    }).catch(() => {});
+    else refreshSongsInBackground('demo', () => viewDemo({ preserveScroll: true }));
+  }
 }
 window.viewDemo = viewDemo;
 function viewTerms(opts = {}) {
@@ -1965,6 +2013,7 @@ function viewTerms(opts = {}) {
   <p>・アカウントはメールアドレスとパスワードで管理します。パスワードは他人に教えないでください。なりすましや、他人のアカウントの無断使用は禁止です。</p>
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・「非表示」は、自分の画面の募集中一覧などでその人の募集が見えにくくなるだけの個人設定です。ギャラリーとランキングは全員共通で表示されます。非表示にされた人が募集や担当から外れることはなく、相手に非表示にしたことも伝わりません。問題のある曲は通報ボタンから知らせてください。</p>
+  <p>・運営が公式デモに指定した曲は、作曲者名とともにデモ一覧に表示されます。公式デモ指定中は、作成者が曲を削除したりギャラリーから下げたり構成を変更したりできません（解除は運営のみ）。公式デモは試聴専用で、作成者・担当参加者以外はダウンロードできません。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
   if (!opts.preserveScroll) scrollToOptimal('#terms-card');
 }
@@ -2025,7 +2074,7 @@ window.markNotificationsRead = async () => {
 function viewTutorial(opts = {}) {
   stopPlay(); currentView = 'tutorial'; setActiveNav(null);
   const steps = [
-    ['まずはデモを聞いてみよう', '「デモ」タブに公式デモが6曲あります。王道ポップスから8bit、和風、ジャズ風まで。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
+    ['まずはデモを聞いてみよう', '「デモ」タブに公式デモがあります（組み込み6曲＋依頼して作ってもらった公式デモ）。王道ポップスから8bit、和風、ジャズ風まで。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
     ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。担当をやめたくなったら、曲詳細の「担当から外れる」から外れられます（打ち込んだ音符は消えます）。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
@@ -2278,7 +2327,7 @@ window.openSong = async (id, opts = {}) => {
   const doneCount = s.sections.filter(x => x.assigneeName && x.done).length;
   const myUnfinished = s.sections.filter(x => x.mine && !x.done);
   app.innerHTML = `
-  <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
+  <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
   <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
@@ -2314,11 +2363,19 @@ window.openSong = async (id, opts = {}) => {
     <div class="row"><input id="edit-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" value="${escHtml(s.roomNote || '')}" style="flex:1;min-width:220px">
     <button onclick="saveRoom('${s.id}')">部屋の雰囲気を保存</button></div>
   </div>` : ''}
-  ${s.isCreator && s.sections.length > 1 ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）</p>' : ''}
+  ${me && me.isAdmin && s.revealed ? `<div class="card" id="official-demo-admin">
+    <strong>🎧 公式デモ：${s.officialDemo ? '指定中（デモ一覧に表示中）' : '未指定'}</strong>
+    <p class="small">${s.officialDemo
+      ? '指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。解除するとデモ一覧から外れます。'
+      : '指定すると、組み込みデモと同じ表示でデモ一覧に作曲者名入りで並びます。指定中は作成者が削除・ギャラリーから下げる・構成変更をできません。'}</p>
+    <div class="row"><button onclick="setOfficialDemo('${s.id}',${!s.officialDemo},'song')">${s.officialDemo ? '公式デモ指定を解除' : '公式デモに指定する'}</button>
+    ${s.officialDemo ? '<button onclick="viewDemo()">デモ一覧で見る</button>' : ''}</div>
+  </div>` : ''}
+  ${s.isCreator && s.sections.length > 1 && !s.officialDemo ? '<p class="small">構成の入れ替え：各セクションの ↑ ↓ ボタンで順番を変えられます（担当・音符・コード進行はセクションについて移動します）</p>' : ''}
   ${s.sections.map((sec, idx) => `<div class="card section-card" data-section-card="${sec.id}">
     <div class="section-head"><strong class="section-title">${idx + 1}. ${escHtml(sec.name)}</strong>
     <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec, s.revealed)) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
-    ${s.isCreator && s.sections.length > 1 ? `<div class="section-move">
+    ${s.isCreator && s.sections.length > 1 && !s.officialDemo ? `<div class="section-move">
       <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
     </div>` : ''}
@@ -2340,8 +2397,9 @@ window.openSong = async (id, opts = {}) => {
     ${s.canDownload ? `<button onclick="downloadSong('${s.id}','wav')">⬇ WAVダウンロード</button>
       <button onclick="downloadSong('${s.id}','midi')">⬇ MIDIダウンロード</button>
       <span class="small">${s.mode === 'solo' ? 'ダウンロードは作成者だけができます' : 'ダウンロードは作成者と担当参加者だけができます'}</span>` : ''}
-    ${s.isCreator && s.revealed ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
-    ${s.isCreator ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
+    ${s.isCreator && s.revealed && !(s.officialDemo && s.published) ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${s.isCreator && !s.officialDemo ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
+    ${s.officialDemo ? '<span class="small">🎧 公式デモ指定中です。削除・ギャラリーから下げる・構成変更はできません（解除は管理者のみ）。</span>' : ''}
     ${!s.isCreator ? hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), 'song') : ''}
   </div></div>`;
   // 曲作成直後は画面上部（曲名あたり）へ、一覧から開いたときは曲名の見出しへ、

@@ -89,6 +89,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS room_access (
 // 全員共通で表示し、相手の権限・曲の公開状態・募集やマッチングには
 // 一切影響せず、相手に非表示にしたことも分からない。
 // （作業が遅い／下手といった理由で誰かが孤立しないようにするため）
+// 既存DBへのマイグレーション：公式デモ指定。
+// 依頼した作曲者に公開版で作ってもらった曲を、管理者が公式デモに指定して
+// デモ一覧に並べるための列。既存曲は未指定（0）として扱う。
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official_demo')) {
+  db.exec('ALTER TABLE songs ADD COLUMN official_demo INTEGER NOT NULL DEFAULT 0');
+}
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official_demo_at')) {
+  db.exec('ALTER TABLE songs ADD COLUMN official_demo_at INTEGER');
+}
 db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
   user_token TEXT NOT NULL, hidden_user_token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -190,7 +199,7 @@ function hasRoomAccess(song, token) {
     .get(song.id, token);
 }
 function isRoomLocked(song, token, sections) {
-  return !!song.room_password_hash && !song.published
+  return !!song.room_password_hash && !song.published && !song.official_demo
     && !isSongParticipant(song, token, sections) && !hasRoomAccess(song, token);
 }
 const ROOM_PASSWORD_MIN = 4;
@@ -255,6 +264,10 @@ function songView(song, token, ranks, hiddenSet) {
     rankMode: rank ? rank.rankMode : null,
     publishedCountMode: rank ? rank.publishedCountMode : null,
     revealed: !!song.revealed, published: !!song.published,
+    // 公式デモ指定（管理者のみ変更可）。指定中はデモ一覧に並び、
+    // 作成者が削除・ギャラリー非公開・構成変更をして消すことはできない。
+    officialDemo: !!song.official_demo,
+    officialDemoAt: song.official_demo ? (song.official_demo_at || null) : null,
     // 募集公開設定。実際に募集中一覧へ出るのは、つぎはぎモード・未答え合わせ・
     // 未担当セクションあり、の条件も満たした曲だけ（下の isRecruitingSong）。
     recruiting: song.recruiting === undefined ? true : !!song.recruiting,
@@ -807,16 +820,17 @@ const server = http.createServer(async (req, res) => {
               WHERE (s.creator_token=?
                  OR EXISTS (SELECT 1 FROM sections x WHERE x.song_id=s.id AND x.assignee_token=?)
                  OR s.published=1
+                 OR s.official_demo=1
                  OR (${RECRUITING_WHERE}))
                 AND NOT (
-                  s.published=0
+                  s.published=0 AND s.official_demo=0
                   AND EXISTS (SELECT 1 FROM hidden_users h
                     WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
                   AND s.creator_token<>?
                   AND NOT EXISTS (SELECT 1 FROM sections p
                     WHERE p.song_id=s.id AND p.assignee_token=?))
               ORDER BY s.created_at DESC`).all(token, token, token, token, token)
-          : db.prepare('SELECT * FROM songs WHERE published=1 ORDER BY created_at DESC').all();
+          : db.prepare('SELECT * FROM songs WHERE published=1 OR official_demo=1 ORDER BY created_at DESC').all();
         return send(res, 200, songViews(songs, token));
       }
       if (url.pathname === '/api/recruiting' && req.method === 'GET') {
@@ -848,9 +862,9 @@ const server = http.createServer(async (req, res) => {
       if (singleSongMatch && req.method === 'GET') {
         const song = getSong(singleSongMatch[1]);
         if (!song) return send(res, 404, { error: 'not found' });
-        if (!user && !song.published)
+        if (!user && !song.published && !song.official_demo)
           return send(res, 401, { error: 'ログインが必要です', code: 'auth_required' });
-        if (song.revealed && !song.published) {
+        if (song.revealed && !song.published && !song.official_demo) {
           if (!isSongParticipant(song, token)) return send(res, 404, { error: 'not found' });
         }
         if (isRoomLocked(song, token)) {
@@ -983,19 +997,42 @@ const server = http.createServer(async (req, res) => {
           }
           return send(res, 200, [...bySong.values()]);
         }
-        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|delete|dismiss-reports)$/);
+        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|delete|dismiss-reports|official-demo)$/);
         if (am && req.method === 'POST') {
           const song = getSong(am[1]);
           if (!song && am[2] !== 'dismiss-reports') return send(res, 404, { error: 'not found' });
-          if (am[2] === 'unpublish') {
-            db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
-          } else if (am[2] === 'delete') {
-            db.prepare('DELETE FROM reports WHERE song_id=?').run(song.id);
-            db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
-            db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
-            db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
-            db.prepare('DELETE FROM songs WHERE id=?').run(song.id);
-            return send(res, 200, { ok: true });
+          if (am[2] === 'official-demo') {
+            // 公式デモの指定・解除は管理者だけ（この分岐自体が管理者チェック済み）。
+            // 完成・答え合わせ済みの曲だけ指定できる。
+            if (body.officialDemo) {
+              const secs = db.prepare('SELECT assignee_token, done FROM sections WHERE song_id=?').all(song.id);
+              if (!song.revealed || !secs.length || !secs.every(x => x.assignee_token && x.done))
+                return send(res, 409, { error: '完成・答え合わせ済みの曲だけ公式デモに指定できます', code: 'official_demo_not_ready' });
+              if (!song.official_demo) {
+                db.prepare('UPDATE songs SET official_demo=1, official_demo_at=? WHERE id=?').run(Date.now(), song.id);
+                notify([song.creator_token], 'official_demo', song.id,
+                  `「${song.title}」が公式デモに指定されました。デモ一覧に並びます`, token);
+              }
+            } else if (song.official_demo) {
+              db.prepare('UPDATE songs SET official_demo=0, official_demo_at=NULL WHERE id=?').run(song.id);
+              notify([song.creator_token], 'official_demo', song.id,
+                `「${song.title}」の公式デモ指定が解除されました`, token);
+            }
+          } else if (am[2] === 'unpublish' || am[2] === 'delete') {
+            // 公式デモ指定中は、管理者でも先に指定を解除しないと消せない
+            // （誤操作でデモが消えるのを防ぐ。権利侵害等は解除してから対応する）
+            if (song.official_demo)
+              return send(res, 409, { error: '公式デモに指定されている曲です。先に公式デモ指定を解除してください', code: 'official_demo_protected' });
+            if (am[2] === 'unpublish') {
+              db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
+            } else {
+              db.prepare('DELETE FROM reports WHERE song_id=?').run(song.id);
+              db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
+              db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
+              db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
+              db.prepare('DELETE FROM songs WHERE id=?').run(song.id);
+              return send(res, 200, { ok: true });
+            }
           } else {
             db.prepare('DELETE FROM reports WHERE song_id=?').run(am[1]);
             return send(res, 200, { ok: true });
@@ -1102,6 +1139,8 @@ const server = http.createServer(async (req, res) => {
             `「${song.title}」が答え合わせされました。通して聞いてみよう`, token);
         } else if (action === 'publish') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが公開できます' });
+          if (!body.published && song.official_demo)
+            return send(res, 409, { error: '公式デモに指定されている曲はギャラリーから下げられません。管理者に公式デモ指定の解除を依頼してください', code: 'official_demo_protected' });
           if (body.published && !song.revealed) return send(res, 409, { error: '答え合わせ済みの曲だけ公開できます' });
           if (body.published) {
             // 新たに公開したときだけ公開日時を更新（再公開で新着に上がる）
@@ -1139,6 +1178,8 @@ const server = http.createServer(async (req, res) => {
           }
         } else if (action === 'delete') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが削除できます' });
+          if (song.official_demo)
+            return send(res, 409, { error: '公式デモに指定されている曲は削除できません。管理者に公式デモ指定の解除を依頼してください', code: 'official_demo_protected' });
           db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
@@ -1146,12 +1187,16 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { ok: true });
         } else if (action === 'bpm') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが変更できます' });
+          if (song.official_demo)
+            return send(res, 409, { error: '公式デモに指定されている曲はテンポを変更できません', code: 'official_demo_protected' });
           db.prepare('UPDATE songs SET bpm=? WHERE id=?').run(Math.min(200, Math.max(60, Number(body.bpm) || 120)), song.id);
         } else if (action === 'reorder') {
           // セクション構成の入れ替え。作成者だけが、答え合わせ前後どちらでも変更できる。
           // 担当者・音符・コード進行はセクション行に付いたまま ord だけを更新するので、
           // 秘匿（他人の音符を返さない仕組み）にも影響しない。
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが構成を変更できます' });
+          if (song.official_demo)
+            return send(res, 409, { error: '公式デモに指定されている曲は構成を変更できません', code: 'official_demo_protected' });
           const secs = db.prepare('SELECT id FROM sections WHERE song_id=?').all(song.id);
           const ids = Array.isArray(body.sectionIds) ? body.sectionIds.map(x => String(x)) : [];
           const valid = ids.length === secs.length
@@ -1186,6 +1231,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { ok: true, already: info.changes === 0 });
         } else if (action === 'download') {
           // ダウンロード用データの取得。答え合わせ済みで、作成者か担当参加者のときだけ返す。
+          // 公式デモも同じで、他の人はダウンロードできない（作成者・担当参加者は従来どおり）。
           // ギャラリーで他人の曲を聞くための音符データは従来どおり返るが、
           // ダウンロード手段（このエンドポイントとUI）は関係者以外には提供しない。
           if (!song.revealed) return send(res, 409, { error: '答え合わせ済みの曲だけダウンロードできます' });
