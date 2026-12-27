@@ -2059,11 +2059,18 @@ window.openSong = async (id, opts = {}) => {
   currentView = 'song';
   currentSong = s;
   const allDone = s.sections.every(x => x.assigneeName && x.done);
+  const doneCount = s.sections.filter(x => x.assigneeName && x.done).length;
+  const myUnfinished = s.sections.filter(x => x.mine && !x.done);
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}</div>
   <p class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
+  ${!s.revealed ? `<div class="card" id="song-progress">
+    <div class="row" aria-hidden="true" style="flex-wrap:nowrap">${s.sections.map(sec => `<span style="flex:1;height:12px;border-radius:var(--radius-pill);background:${sec.assigneeName && sec.done ? '#19b37b' : '#e3d3b8'}"></span>`).join('')}</div>
+    <p style="margin:8px 0 0">${allDone ? `全部のセクションが完成しました（${doneCount}/${s.sections.length} 完成）` : `答え合わせまであと ${s.sections.length - doneCount} セクション（${doneCount}/${s.sections.length} 完成）`}</p>
+    ${myUnfinished.length ? `<p class="small" style="margin:6px 0 0">あなたの担当「${myUnfinished.map(sec => escHtml(sec.name)).join('・')}」が未完成です。下のセクションカードから選んで作曲してください。</p>` : ''}
+  </div>` : ''}
   ${s.revealed ? playbackSectionsHtml(`song:${s.id}`, s.sections,
       i => `playSongById('${s.id}', ${i})`,
       x => x.assigneeName ? `：${x.assigneeName}` : '') : ''}
