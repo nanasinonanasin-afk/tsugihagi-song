@@ -84,9 +84,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS room_access (
   user_token TEXT NOT NULL, created_at INTEGER NOT NULL,
   PRIMARY KEY (song_id, user_token)
 )`);
-// 「非表示」機能：ブロックではなく、自分の画面でその人の曲・募集を
-// 見えにくくするだけの個人設定。相手の権限・曲の公開状態・募集や
-// マッチングには一切影響せず、相手に非表示にしたことも分からない。
+// 「非表示」機能：ブロックではなく、自分の画面の募集中一覧などで
+// その人の募集を見えにくくするだけの個人設定。ギャラリーとランキングは
+// 全員共通で表示し、相手の権限・曲の公開状態・募集やマッチングには
+// 一切影響せず、相手に非表示にしたことも分からない。
 // （作業が遅い／下手といった理由で誰かが孤立しないようにするため）
 db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
   user_token TEXT NOT NULL, hidden_user_token TEXT NOT NULL,
@@ -797,8 +798,10 @@ const server = http.createServer(async (req, res) => {
         // ログイン時は、自分の曲（今作ってる曲＋答え合わせ済みの過去曲。未公開分も含む）と
         // 公開曲・募集中の曲を返す。過去曲はギャラリーの「自分の曲」で表示する。
         // 他人の未公開の過去曲はこの条件に入らないので、他人には見えない。
-        // 非表示中の人の曲は自分の画面の一覧から外す。ただし自分が作成者・
-        // 担当参加者の曲は作業に必要なので残す（マッチングや担当には影響しない）。
+        // 非表示中の人の未公開曲・募集は自分の画面の一覧から外す。ただし
+        // 公開曲はギャラリー／ランキングを全員共通にするため必ず残し、
+        // 自分が作成者・担当参加者の曲も作業に必要なので残す
+        // （マッチングや担当には影響しない）。
         const songs = user
           ? db.prepare(`SELECT s.* FROM songs s
               WHERE (s.creator_token=?
@@ -806,7 +809,8 @@ const server = http.createServer(async (req, res) => {
                  OR s.published=1
                  OR (${RECRUITING_WHERE}))
                 AND NOT (
-                  EXISTS (SELECT 1 FROM hidden_users h
+                  s.published=0
+                  AND EXISTS (SELECT 1 FROM hidden_users h
                     WHERE h.user_token=? AND h.hidden_user_token=s.creator_token)
                   AND s.creator_token<>?
                   AND NOT EXISTS (SELECT 1 FROM sections p
