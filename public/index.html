@@ -102,7 +102,7 @@ table.seq td.cell.note.t-hat{background:#ffd166}
 table.seq td.cell.note.t-tomHi{background:#7ed491}
 table.seq td.cell.note.t-tomLo{background:#2ea86a}
 table.seq td.cell.note.t-crash{background:#c77dff}
-.timbre-btn{border-width:3px}
+.timbre-btn{border-width:3px;white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
 .timbre-btn[data-timbre-btn="organ"],.timbre-btn[data-timbre-btn="wood"]{color:#fff}
 .timbre-btn[data-kit-btn="standard"]{background:#fff3d6}
 .timbre-btn[data-kit-btn="electronic"]{background:#3a2e2a;color:#fff;border-color:#3a2e2a}
@@ -220,12 +220,49 @@ a.x-share{display:inline-flex;align-items:center;justify-content:center;min-heig
 a.x-share:hover{filter:brightness(1.15);transform:translateY(-1px)}
 a.x-share:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.45),inset 0 2px 5px rgba(0,0,0,.35)}
 button.copy-share{min-height:48px}
+/* 曲作成のモード／コード進行はスマホ標準の選択UI（前へ・次へが出て紛らわしい）を使わず、
+   押して選ぶボタンにする。選択中は不透明で文字が読める表示にする。
+   名前と補足（コード列など）は意図した2行に分け、各行は折り返さない。
+   チェックは名前と同じ行に固定し、「✓ 6小節」のように割れないようにする */
+.choice-group{display:grid;gap:8px;align-items:stretch}
+.choice-group-mode{flex:2 1 340px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.choice-group-preset{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+button.choice-btn{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-width:0;min-height:56px;padding:7px 12px 9px;line-height:1.25;text-align:center;
+  white-space:nowrap;overflow-wrap:normal;word-break:keep-all;
+}
+.choice-main,.choice-sub{display:block;max-width:100%;white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
+.choice-main{font-weight:900}
+/* チェック分の幅を未選択時も確保し、選択で文字位置がずれたり折り返したりしない */
+.choice-main::before{content:"✓ ";visibility:hidden}
+button.choice-btn.on .choice-main::before{visibility:visible}
+.choice-sub{font-size:12.5px;font-weight:700;color:#7a5c42}
+button.choice-btn.on{color:var(--ink);background:linear-gradient(180deg,#ffe9a8,var(--yellow));border-color:#b97d10}
+button.choice-btn.on .choice-sub{color:#6b4a12}
+@media (max-width:640px){
+  .choice-group-mode{flex-basis:100%}
+  .choice-group-preset{grid-template-columns:repeat(2,minmax(0,1fr))}
+  button.choice-btn{min-height:58px;padding-inline:8px}
+  .choice-main{font-size:15px}
+  .choice-sub{font-size:12px}
+}
+@media (max-width:380px){
+  button.choice-btn{padding-inline:6px}
+  .choice-main{font-size:13.5px}
+  .choice-sub{font-size:11px;letter-spacing:-.02em}
+}
+@media (max-width:340px){
+  /* ごく狭い画面ではコード進行を1列にして、コード列まで1行に収める */
+  .choice-group-preset{grid-template-columns:minmax(0,1fr)}
+}
 /* 曲カードの操作行は高さをそろえる（ハート数だけ小さく見えないように） */
 .card .row>button,.card .row>a.x-share{min-height:48px}
 .like-count{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 17px;color:var(--ink);background:linear-gradient(180deg,#fffdf8,#ffe9d2);border:3px solid var(--brown);border-radius:var(--radius-pill);box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--brown),0 7px 12px rgba(107,63,34,.16);font-weight:700;line-height:1.25;white-space:nowrap}
 button.like-count{white-space:nowrap}
 /* 自分の曲のハートは押せない表示。高さは他ボタンとそろえ、色と影を落として押せないことが分かるようにする */
-.like-count.own{color:#9a8871;background:linear-gradient(180deg,#fbf6ec,#f1e6d2);border-color:#c9b294;box-shadow:inset 0 2px 0 rgba(255,255,255,.8);cursor:default}
+.like-count.own{color:#9a8871;background:linear-gradient(180deg,#fbf6ec,#f1e6d2);border-color:#c9b294;box-shadow:inset 0 2px 0 rgba(255,255,255,.8);cursor:default;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;pointer-events:none}
+.like-count.own:hover,.like-count.own:active,.like-count.own:focus{transform:none;filter:none;box-shadow:inset 0 2px 0 rgba(255,255,255,.8)}
 .share-copy-status{font-weight:700}
 .share-copy-status.ok{color:#2e7d32}
 .share-copy-status.error{color:#b3261e}
@@ -1430,7 +1467,7 @@ function songCard(s, inGallery, rank, rankLabel) {
       <button onclick="openSong('${s.id}', { scrollToHeading: true })">${s.roomLocked ? '🔒 パスワードを入れて入る' : '開く'}</button>
       ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
       ${inGallery && (s.published || (mine && s.revealed)) ? (mine
-        ? `<span class="like-count own" title="自分の曲にはいいねできません" aria-label="いいね ${s.likeCount}件（自分の曲）">♥ ${s.likeCount} 自分の曲</span>`
+        ? `<span class="like-count own" aria-label="いいね ${s.likeCount}件（自分の曲）">♥ ${s.likeCount} 自分の曲</span>`
         : `<button class="like-count" onclick="toggleLike('${s.id}', this)" aria-label="いいね">${s.liked ? '❤️' : '🤍'} ${s.likeCount}</button>
       <button onclick="reportSong('${s.id}')">🚩 通報</button>`) : ''}
       ${inGallery && s.isCreator && s.revealed && !(s.officialDemo && s.published)
@@ -1616,12 +1653,30 @@ function progressionNameOf(s) {
   }
   return 'カスタム進行';
 }
-window.updatePresetLabel = () => {
-  const select = $('#new-preset');
+// 曲作成フォームの選択状態。スマホ標準のselectは「前へ／次へ」が出て
+// 押しても反応しないように見えるため、ボタンで選ぶ形にしている。
+let newSongMode = 'tsugihagi';
+let newSongPreset = '王道進行';
+window.selectNewMode = mode => {
+  newSongMode = mode;
+  document.querySelectorAll('[data-new-mode]').forEach(b => {
+    const on = b.dataset.newMode === mode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const room = document.getElementById('new-room');
+  if (room) room.style.display = mode === 'tsugihagi' ? '' : 'none';
+};
+window.selectNewPreset = name => {
+  if (!PRESETS[name]) return;
+  newSongPreset = name;
+  document.querySelectorAll('[data-new-preset]').forEach(b => {
+    const on = b.dataset.newPreset === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   const label = $('#new-preset-label');
-  if (!select || !label) return;
-  const name = select.value;
-  label.textContent = `選択中：${name}（${(PRESETS[name] || []).join(' ')}）`;
+  if (label) label.textContent = `選択中：${name}（${PRESETS[name].join(' ')}）`;
 };
 const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
 
@@ -1670,17 +1725,18 @@ function renderHome(opts = {}) {
     <div class="row"><button onclick="viewDemo()">デモ一覧へ</button></div></div>`}
   ${me ? `<div class="card" id="new-song-form"><strong>新しい曲を作る</strong>
     <div class="row"><input id="new-title" placeholder="曲名" maxlength="60" aria-describedby="new-title-error" oninput="clearTitleError()">
-    <select id="new-mode" onchange="document.getElementById('new-room').style.display=this.value==='tsugihagi'?'':'none'"><option value="tsugihagi">つぎはぎモード（1人1セクション）</option>
-    <option value="solo">ソロモード（一人で全部）</option></select>
+    <span class="choice-group choice-group-mode" role="group" aria-label="モード">
+    <button type="button" class="choice-btn${newSongMode === 'tsugihagi' ? ' on' : ''}" data-new-mode="tsugihagi" aria-pressed="${newSongMode === 'tsugihagi'}" onclick="selectNewMode('tsugihagi')"><span class="choice-main">つぎはぎモード</span><span class="choice-sub">1人1セクション</span></button>
+    <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
     <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
-    <div class="row"><label class="small">コード進行
-    <select id="new-preset" onchange="updatePresetLabel()">${Object.entries(PRESETS).map(([name, chords]) => `<option value="${name}">${name}（${chords.join(' ')}）</option>`).join('')}</select></label>
-    <span class="small" id="new-preset-label" role="status">選択中：王道進行（F G Em Am）</span>
+    <div class="row"><span class="small">コード進行（押して選んでね）</span>
+    <span class="choice-group choice-group-preset" role="group" aria-label="コード進行">${Object.entries(PRESETS).map(([name, chords]) => `<button type="button" class="choice-btn${newSongPreset === name ? ' on' : ''}" data-new-preset="${name}" aria-pressed="${newSongPreset === name}" onclick="selectNewPreset('${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${chords.join(' ')}</span></button>`).join('')}</span>
+    <span class="small" id="new-preset-label" role="status">選択中：${newSongPreset}（${PRESETS[newSongPreset].join(' ')}）</span>
     <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションに選んだ進行を繰り返し適用）</span></div>
     <div class="row"><label class="small"><input id="new-recruiting" type="checkbox" checked>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
-    <div id="new-room">
+    <div id="new-room"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}>
       <div class="row"><span class="small">部屋の雰囲気（つぎはぎモード用・最大3つまで）</span></div>
       <div class="row">${roomTagCheckboxes('new', [])}</div>
       <div class="row"><input id="new-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
@@ -1776,12 +1832,12 @@ window.createSong = async () => {
   if (creatingSong) return;
   const title = $('#new-title').value.trim();
   if (!title) return showTitleError('曲名を入力してください');
-  const progressionName = $('#new-preset').value;
+  const progressionName = newSongPreset;
   const preset = PRESETS[progressionName];
   const chords4 = [0,1,2,3].map(i => preset[i % preset.length]);
   const roomTags = pickedRoomTags('new');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#new-room'); return; }
-  const roomPassword = $('#new-mode').value === 'tsugihagi' ? $('#new-room-password').value : '';
+  const roomPassword = newSongMode === 'tsugihagi' ? $('#new-room-password').value : '';
   if (roomPassword && [...roomPassword].length < 4)
     return showRoomPasswordError('new', '部屋のパスワードは4文字以上にしてください');
   if ([...roomPassword].length > 64)
@@ -1791,7 +1847,7 @@ window.createSong = async () => {
   if (btn) { btn.disabled = true; btn.textContent = '作成中…'; }
   try {
     const s = await api('/api/songs', {
-      title, mode: $('#new-mode').value, bpm: Number($('#new-bpm').value), progressionName,
+      title, mode: newSongMode, bpm: Number($('#new-bpm').value), progressionName,
       recruiting: $('#new-recruiting').checked,
       roomTags, roomNote: $('#new-room-note').value, roomPassword,
       sections: ['Aメロ','Bメロ','サビ'].map(name => ({ name, bars: 4, chords: chords4 })),
