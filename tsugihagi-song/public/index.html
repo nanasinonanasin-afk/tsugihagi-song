@@ -1382,8 +1382,9 @@ function renderHome(opts = {}) {
     <div class="row"><button class="primary" onclick="playSongById('${demo.id}')">▶ 試聴する</button>
     <button onclick="stopPlay()">■ 止める</button>
     <button onclick="viewDemo()">デモ一覧へ</button></div></div>`
-  : `<div class="card" id="home-demo"><strong>🎧 公式デモソング</strong>
-    <span class="small">公式デモは準備中です。完成したら、ここで聞けるようになります。</span>
+  : `<div class="card" id="home-demo"><strong>🎧 デモソング</strong>
+    <span class="small">依頼して作ってもらった曲ができたら、ここに並びます。</span>
+    <span class="small">運営用：公式デモ<br>準備中</span>
     <div class="row"><button onclick="viewDemo()">デモ一覧へ</button></div></div>`}
   ${me ? `<div class="card" id="new-song-form"><strong>新しい曲を作る</strong>
     <div class="row"><input id="new-title" placeholder="曲名" maxlength="60" aria-describedby="new-title-error" oninput="clearTitleError()">
@@ -1752,10 +1753,11 @@ function viewDemo(opts = {}) {
   // デモ一覧には、管理者が公式デモに指定した曲（依頼曲）だけを指定が古い順に並べる
   const official = songs.filter(s => s.officialDemo && s.revealed)
     .sort((a, b) => (a.officialDemoAt || a.createdAt) - (b.officialDemoAt || b.createdAt));
-  app.innerHTML = `<h2 id="demo-heading">公式デモソング</h2>`
+  app.innerHTML = `<h2 id="demo-heading">デモソング</h2>`
     + (official.length ? official.map(officialDemoCard).join('')
-      : `<div class="card"><strong>公式デモは準備中です</strong>
-        <p class="small">まだ公式デモソングはありません。完成したら、ここに作曲者名と一緒に並びます。それまではギャラリーでみんなの完成曲を聞いてみてね。</p>
+      : `<p class="small">依頼して作ってもらった曲ができたら、ここに並びます。</p>
+        <div class="card"><strong>運営用：公式デモ</strong>
+        <p class="small">準備中</p>
         <div class="row"><button onclick="viewGallery('all','likes')">ギャラリーを見る</button>
         <button onclick="viewHome()">ホームへ</button></div></div>`);
   if (!opts.preserveScroll) scrollToOptimal('#demo-heading');
