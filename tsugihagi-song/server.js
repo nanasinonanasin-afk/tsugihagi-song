@@ -73,6 +73,17 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'room_tag
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'room_note')) {
   db.exec("ALTER TABLE songs ADD COLUMN room_note TEXT NOT NULL DEFAULT ''");
 }
+// 既存DBへのマイグレーション：パスワードで入れる非公開部屋。
+// 既存曲はパスワードなし（NULL）として扱う。平文は保存せず、
+// アカウント用と同じ scrypt ハッシュだけを保存する。
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'room_password_hash')) {
+  db.exec('ALTER TABLE songs ADD COLUMN room_password_hash TEXT');
+}
+db.exec(`CREATE TABLE IF NOT EXISTS room_access (
+  song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  user_token TEXT NOT NULL, created_at INTEGER NOT NULL,
+  PRIMARY KEY (song_id, user_token)
+)`);
 
 const id = () => crypto.randomUUID();
 const esc = (s, max = 100) => String(s ?? '').slice(0, max).trim();
@@ -154,12 +165,48 @@ function publishedRanks() {
   return ranks;
 }
 
+// ---------- パスワード非公開部屋 ----------
+// 部屋主と既に担当している参加者はパスワードなしで入れる。
+// それ以外の人は、正しいパスワードを入れて room_access に記録された後だけ入れる。
+// ギャラリー公開済みの曲は公開曲として誰でも見られるため、鍵の対象外にする。
+function isSongParticipant(song, token, sections) {
+  if (!token) return false;
+  if (song.creator_token === token) return true;
+  const secs = sections || db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
+  return secs.some(x => x.assignee_token && x.assignee_token === token);
+}
+function hasRoomAccess(song, token) {
+  return !!token && !!db.prepare('SELECT 1 FROM room_access WHERE song_id=? AND user_token=?')
+    .get(song.id, token);
+}
+function isRoomLocked(song, token, sections) {
+  return !!song.room_password_hash && !song.published
+    && !isSongParticipant(song, token, sections) && !hasRoomAccess(song, token);
+}
+const ROOM_PASSWORD_MIN = 4;
+const ROOM_PASSWORD_MAX = 64;
+// 戻り値：{ hash }（未設定なら hash=null）か { error, code }
+function validateRoomPassword(raw, required) {
+  const password = String(raw ?? '');
+  if (!password) {
+    return required
+      ? { error: '部屋のパスワードを入力してください', code: 'room_password_required' }
+      : { hash: null };
+  }
+  if ([...password].length < ROOM_PASSWORD_MIN)
+    return { error: `部屋のパスワードは${ROOM_PASSWORD_MIN}文字以上にしてください`, code: 'room_password_too_short' };
+  if ([...password].length > ROOM_PASSWORD_MAX)
+    return { error: `部屋のパスワードは${ROOM_PASSWORD_MAX}文字までにしてください`, code: 'room_password_too_long' };
+  return { hash: hashPassword(password) };
+}
+
 function songView(song, token, ranks) {
   const sections = db.prepare('SELECT * FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
   const likeCount = db.prepare('SELECT COUNT(*) c FROM likes WHERE song_id=?').get(song.id).c;
   const liked = token ? !!db.prepare('SELECT 1 FROM likes WHERE song_id=? AND user_token=?').get(song.id, token) : false;
   // ダウンロードできるのは、答え合わせ済みの曲の作成者と担当参加者だけ
-  const isParticipant = song.creator_token === token || sections.some(x => x.assignee_token && x.assignee_token === token);
+  const isParticipant = isSongParticipant(song, token, sections);
+  const roomLocked = isRoomLocked(song, token, sections);
   // 公開中だけ順位を付ける。未公開・答え合わせ前は null（画面では「未公開」と出す）
   const rank = song.published ? (ranks || publishedRanks()).get(song.id) : null;
   return {
@@ -178,6 +225,9 @@ function songView(song, token, ranks) {
     // 部屋の雰囲気タグと短い一言（募集中一覧で部屋の空気感が分かるように）
     roomTags: parseStoredRoomTags(song.room_tags),
     roomNote: song.room_note || '',
+    // パスワード自体やハッシュは返さず、鍵の有無と今の閲覧者が入れるかだけを返す
+    hasRoomPassword: !!song.room_password_hash,
+    roomLocked,
     openSectionCount: sections.filter(s => !s.assignee_token).length,
     createdAt: song.created_at,
     // 公開日時が無い既存の公開曲は作成日時で代用し、新着順でも埋もれないようにする
@@ -185,6 +235,14 @@ function songView(song, token, ranks) {
     likeCount, liked,
     sections: sections.map(s => {
       const mine = s.assignee_token && s.assignee_token === token;
+      if (roomLocked) {
+        // 鍵付き部屋は、解錠前はセクション名と小節数だけ。
+        // コード進行・担当者・完成状態・音符は返さない。
+        return {
+          id: s.id, name: s.name, bars: s.bars, chords: [],
+          assigneeName: null, mine: false, done: false, notes: null,
+        };
+      }
       return {
         id: s.id, name: s.name, bars: s.bars, chords: JSON.parse(s.chords),
         assigneeName: s.assignee_name, mine: !!mine, done: !!s.done,
@@ -732,9 +790,17 @@ const server = http.createServer(async (req, res) => {
         if (!user && !song.published)
           return send(res, 401, { error: 'ログインが必要です', code: 'auth_required' });
         if (song.revealed && !song.published) {
-          const participant = song.creator_token === token
-            || !!db.prepare('SELECT 1 FROM sections WHERE song_id=? AND assignee_token=?').get(song.id, token);
-          if (!participant) return send(res, 404, { error: 'not found' });
+          if (!isSongParticipant(song, token)) return send(res, 404, { error: 'not found' });
+        }
+        if (isRoomLocked(song, token)) {
+          return send(res, 403, {
+            error: 'この部屋はパスワードが必要です',
+            code: 'room_password_required',
+            song: {
+              id: song.id, title: song.title, creatorName: song.creator_name,
+              hasRoomPassword: true, roomLocked: true,
+            },
+          });
         }
         return send(res, 200, songView(song, token));
       }
@@ -787,17 +853,19 @@ const server = http.createServer(async (req, res) => {
         // 作成画面のチェックを外した場合だけ募集非公開で作る。
         const recruiting = mode === 'tsugihagi' && body.recruiting !== false ? 1 : 0;
         // 部屋の雰囲気タグと一言は、つぎはぎモードの募集でだけ意味を持つ
-        let roomTags = [], roomNote = '';
+        let roomTags = [], roomNote = '', roomPasswordHash = null;
         if (mode === 'tsugihagi') {
           const vt = validateRoomTags(body.roomTags);
           if (vt.error) return send(res, 400, { error: vt.error });
           const vn = validateRoomNote(body.roomNote);
           if (vn.error) return send(res, 400, { error: vn.error });
-          roomTags = vt.tags; roomNote = vn.note;
+          const vp = validateRoomPassword(body.roomPassword, false);
+          if (vp.error) return send(res, 400, { error: vp.error, code: vp.code });
+          roomTags = vt.tags; roomNote = vn.note; roomPasswordHash = vp.hash;
         }
         const sid = id();
-        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(sid, title, mode, bpm, token, name, 0, 0, Date.now(), recruiting, JSON.stringify(roomTags), roomNote);
+        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(sid, title, mode, bpm, token, name, 0, 0, Date.now(), recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash);
         const ins = db.prepare('INSERT INTO sections VALUES (?,?,?,?,?,?,?,?,?,?)');
         secs.forEach((s, i) => {
           const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
@@ -836,6 +904,7 @@ const server = http.createServer(async (req, res) => {
             db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
           } else if (am[2] === 'delete') {
             db.prepare('DELETE FROM reports WHERE song_id=?').run(song.id);
+            db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
             db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
             db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
             db.prepare('DELETE FROM songs WHERE id=?').run(song.id);
@@ -849,14 +918,55 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'not found' });
       }
 
-      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|recruiting|room|like|delete|bpm|reorder|download|report)$/);
+      const m = url.pathname.match(/^\/api\/songs\/([\w-]+)\/(claim|release|save|done|reveal|publish|recruiting|room|room-password|unlock|like|delete|bpm|reorder|download|report)$/);
       if (m && req.method === 'POST') {
         const song = getSong(m[1]);
         if (!song) return send(res, 404, { error: 'not found' });
         const action = m[2];
         const sec = body.sectionId ? db.prepare('SELECT * FROM sections WHERE id=? AND song_id=?').get(body.sectionId, song.id) : null;
+        // 鍵付き部屋は、解錠（unlock）以外の操作をサーバー側でも止める。
+        // 部屋主・担当参加者・解錠済みの人は isRoomLocked が false になる。
+        if (action !== 'unlock' && isRoomLocked(song, token)) {
+          return send(res, 403, {
+            error: 'この部屋はパスワードが必要です',
+            code: 'room_password_required',
+            song: {
+              id: song.id, title: song.title, creatorName: song.creator_name,
+              hasRoomPassword: true, roomLocked: true,
+            },
+          });
+        }
 
-        if (action === 'claim') {
+        if (action === 'unlock') {
+          if (!song.room_password_hash || !isRoomLocked(song, token)) {
+            // パスワードなし・部屋主・参加者・解錠済みはそのまま入れる
+          } else {
+            if (rateLimited('room-unlock:' + song.id + ':' + token, 20, 60 * 60e3))
+              return send(res, 429, { error: 'パスワードの試行が続いています。しばらく待ってから試してください', code: 'room_password_rate_limited' });
+            const password = String(body.roomPassword ?? '');
+            if (!password)
+              return send(res, 400, { error: '部屋のパスワードを入力してください', code: 'room_password_required' });
+            if (!verifyPassword(password, song.room_password_hash))
+              return send(res, 403, { error: 'パスワードが違います', code: 'room_password_wrong' });
+            db.prepare('INSERT OR IGNORE INTO room_access VALUES (?,?,?)').run(song.id, token, Date.now());
+          }
+        } else if (action === 'room-password') {
+          // 部屋主だけが、つぎはぎモードの答え合わせ前に設定・変更・解除できる。
+          if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが部屋のパスワードを変更できます' });
+          if (song.mode !== 'tsugihagi') return send(res, 400, { error: '部屋のパスワードはつぎはぎモードの曲だけ設定できます' });
+          if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は部屋のパスワードを変更できません' });
+          if (body.remove) {
+            db.prepare('UPDATE songs SET room_password_hash=NULL WHERE id=?').run(song.id);
+            db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
+          } else {
+            const vp = validateRoomPassword(body.roomPassword, true);
+            if (vp.error) return send(res, 400, { error: vp.error, code: vp.code });
+            db.prepare('UPDATE songs SET room_password_hash=? WHERE id=?').run(vp.hash, song.id);
+            // パスワードを変えたら、旧パスワードで入った人の解錠は取り消す
+            // （部屋主と担当参加者は元々パスワードなしで入れる）。
+            db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
+          }
+        } else if (action === 'claim') {
           if (!sec) return send(res, 404, { error: 'section not found' });
           if (song.revealed) return send(res, 409, { error: '答え合わせ済みの曲は担当できません' });
           if (sec.assignee_token) return send(res, 409, { error: 'すでに担当者がいます' });
@@ -942,6 +1052,7 @@ const server = http.createServer(async (req, res) => {
           }
         } else if (action === 'delete') {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが削除できます' });
+          db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM songs WHERE id=?').run(song.id);

@@ -296,6 +296,7 @@ main{padding-top:16px}
 .badge.mine{background:linear-gradient(180deg,#ffe9a8,var(--yellow));border-color:#b97d10}
 .badge.unpublished{background:linear-gradient(180deg,#f4f4f4,#dedede);border-style:dashed;color:#555}
 .badge.room{background:linear-gradient(180deg,#fff3d6,#ffe0a3);border-color:#b97d10}
+.badge.locked{background:linear-gradient(180deg,#e8e2ff,#cfc2ff);border:1px solid #7b61c9;font-weight:bold}
 /* ギャラリーの順位カード自体には色の縁や帯を付けず、通常カードと同じ
    茶色の枠とステッチだけにする。豪華さは順位バッジ自体で出し、
    1〜3位は王冠付きの金・銀・銅、4位以下は王冠なしの中立色にする。
@@ -634,6 +635,7 @@ async function api(path, body) {
   if (!r.ok) {
     const err = new Error(data.error || 'エラーが起きました');
     err.code = data.code;
+    err.data = data;
     throw err;
   }
   return data;
@@ -1257,9 +1259,11 @@ const mySongBadge = s => isMySong(s) ? '<span class="badge mine">⭐ 自分の�
 const unpublishedBadge = s => s.revealed && !s.published
   ? '<span class="badge unpublished">未公開（自分だけ）</span>' : '';
 const isRecruiting = s => s.mode === 'tsugihagi' && s.recruiting && !s.revealed
-  && s.sections.some(x => !x.assigneeName);
+  && (s.openSectionCount ?? s.sections.filter(x => !x.assigneeName).length) > 0;
 const recruitingBadge = s => isRecruiting(s)
-  ? `<span class="badge green">募集中（未担当 ${s.sections.filter(x => !x.assigneeName).length}）</span>` : '';
+  ? `<span class="badge green">募集中（未担当 ${s.openSectionCount ?? s.sections.filter(x => !x.assigneeName).length}）</span>` : '';
+const roomPasswordBadge = s => s.hasRoomPassword
+  ? `<span class="badge locked">🔒 ${s.roomLocked ? '鍵付き部屋' : 'パスワード部屋'}</span>` : '';
 // 部屋の雰囲気タグ。長く書けるとネタバレになるため選択式（最大3つ）＋一言30文字まで
 const ROOM_TAGS = ['ガチ部屋', 'まったり部屋', '初心者歓迎', '大作狙い', '実験部屋', 'サクッと短時間'];
 const roomTagBadges = s => (s.roomTags || []).map(t => `<span class="badge room">${escHtml(t)}</span>`).join('');
@@ -1367,16 +1371,18 @@ function songCard(s, inGallery, rank, rankLabel) {
   const mine = isMySong(s);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
-    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
-    ${s.revealed
+    ${s.roomLocked
+      ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション。</div>`
+      : s.revealed
       ? playbackSectionsHtml(`song:${s.id}`, s.sections,
           i => `playSongById('${s.id}', ${i})`,
           x => x.assigneeName ? `：${x.assigneeName}` : '')
       : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>`}
     <div class="row">
-      <button onclick="openSong('${s.id}', { scrollToHeading: true })">開く</button>
+      <button onclick="openSong('${s.id}', { scrollToHeading: true })">${s.roomLocked ? '🔒 パスワードを入れて入る' : '開く'}</button>
       ${s.revealed ? `<button onclick="playSongById('${s.id}')">▶ 通して聞く</button><button onclick="stopPlay()">■ 止める</button>` : `<span class="small">進み具合 ${done}/${s.sections.length} セクション完成</span>`}
       ${inGallery && s.published ? (s.isCreator
         ? `<span class="small">❤️ ${s.likeCount}</span>`
@@ -1483,6 +1489,9 @@ function renderHome(opts = {}) {
       <div class="row"><span class="small">部屋の雰囲気（つぎはぎモード用・最大3つまで）</span></div>
       <div class="row">${roomTagCheckboxes('new', [])}</div>
       <div class="row"><input id="new-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
+      <div class="row"><input id="new-room-password" type="password" autocomplete="new-password" maxlength="64" placeholder="部屋のパスワード（任意・4文字以上）" aria-describedby="new-room-password-error" oninput="clearRoomPasswordError('new')" style="flex:1;min-width:220px"></div>
+      <p class="small">パスワードを設定すると鍵付きの非公開部屋になり、知っている人だけ入って担当できます。募集中一覧には鍵付きで表示されます（あとから変更・解除できます）。</p>
+      <p class="small field-error" id="new-room-password-error" role="alert" style="display:none"></p>
     </div>
     <div class="row"><button class="primary" id="create-song-btn" onclick="createSong()">曲を作る</button></div></div>`
   : `<div class="card" id="new-song-form"><strong>曲を作ってみよう</strong>
@@ -1539,6 +1548,23 @@ window.clearTitleError = () => {
   if (err) { err.textContent = ''; err.style.display = 'none'; }
   if (input) input.removeAttribute('aria-invalid');
 };
+// 部屋パスワードのエラーは入力欄の近くに出して、入力場所へ戻す
+function showRoomPasswordError(prefix, message) {
+  const input = document.getElementById(prefix + '-room-password');
+  const err = document.getElementById(prefix + '-room-password-error');
+  if (!input) return alert(message);
+  if (err) { err.textContent = message; err.style.display = ''; }
+  input.setAttribute('aria-invalid', 'true');
+  scrollInputToCenter(input);
+  input.focus({ preventScroll: true });
+  if (input.value) input.select();
+}
+window.clearRoomPasswordError = prefix => {
+  const input = document.getElementById(prefix + '-room-password');
+  const err = document.getElementById(prefix + '-room-password-error');
+  if (err) { err.textContent = ''; err.style.display = 'none'; }
+  if (input) input.removeAttribute('aria-invalid');
+};
 // 作成中の連打で同じ曲を重複作成しないよう、送信中はボタンを無効化する。
 let creatingSong = false;
 window.createSong = async () => {
@@ -1549,6 +1575,11 @@ window.createSong = async () => {
   const chords4 = [0,1,2,3].map(i => preset[i % preset.length]);
   const roomTags = pickedRoomTags('new');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#new-room'); return; }
+  const roomPassword = $('#new-mode').value === 'tsugihagi' ? $('#new-room-password').value : '';
+  if (roomPassword && [...roomPassword].length < 4)
+    return showRoomPasswordError('new', '部屋のパスワードは4文字以上にしてください');
+  if ([...roomPassword].length > 64)
+    return showRoomPasswordError('new', '部屋のパスワードは64文字までにしてください');
   const btn = $('#create-song-btn');
   creatingSong = true;
   if (btn) { btn.disabled = true; btn.textContent = '作成中…'; }
@@ -1556,7 +1587,7 @@ window.createSong = async () => {
     const s = await api('/api/songs', {
       title, mode: $('#new-mode').value, bpm: Number($('#new-bpm').value),
       recruiting: $('#new-recruiting').checked,
-      roomTags, roomNote: $('#new-room-note').value,
+      roomTags, roomNote: $('#new-room-note').value, roomPassword,
       sections: ['Aメロ','Bメロ','サビ'].map(name => ({ name, bars: 4, chords: chords4 })),
     });
     // 作成できたことに気づけるよう、作成した曲の詳細画面へ移動して
@@ -1567,6 +1598,7 @@ window.createSong = async () => {
   } catch(e){
     // 曲名まわりのエラーは曲名欄へ戻して直せるようにする
     if (['title_required', 'title_duplicate', 'title_invalid'].includes(e.code)) showTitleError(e.message);
+    else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('new', e.message);
     else alert(e.message);
   } finally {
     creatingSong = false;
@@ -1588,14 +1620,18 @@ function recruitingCard(s) {
   const alreadyMine = s.sections.some(x => x.mine);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
-    <span>${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
     ${roomNoteHtml(s)}
-    <div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}（${x.chords.map(escHtml).join(' ')}）`).join('<br>')}</div>
+    ${s.roomLocked
+      ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション（${s.sections.map(x => escHtml(x.name)).join('・')}）。</div>`
+      : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(x.assigneeName) + (x.done ? ' ✅' : ' ✏️') : '未担当'}（${x.chords.map(escHtml).join(' ')}）`).join('<br>')}</div>`}
     <div class="row">
-      <button onclick="openSong('${s.id}', { scrollToHeading: true })">曲を開く</button>
+      ${s.roomLocked
+        ? `<button class="primary" onclick="openSong('${s.id}', { scrollToHeading: true })">🔒 パスワードを入れて入る</button>`
+        : `<button onclick="openSong('${s.id}', { scrollToHeading: true })">曲を開く</button>
       ${alreadyMine
         ? '<span class="small">この曲ではすでに1セクション担当中です（つぎはぎモードは1人1セクションまで）</span>'
-        : openSecs.map(x => `<button class="primary" onclick="claimFromRecruiting('${s.id}','${x.id}')">${escHtml(x.name)}を担当する</button>`).join('')}
+        : openSecs.map(x => `<button class="primary" onclick="claimFromRecruiting('${s.id}','${x.id}')">${escHtml(x.name)}を担当する</button>`).join('')}`}
     </div></div>`;
 }
 function renderRecruiting(opts = {}) {
@@ -1611,7 +1647,7 @@ function renderRecruiting(opts = {}) {
     return;
   }
   app.innerHTML = `<h2 id="recruiting-heading">募集中</h2>
-  <p class="small">未担当セクションのあるつぎはぎ曲です。部屋の雰囲気タグで絞り込めます。気になるセクションの「担当する」を押すと、その場で共作に入れます。他の人の音符は答え合わせまで秘密です。</p>
+  <p class="small">未担当セクションのあるつぎはぎ曲です。部屋の雰囲気タグで絞り込めます。気になるセクションの「担当する」を押すと、その場で共作に入れます。🔒鍵付き部屋はパスワードを知っている人だけ入って担当できます。他の人の音符は答え合わせまで秘密です。</p>
   <div class="row">
     <button class="${recruitingTagFilter === '' ? 'on' : ''}" onclick="viewRecruiting('', { preserveScroll: true })">すべて</button>
     ${ROOM_TAGS.map(t => `<button class="${recruitingTagFilter === t ? 'on' : ''}" onclick="viewRecruiting('${t}', { preserveScroll: true })">${t}</button>`).join('')}
@@ -1668,6 +1704,7 @@ window.claimFromRecruiting = async (sid, secid) => {
   } catch(e) {
     done();
     if (e.code === 'auth_required') viewAuth('login');
+    else if (e.code === 'room_password_required') renderRoomPassword(e.data && e.data.song || { id: sid }, { focusSectionId: secid });
     else { alert(e.message); recruitingLoadedAt = 0; viewRecruiting(undefined, { preserveScroll: true }); }
   }
 };
@@ -1793,7 +1830,7 @@ function viewTerms(opts = {}) {
   <p>・通報や権利者からの要請があった場合、運営の判断で、事前の通知なく投稿を非公開・削除できるものとします。</p>
   <p>・権利侵害かどうか判断が難しい場合は、まず投稿を非公開にしたうえで、投稿者に確認することがあります。確認の結果、問題がないと判断した場合は公開に戻すことがあります。</p>
   <p>・権利者の方で、権利侵害にあたる投稿の削除をご希望の場合は、運営窓口（連絡先：support@example.com）までご連絡ください。内容を確認のうえ、速やかに対応します。</p>
-  <p>・つぎはぎモードの曲は、既定で「募集中」一覧に公開され、ログインした人が曲名・作成者・コード進行・担当状況・部屋の雰囲気タグと一言を見て担当できます。募集を非公開にしたい場合は、曲詳細画面から切り替えてください。部屋の一言に展開のネタバレや、他人の権利を侵害する内容は書かないでください。</p>
+  <p>・つぎはぎモードの曲は、既定で「募集中」一覧に公開され、ログインした人が曲名・作成者・コード進行・担当状況・部屋の雰囲気タグと一言を見て担当できます。募集を非公開にしたい場合は、曲詳細画面から切り替えてください。部屋のパスワードを設定した鍵付き部屋は、パスワードを知っている人だけ入って担当できます。部屋の一言に展開のネタバレや、他人の権利を侵害する内容は書かないでください。</p>
   <p>・アカウントはメールアドレスとパスワードで管理します。パスワードは他人に教えないでください。なりすましや、他人のアカウントの無断使用は禁止です。</p>
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
@@ -1858,7 +1895,7 @@ function viewTutorial(opts = {}) {
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブに公式デモが6曲あります。王道ポップスから8bit、和風、ジャズ風まで。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はプリセットから選べます。あとからセクションの順番を入れ替えることもできます。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
     ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
@@ -2041,9 +2078,52 @@ $('#foot-terms').onclick = e => { e.preventDefault(); viewTerms(); };
 'use strict';
 // ---------- 曲詳細 ----------
 let currentSong = null;
+// 鍵付き部屋のパスワード入力画面。間違えたらエラー文を出して入力欄へ戻る。
+function renderRoomPassword(info, opts = {}) {
+  stopPlay();
+  currentView = 'song';
+  const sid = info && info.id;
+  app.innerHTML = `
+  <div class="card" id="room-password-card">
+    <div class="row"><button onclick="backToSongList()">← 戻る</button>
+    <h2 style="margin:0">🔒 ${escHtml((info && info.title) || '鍵付き部屋')}</h2></div>
+    <p class="small">${info && info.creatorName ? `作成：${escHtml(info.creatorName)} ／ ` : ''}この部屋はパスワードで入れる非公開部屋です。パスワードを知っている人だけ、曲詳細を見てセクションを担当できます。</p>
+    <div class="row"><input id="unlock-room-password" type="password" autocomplete="current-password" maxlength="64"
+      placeholder="部屋のパスワード" aria-describedby="unlock-room-password-error"
+      oninput="clearRoomPasswordError('unlock')" onkeydown="if(event.key==='Enter')unlockRoom('${sid}')"
+      style="flex:1;min-width:220px">
+    <button class="primary" id="unlock-room-btn" onclick="unlockRoom('${sid}')">入る</button></div>
+    <p class="small field-error" id="unlock-room-password-error" role="alert" style="display:none"></p>
+  </div>`;
+  window._unlockFocusSectionId = opts.focusSectionId || null;
+  scrollToOptimal('#room-password-card');
+  const input = $('#unlock-room-password');
+  if (input) input.focus({ preventScroll: true });
+}
+window.renderRoomPassword = renderRoomPassword;
+window.unlockRoom = async sid => {
+  const input = $('#unlock-room-password');
+  const password = input ? input.value : '';
+  if (!password) return showRoomPasswordError('unlock', '部屋のパスワードを入力してください');
+  const done = markBusy($('#unlock-room-btn'), '確認中…');
+  try {
+    const s = await api(`/api/songs/${sid}/unlock`, { roomPassword: password });
+    upsertSong(s);
+    recruitingLoadedAt = 0;
+    const focusSectionId = window._unlockFocusSectionId;
+    window._unlockFocusSectionId = null;
+    await openSong(sid, focusSectionId ? { focusSectionId } : { scrollToHeading: true });
+  } catch(e) {
+    done();
+    if (e.code === 'auth_required') viewAuth('login');
+    else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('unlock', e.message);
+    else alert(e.message);
+  }
+};
 window.openSong = async (id, opts = {}) => {
   stopPlay();
   let s = songs.find(x => x.id === id);
+  if (s && s.roomLocked) return renderRoomPassword(s, opts);
   if (!s) {
     // 募集非公開の曲は一覧に出ないので、リンクや通知から開いたときは直接取得する
     // （一覧全体を取り直さず、この曲だけ取得する）
@@ -2052,6 +2132,8 @@ window.openSong = async (id, opts = {}) => {
     catch(e) {
       done();
       if (e.code === 'auth_required') return viewAuth('login');
+      if (e.code === 'room_password_required')
+        return renderRoomPassword(e.data && e.data.song || { id }, opts);
       alert(e.message); return viewHome();
     }
     done();
@@ -2062,7 +2144,7 @@ window.openSong = async (id, opts = {}) => {
   const doneCount = s.sections.filter(x => x.assigneeName && x.done).length;
   const myUnfinished = s.sections.filter(x => x.mine && !x.done);
   app.innerHTML = `
-  <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomTagBadges(s)}</div>
+  <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
   <p class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
@@ -2077,9 +2159,22 @@ window.openSong = async (id, opts = {}) => {
   ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card" id="room-settings">
     <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : '非公開'}</strong>
     <p class="small">${s.recruiting
-      ? 'ログインした人は「募集中」タブからこの曲を見つけて、未担当セクションを担当できます。'
-      : '「募集中」一覧には出ません。曲のリンクを知っているログイン済みの人だけが担当できます。'}</p>
+      ? (s.hasRoomPassword
+        ? '「募集中」タブには鍵付き部屋として表示され、パスワードを知っている人だけ入って担当できます。'
+        : 'ログインした人は「募集中」タブからこの曲を見つけて、未担当セクションを担当できます。')
+      : (s.hasRoomPassword
+        ? '「募集中」一覧には出ません。曲のリンクとパスワードを知っているログイン済みの人だけが担当できます。'
+        : '「募集中」一覧には出ません。曲のリンクを知っているログイン済みの人だけが担当できます。')}</p>
     <div class="row"><button onclick="setRecruiting('${s.id}',${!s.recruiting})">${s.recruiting ? '募集を非公開にする' : '募集中一覧に公開する'}</button></div>
+    <div class="row"><strong>部屋のパスワード：${s.hasRoomPassword ? '設定中（鍵付き非公開部屋）' : '未設定'}</strong></div>
+    <p class="small">設定すると、パスワードを知っている人だけ入って担当できます。あなたと既に担当している参加者はパスワードなしで入れます。変更すると、旧パスワードで入った人は入り直しになります。</p>
+    <div class="row"><input id="edit-room-password" type="password" autocomplete="new-password" maxlength="64"
+      placeholder="${s.hasRoomPassword ? '新しいパスワード（4文字以上）' : 'パスワード（4文字以上）'}"
+      aria-describedby="edit-room-password-error" oninput="clearRoomPasswordError('edit')"
+      style="flex:1;min-width:220px">
+    <button onclick="saveRoomPassword('${s.id}')">${s.hasRoomPassword ? 'パスワードを変更' : 'パスワードを設定'}</button>
+    ${s.hasRoomPassword ? `<button onclick="removeRoomPassword('${s.id}')">パスワードを解除</button>` : ''}</div>
+    <p class="small field-error" id="edit-room-password-error" role="alert" style="display:none"></p>
     <div class="row"><span class="small">部屋の雰囲気（最大3つまで）</span></div>
     <div class="row">${roomTagCheckboxes('edit', s.roomTags)}</div>
     <div class="row"><input id="edit-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" value="${escHtml(s.roomNote || '')}" style="flex:1;min-width:220px">
@@ -2147,7 +2242,10 @@ async function act(path, body, after) {
     after && after();
   } catch(e) {
     done();
-    if (e.code === 'auth_required') viewAuth('login'); else alert(e.message);
+    if (e.code === 'auth_required') viewAuth('login');
+    else if (e.code === 'room_password_required')
+      renderRoomPassword(e.data && e.data.song || { id: (path.match(/^\/api\/songs\/([\w-]+)\//) || [])[1] });
+    else alert(e.message);
   }
 }
 window.claim = (sid, secid) => act(`/api/songs/${sid}/claim`, { sectionId: secid },
@@ -2190,6 +2288,29 @@ window.saveRoom = sid => {
   const roomTags = pickedRoomTags('edit');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#room-settings'); return; }
   act(`/api/songs/${sid}/room`, { roomTags, roomNote: $('#edit-room-note').value },
+    () => openSong(sid, { scrollTarget: '#room-settings' }));
+};
+window.saveRoomPassword = async sid => {
+  const input = $('#edit-room-password');
+  const password = input ? input.value : '';
+  if (!password) return showRoomPasswordError('edit', '部屋のパスワードを入力してください');
+  if ([...password].length < 4) return showRoomPasswordError('edit', '部屋のパスワードは4文字以上にしてください');
+  if ([...password].length > 64) return showRoomPasswordError('edit', '部屋のパスワードは64文字までにしてください');
+  const done = markBusy(lastPressedButton, '保存中…');
+  try {
+    upsertSong(await api(`/api/songs/${sid}/room-password`, { roomPassword: password }));
+    recruitingLoadedAt = 0;
+    await openSong(sid, { scrollTarget: '#room-settings' });
+  } catch(e) {
+    done();
+    if (e.code === 'auth_required') viewAuth('login');
+    else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('edit', e.message);
+    else alert(e.message);
+  }
+};
+window.removeRoomPassword = sid => {
+  if (!confirm('部屋のパスワードを解除しますか？パスワードなしで入れるようになります。')) return;
+  act(`/api/songs/${sid}/room-password`, { remove: true },
     () => openSong(sid, { scrollTarget: '#room-settings' }));
 };
 // 削除後は、開いていた一覧（ホーム／募集中／ギャラリー）の先頭へ戻る
