@@ -468,7 +468,7 @@ button.bar-chord-btn{
 button.bar-chord-btn.on{border-color:#b97d10}
 button.bar-chord-btn.on .bar-chord-bar{color:#6b4a12}
 /* 再生中の小節はオレンジの枠で示す（表示中の黄色とは別）。
-   手で別の小節を表示している間も、再生がどこまで進んだか分かる */
+   「固定」中で表示とずれている間も、再生がどこまで進んだか分かる */
 button.bar-chord-btn.is-playing-bar{
   border-color:var(--orange-dark);
   box-shadow:0 0 0 3px var(--orange-dark),inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--brown),0 7px 12px rgba(107,63,34,.16);
@@ -2375,8 +2375,8 @@ function viewTutorial(opts = {}) {
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
     ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
-    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。グリッドは1小節だけ表示され、「1小節目 Am」などの小節コードボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示されます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。'],
-    ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節コードボタンを押すと、その小節へ移動してコードだけ試聴もできます。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。グリッドは1小節だけ表示され、「1小節目 Am」などの小節コードボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示され、ループ再生中に小節コードボタンを押すとその小節の頭から再生し直して、そのまま追従が続きます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。'],
+    ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節コードボタンを押すと、その小節へ移動してコードだけ試聴もできます（ループ再生中に押すと、その小節の頭から再生し直します）。'],
     ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると、部屋主と担当参加者が「答え合わせ」ボタンで曲を通して聞けます。途中で答え合わせできるのは部屋主だけです（パスワードで入っただけの人は答え合わせできません）。完成の取り消しと答え合わせがほぼ同時に起きた場合は、先に成立した方だけが反映されます。取り消しが先なら答え合わせはできず、答え合わせが先なら完成を取り消して編集することはできません。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
     ['ギャラリーに公開しよう', '全部のセクションが完成して答え合わせが終わった曲は、作成者がギャラリーに公開できます（途中答え合わせだけでは公開できません）。人が集まらなかったつぎはぎ部屋は、他の参加者がいなければ曲詳細からソロモードに変えて、自分で全部完成させることもできます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。公開した曲は、曲詳細やギャラリーカードの「Xで宣伝する」から、曲名・作成者・曲へのリンク入りの投稿画面を開けます（自動投稿はせず、内容を確認して自分で投稿します）。隣の「文面とリンクをコピー」で同じ文面とリンクをコピーして、他のSNSなどにも貼れます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
     ['気になる人は非表示にできる', '曲カードや曲詳細の「🙈 この人を非表示」を押すと、あなたの画面の募集中一覧などでその人の募集が見えにくくなります。ギャラリーとランキングは全員共通で表示されます。ブロックとは違い、相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。すでに非表示中の人には「🙈 すでに非表示中です」と表示され、その場の「非表示を解除」やヘッダーの「🙈 非表示中」から解除できます。荒らしなどの問題は「通報」ボタンから知らせてください。'],
@@ -3284,11 +3284,12 @@ window.openEditor = (sid, secid) => {
          baseNotes, baseNotesStr: canonicalNotesStr(baseNotes),
          saveStatus, draftRestored, draftSavedAt, draftConflict, lockedDraft,
          draftConfirmDiscard: false,
-         bar: 0, barFollow: true, barPinned: false, playBar: null };
-  // bar=表示中の小節、playBar=再生中の小節（停止中は null）。
-  // barFollow=再生に追従中。手で小節を選ぶと一時的に止まるが、再生が
-  // その小節に来る（または再生中の小節を選ぶ）と追従に戻る。
-  // barPinned=「固定」ボタンで明示的に固定中（再生が来ても追従に戻らない）
+         bar: 0, barPinned: false, loopPlaying: false, playBar: null };
+  // bar=表示中の小節、playBar=再生中の小節（停止中は null）、
+  // loopPlaying=作曲画面のループ再生中かどうか。
+  // 表示は原則として再生に追従し、barPinned（「📌 この小節に固定」）の
+  // ときだけ表示を止める。再生中に小節コードボタンを押すと、その小節の
+  // 頭から再生し直して追従に戻る（固定も解ける）
   renderEditor();
   scrollToOptimal('#editor-head');
 };
@@ -3308,26 +3309,22 @@ function updateCopyBarButton() {
   btn.setAttribute('aria-label', `${n}小節目（今表示している小節）のメロディ・ベース・ドラムを、他のすべての小節にコピーします`);
 }
 // 追従／固定の状態表示と切り替えボタン（再生ボタンの横）。
-// 状態は3つ：追従中／手で選んだ小節を表示中（再生が来たら追従再開）／
-// 「固定」で固定中（再生が来ても動かない）。どの状態かと戻し方が
-// その場で分かるよう、状態文とボタンをセットで出す
+// 状態は2つだけ：再生に追従中／「固定」で表示を止めている間。
+// （再生中に小節を選ぶとその小節の頭から再生し直して追従するので、
+// 「選んだ小節で待つ」中間状態はない）。編集しながらループ全体を
+// 聞きたいときのために固定だけ残し、状態文とボタンをセットで出す
 function barFollowSig() {
-  if (!ed || !playTimer || ed.playBar == null) return 'off';
-  if (ed.barFollow) return 'follow';
-  return (ed.barPinned ? 'pin-' : 'hold-') + ed.bar;
+  if (!ed || !ed.loopPlaying || ed.playBar == null) return 'off';
+  return ed.barPinned ? 'pin-' + ed.bar : 'follow';
 }
 function barFollowControlsHtml() {
   const sig = barFollowSig();
   if (sig === 'off')
     return `<button type="button" disabled title="ループ再生中は、表示する小節を再生に追従させるか、この小節に固定するかを切り替えられます">▶ 再生に追従</button>`;
   if (sig === 'follow')
-    return `<button type="button" onclick="pinEditorBar()" title="今表示している小節に固定して、再生が進んでも表示を変えません">📌 この小節に固定</button><span class="bar-follow-status" role="status">再生に追従中</span>`;
-  const status = ed.barPinned
-    ? `📌 ${ed.bar + 1}小節目に固定中`
-    : `📌 ${ed.bar + 1}小節目を表示中（再生が来たら追従）`;
+    return `<button type="button" onclick="pinEditorBar()" title="今表示している小節に固定して、再生が進んでも表示を変えません（編集しながらループを聞く用）">📌 この小節に固定</button><span class="bar-follow-status" role="status">再生に追従中</span>`;
   return `<button type="button" onclick="resumeBarFollow()" title="再生している小節の表示に戻して、追従を再開します">▶ 再生に追従する</button>`
-    + (ed.barPinned ? '' : `<button type="button" onclick="pinEditorBar()" title="再生がこの小節に来ても表示を変えず、固定し続けます">📌 固定し続ける</button>`)
-    + `<span class="bar-follow-status" role="status">${status}</span>`;
+    + `<span class="bar-follow-status" role="status">📌 ${ed.bar + 1}小節目に固定中</span>`;
 }
 function updateBarFollowUi() {
   const box = document.querySelector('#bar-follow-controls');
@@ -3350,64 +3347,58 @@ function applyEditorBar() {
   updateBarFollowUi();
 }
 // 再生が止まったら、再生中小節の枠と追従ボタンを止まった状態に戻す
-// （stopPlay → clearPlaybackUi から呼ばれる。追従／固定の意思自体は
-// 次の再生開始でリセットするので、ここでは触らない）
+// （stopPlay → clearPlaybackUi から呼ばれる。固定の意思自体は
+// 次の再生開始でリセットするので、ここでは触らない。
+// 小節ジャンプの再生し直しでも一旦ここを通るが、playEditor が
+// 開始後に loopPlaying / playBar を立て直す）
 window.clearEditorPlaybackUi = () => {
   if (!ed) return;
+  ed.loopPlaying = false;
   ed.playBar = null;
   applyEditorBar();
 };
-// 明示的に固定する：再生が表示中の小節に来ても追従に戻らない
+// 明示的に固定する：再生が進んでも表示を変えない（編集しながら聞く用）
 window.pinEditorBar = () => {
-  if (!ed || !playTimer || ed.playBar == null) return;
-  ed.barFollow = false;
+  if (!ed || !ed.loopPlaying || ed.playBar == null) return;
   ed.barPinned = true;
   applyEditorBar();
 };
 // 追従に戻る：再生中の小節へ表示を移して、そのまま追い続ける
 window.resumeBarFollow = () => {
-  if (!ed || !playTimer || ed.playBar == null) return;
-  ed.barFollow = true;
+  if (!ed || !ed.loopPlaying || ed.playBar == null) return;
   ed.barPinned = false;
   ed.bar = ed.playBar;
   applyEditorBar();
 };
 // 再生ステップ通知（小節単位の処理）。再生中の小節を記録して枠を移し、
-// 追従中なら表示も移す。手で選んだ小節に再生が来たら追従を再開する
-// （固定中だけは再開しない）ので、選んだ小節で固まったままにはならない
+// 固定中でなければ表示もその小節へ追従させる
 function onEditorPlayStepBar(local) {
   if (!ed) return;
   const bar = Math.floor(local / 8);
   if (bar < 0 || bar >= ed.sec.bars || bar === ed.playBar) return;
   ed.playBar = bar;
-  if (!ed.barFollow && !ed.barPinned && bar === ed.bar) ed.barFollow = true;
-  if (ed.barFollow) ed.bar = bar;
+  if (!ed.barPinned) ed.bar = bar;
   applyEditorBar();
 }
+// 表示する小節だけを切り替える（再生位置は変えない）
 window.setEditorBar = i => {
   if (!ed) return;
   ed.bar = Math.max(0, Math.min(ed.sec.bars - 1, i));
-  // 再生中の小節を選んだら、そのまま追従に戻る。別の小節を選んだら
-  // その小節を表示し、再生が来た時点で追従を再開する（明示的な固定は
-  // 「固定」ボタンだけ。別の小節を選び直したら固定は解ける）
-  if (playTimer && ed.playBar != null && ed.bar === ed.playBar) {
-    ed.barFollow = true;
-    ed.barPinned = false;
-  } else {
-    ed.barFollow = false;
-    ed.barPinned = false;
-  }
   applyEditorBar();
 };
 // 小節コードボタン：「n小節目 コード」ボタン自体が小節移動を兼ねる。
-// 押すとその小節へ移動してコードも試聴できる。再生中に別の小節へ
-// 移るときだけ、再生音に試聴が重ならないよう移動のみにする
-// （表示中の小節をもう一度押せば、再生中でも試聴できる）
+// 非再生時はその小節へ移動してコードを試聴する。ループ再生中は
+// その小節の頭から再生し直し、そのまま追従してループが続く
+// （固定中でもジャンプが優先され、固定は解ける）。再生し直しは
+// playSections 内の stopPlay が予約済みの音・タイマーを止めてから
+// 始めるので、既に予約済みの音符が二重に鳴ることはない。
+// ガイドコードは再生側で小節頭に鳴るため、別途試聴は重ねない
 window.tapBarChord = (i, chord) => {
   if (!ed) return;
-  const sameBar = i === ed.bar;
-  setEditorBar(i);
-  if (sameBar || !playTimer) previewChord(chord);
+  const bar = Math.max(0, Math.min(ed.sec.bars - 1, i));
+  if (ed.loopPlaying) { playEditor(bar); return; }
+  setEditorBar(bar);
+  previewChord(chord);
 };
 function renderEditor() {
   const { song: s, sec, notes, tab } = ed;
@@ -3468,7 +3459,7 @@ function renderEditor() {
       <button class="draft-discard-btn" onclick="askDiscardDraft()">下書きを捨てる</button>
     </div>`}
   </div>` : ''}
-  <div class="bar-chords ${sec.chords.length >= 6 ? 'bar-chords-many' : ''}" role="group" aria-label="表示する小節とコード" style="--bar-cols:${sec.chords.length};--bar-cols-mobile:${Math.min(sec.chords.length, 4)}">${sec.chords.map((c, i) => `<button class="bar-chord-btn ${i === ed.bar ? 'on' : ''} ${playTimer && i === ed.playBar ? 'is-playing-bar' : ''}" aria-pressed="${i === ed.bar}" aria-current="${!!playTimer && i === ed.playBar}" onclick="tapBarChord(${i},'${c}')" aria-label="${i+1}小節目 ${c}。押すとこの小節を表示してコードを聞く" title="${i+1}小節目 ${c}（押すとこの小節を表示して試聴）"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
+  <div class="bar-chords ${sec.chords.length >= 6 ? 'bar-chords-many' : ''}" role="group" aria-label="表示する小節とコード" style="--bar-cols:${sec.chords.length};--bar-cols-mobile:${Math.min(sec.chords.length, 4)}">${sec.chords.map((c, i) => `<button class="bar-chord-btn ${i === ed.bar ? 'on' : ''} ${playTimer && i === ed.playBar ? 'is-playing-bar' : ''}" aria-pressed="${i === ed.bar}" aria-current="${!!playTimer && i === ed.playBar}" onclick="tapBarChord(${i},'${c}')" aria-label="${i+1}小節目 ${c}。押すとこの小節を表示してコードを聞く。ループ再生中はこの小節の頭から再生し直す" title="${i+1}小節目 ${c}（押すとこの小節を表示して試聴。ループ再生中はこの小節の頭から再生）"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
   <div class="row editor-tabs">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
       `<button class="editor-tab-btn ${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
@@ -3506,7 +3497,7 @@ function renderEditor() {
   </div>
   <div class="save-msg-row"><span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span></div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
-  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます（再生中に別の小節へ移るときは移動のみで、表示中のボタンをもう一度押すと試聴できます）。再生中は再生している小節が自動で表示され、再生中の小節のボタンにはオレンジの枠が付きます。再生中に小節コードボタンを押すとその小節を表示し、再生がその小節に来ると追従を再開します（オレンジ枠の再生中の小節のボタンを押しても追従に戻ります）。表示を止めたままにしたいときは、再生ボタンの横の「📌 この小節に固定」（別の小節を表示中は「📌 固定し続ける」）を押してください。固定中は「▶ 再生に追従する」で戻れます。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
+  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます。再生中は再生している小節が自動で表示され、再生中の小節のボタンにはオレンジの枠が付きます。ループ再生中に小節コードボタンを押すと、その小節の頭から再生し直して、そのまま次の小節へ追従しながらループが続きます（ガイドコードがONなら小節頭でコードも鳴ります）。編集しながらループ全体を聞きたいときは、再生ボタンの横の「📌 この小節に固定」で表示を止められます。固定中は「▶ 再生に追従する」で戻れます（固定中に小節コードボタンを押すと、その小節の頭から再生し直して追従に戻ります）。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
   const helpBox = $('#editor-help');
   if (helpBox && window.innerWidth > 640) helpBox.open = true;
@@ -3723,10 +3714,16 @@ window.setDrumKit = v => {
     setTimeout(() => drum(k, AC.currentTime, v), i * 160));
 };
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
-window.playEditor = () => {
-  // 再生開始（再開含む）は必ず追従から始める。固定も解ける
-  ed.barFollow = true;
+// startBar を指定すると、その小節の頭からループ再生を始める
+// （ループ再生中の小節ジャンプ用）。ループの戻り先は常に1小節目なので、
+// 3小節目へ飛んでも 3→4→1→2… とそのまま続く。再生し直しの際は
+// playSections が stopPlay で予約済みの音・タイマーを止めてから始める
+window.playEditor = (startBar = 0) => {
+  const bar = Number.isInteger(startBar)
+    ? Math.max(0, Math.min(ed.sec.bars - 1, startBar)) : 0;
+  // 再生開始（小節ジャンプ含む）は必ず追従から始める。固定も解ける
   ed.barPinned = false;
+  ed.bar = bar;
   // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）。
   // タブ切り替えや元に戻す等で描き直されたら、集め直してハイライトを続ける。
   let cellsByStep = new Map();
@@ -3742,6 +3739,8 @@ window.playEditor = () => {
   let highlighted = [];
   playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
     loop: true,
+    startStep: bar * 8,
+    loopStartStep: 0,
     // 再生中に打ち込んだ音符（追加・削除・音色変更・元に戻す等）が
     // 次の小節／次のループから鳴るよう、最新の音符を渡し続ける
     getSections: () => [{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }],
@@ -3750,7 +3749,7 @@ window.playEditor = () => {
     onStep: (cur, si, local) => {
       // 1小節表示では、再生中の小節へ自動で切り替える（小節コード
       // ボタンの選択表示・再生中枠・追従／固定の表示もここで更新。
-      // 手で選んだ小節に再生が来たら追従再開、固定中は動かない）
+      // 固定中だけ表示は動かさない）
       onEditorPlayStepBar(local);
       const sample = cellsByStep.get(local);
       if (!sample || (sample[0] && !sample[0].isConnected)) collectCells();
@@ -3759,6 +3758,12 @@ window.playEditor = () => {
       highlighted.forEach(e => e.classList.add('playing'));
     },
   });
+  // playSections 内の stopPlay で一旦止まった状態に戻されているので、
+  // 実際に再生が始まっていればここで立て直す（最初のステップ通知を
+  // 待たず、押した小節の表示・オレンジ枠・追従表示をすぐ出す）
+  ed.loopPlaying = !!playTimer;
+  ed.playBar = playTimer ? bar : null;
+  applyEditorBar();
 };
 const edLocked = () => !!ed.sec.done || !!ed.song.revealed;
 window.edUndo = () => { if (edLocked() || !ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); flushDraft(); };

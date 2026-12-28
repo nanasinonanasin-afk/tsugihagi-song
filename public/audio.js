@@ -263,13 +263,18 @@ const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:
 function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }
 
 // 再生エンジン：sections=[{bars,chords,notes}]
-// opts={guide,metronome,loop,onStep,onEnd,startSectionIndex,endSectionIndex,getSections}
+// opts={guide,metronome,loop,onStep,onEnd,startSectionIndex,endSectionIndex,
+//       startStep,loopStartStep,getSections}
 // getSections を渡すと、再生中でも最新のセクション（音符）を読み直す。
 // 作曲画面のループ再生で、打ち込んだ音符が次の小節／次のループから鳴るようにするため。
 // guide / metronome は真偽値のほか、毎回評価する関数でもよい。
 // startSectionIndex を指定すると、そのセクションの頭から再生する。
 // endSectionIndex（排他的）を指定すると、そのセクションの手前で止める
 // （「このセクションだけ聞く」用）。
+// startStep（全体を通したステップ番号）を指定すると、そこから再生を始める
+// （作曲画面でループ再生中に小節ボタンを押し、その小節の頭へ飛ぶ用）。
+// ループの戻り先は loopStartStep で別に指定でき、省略時は開始位置に戻る。
+// 飛んだ先から始めても、ループ自体は先頭へ戻して続けたいときに使う。
 let playTimer = null;
 let playToken = 0;
 function stopPlay() {
@@ -298,9 +303,13 @@ function playSections(sections, bpm, opts = {}) {
   const startSection = clampSection(opts.startSectionIndex || 0);
   const endSection = opts.endSectionIndex == null ? sections.length
     : Math.max(startSection, clampSection(opts.endSectionIndex));
-  const startStep = startSection < sections.length ? offsets[startSection] : totalSteps;
+  const rangeStart = startSection < sections.length ? offsets[startSection] : totalSteps;
   const endStep = endSection < sections.length ? offsets[endSection] : totalSteps;
-  if (startStep >= endStep) return;
+  if (rangeStart >= endStep) return;
+  const clampStep = (v, fallback) => Number.isInteger(v)
+    ? Math.max(rangeStart, Math.min(endStep - 1, v)) : fallback;
+  const startStep = clampStep(opts.startStep, rangeStart);
+  const loopStartStep = clampStep(opts.loopStartStep, startStep);
   // 音符をステップごとに振り分ける。getSections がある場合（作曲画面のループ再生）は
   // 予約のたびに最新の音符で作り直し、打ち込んだ音が次の小節／次のループから鳴るようにする。
   // 既に予約済みの音はそのままなので、二重に鳴ることはない。
@@ -327,7 +336,7 @@ function playSections(sections, bpm, opts = {}) {
     if (typeof opts.getSections === 'function') rebuildByStep();
     while (nextAt < AC.currentTime + lookahead) {
       if (step >= endStep) {
-        if (opts.loop) { step = startStep; }
+        if (opts.loop) { step = loopStartStep; }
         else {
           if (ended) return;
           ended = true;
