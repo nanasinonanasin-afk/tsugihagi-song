@@ -783,14 +783,15 @@ function fastScrollTo(top) {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = window.scrollY;
   const dist = top - from;
-  if (reduce || Math.abs(dist) < 2) { window.scrollTo(0, top); return; }
+  // 縦だけ動かし、横位置は変えない（0へ戻すと画面が横へ飛んで見えるため）
+  if (reduce || Math.abs(dist) < 2) { window.scrollTo(window.scrollX, top); return; }
   if (scrollAnim) cancelAnimationFrame(scrollAnim);
   const dur = Math.min(320, Math.max(140, Math.abs(dist) * 0.12));
   const t0 = performance.now();
   const step = t => {
     const p = Math.min(1, (t - t0) / dur);
     const e = 1 - Math.pow(1 - p, 3);
-    window.scrollTo(0, from + dist * e);
+    window.scrollTo(window.scrollX, from + dist * e);
     scrollAnim = p < 1 ? requestAnimationFrame(step) : null;
   };
   scrollAnim = requestAnimationFrame(step);
@@ -1525,6 +1526,7 @@ let newSongMode = 'tsugihagi';
 // 名前は20文字まで自由入力、追加既定は「間奏」4小節・シンプル進行）
 let newSongSections = SECTION_NAMES.map((name,i)=>({name,bars:4,preset:DEFAULT_SECTION_PRESETS[i],chords:[...PRESETS[DEFAULT_SECTION_PRESETS[i]]]}));
 let chordPickerTarget = null; // {section, bar} コード選択シートの対象
+let chordPickerReturnScroll = null; // シートを開く直前のスクロール位置 {x, y}
 const minNewSections = () => newSongMode === 'tsugihagi' ? 2 : 1;
 window.selectNewMode = mode => {
   newSongMode = mode;
@@ -1584,23 +1586,40 @@ window.selectNewPreset = (sectionIdx, name) => {
   closeChordPicker(); refreshNewSectionChords(sectionIdx);
 };
 window.openChordPicker = (sectionIdx, bar) => {
-  chordPickerTarget = { section: sectionIdx, bar };
   const sheet = document.getElementById('chord-picker'); if (!sheet) return;
+  chordPickerTarget = { section: sectionIdx, bar };
+  // シートはフォームの下の方にあるため開くとそこまでスクロールする。
+  // 選んだ／閉じたあとに元の場所へ戻れるよう、開く直前の位置を覚えておく
+  chordPickerReturnScroll = { x: window.scrollX, y: window.scrollY };
   const sec=newSongSections[sectionIdx]; const current = sec.chords[bar];
   sheet.innerHTML = `<div class="row"><strong>${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード</strong>
-    <button type="button" onclick="closeChordPicker()">閉じる</button></div>
+    <button type="button" onclick="closeChordPicker(true)">閉じる</button></div>
     <div class="row">${CHORD_LIST.map(chord =>
       `<button type="button" class="choice-btn${chord === current ? ' on' : ''}" aria-pressed="${chord === current}" onclick="pickChord('${chord}')"><span class="choice-main">${chord}</span></button>`).join('')}</div>`;
   sheet.style.display = ''; scrollToOptimal('#chord-picker');
 };
-window.closeChordPicker = () => { chordPickerTarget = null;
-  const sheet = document.getElementById('chord-picker'); if (sheet) sheet.style.display = 'none'; };
+// restoreScroll=true（コード選択・「閉じる」）のときは、シートを開く前の
+// スクロール位置（横位置も含む）へそのまま戻し、フォーカスも元の
+// 小節コードボタンへ戻す。プリセット選択など、その場で結果が見える
+// 操作から閉じるときは位置を動かさない。
+window.closeChordPicker = (restoreScroll = false) => {
+  const target = chordPickerTarget; chordPickerTarget = null;
+  const back = chordPickerReturnScroll; chordPickerReturnScroll = null;
+  // シートへ向かう途中のスクロールアニメーションが残っていると、
+  // 閉じたあとも画面が下へ飛び続けるため、必ず止める
+  if (scrollAnim) { cancelAnimationFrame(scrollAnim); scrollAnim = null; }
+  const sheet = document.getElementById('chord-picker'); if (sheet) sheet.style.display = 'none';
+  if (!restoreScroll || !back) return;
+  window.scrollTo(back.x, back.y);
+  const btn = target && document.getElementById(`new-chord-${target.section}-${target.bar}`);
+  if (btn) btn.focus({ preventScroll: true });
+};
 window.pickChord = chord => {
   if (!chordPickerTarget || !CHORD_LIST.includes(chord)) return;
   const { section, bar } = chordPickerTarget;
   newSongSections[section].chords[bar] = chord;
-  closeChordPicker(); refreshNewSectionChords(section);
-  scrollToOptimal(`#new-chord-${section}-${bar}`);
+  refreshNewSectionChords(section);
+  closeChordPicker(true);
 };
 const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
 
