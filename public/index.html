@@ -2460,6 +2460,8 @@ window.adminAct = async (songId, action) => {
   try {
     const r = await api(`/api/admin/songs/${songId}/${action}`, {});
     if (action === 'delete') { removeSongLocal(songId); removeSongDrafts(songId); } else upsertSong(r);
+    // 削除・非公開で開けなくなった通知はサーバー側で消えるので、バッジを取り直す
+    if (action === 'delete' || action === 'unpublish') refreshNotifications();
     viewAdmin({ preserveScroll: true });
   }
   catch(e) { done(); alert(e.message); }
@@ -2910,6 +2912,9 @@ window.convertToSolo = sid => {
 // 削除後は、開いていた一覧（ホーム／募集中／ギャラリー）の先頭へ戻る
 window.deleteSong = sid => { if (confirm('この曲を削除しますか？')) act(`/api/songs/${sid}/delete`, {}, () => {
   removeSongDrafts(sid);
+  // 消した曲の通知はサーバー側でも消える。手元のキャッシュと未読バッジもすぐ合わせる
+  if (cachedNotifications) cachedNotifications = cachedNotifications.filter(n => n.songId !== sid);
+  refreshNotifications();
   if (songListReturn === 'gallery') viewGallery();
   else if (songListReturn === 'recruiting') viewRecruiting();
   else viewHome();
