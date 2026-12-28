@@ -518,6 +518,8 @@ nav button.on,button.primary.on{color:#fff;-webkit-text-fill-color:#fff}
 .draft-confirm p{margin:4px 0}
 .draft-banner button.draft-danger-btn{color:#b3261e;border-color:rgba(179,38,30,.45)}
 #save-msg{font-weight:700;white-space:nowrap}
+/* 小節移動ボタンはスマホ専用（PCは全小節を横並びで表示する） */
+.bar-nav{display:none}
 .editor-help{margin:8px 0}
 .editor-help summary{font-size:13px;font-weight:700;color:#7a5c42;cursor:pointer}
 .editor-help p{margin:6px 0}
@@ -561,8 +563,10 @@ footer{
   .playback-section-by{font-size:11px}
   /* ===== スマホの作曲画面：操作パネルを詰めて音符グリッドを広げる =====
      固定ヘッダーも低くし、ボタン・余白・説明文をコンパクトにして、
-     グリッドの見える範囲（縦の行数・横のステップ数）を増やす。
-     操作自体は消さず、音色ボタンは横スクロール1行に収める */
+     グリッドの見える範囲（縦の行数）を増やす。
+     ボタンは横スクロールに隠さず折り返して全部見せ（初見で横に
+     隠れていることに気づけないため）、グリッドは1小節だけ表示して
+     小節ボタンで切り替える（横スクロール自体をなくす） */
   header{padding:8px 10px;gap:6px}
   h1{font-size:20px}
   nav{gap:5px}
@@ -580,19 +584,37 @@ footer{
   .bar-chord-bar{font-size:11px}
   .bar-chord-name{font-size:17px}
   .bar-chord-name .bar-chord-sound{font-size:12px}
-  .editor-tabs,.timbre-row,.editor-playback,.editor-actions{
-    gap:5px;margin:4px 0;flex-wrap:nowrap;overflow-x:auto;
-    padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-  .editor-tabs::-webkit-scrollbar,.timbre-row::-webkit-scrollbar,
-  .editor-playback::-webkit-scrollbar,.editor-actions::-webkit-scrollbar{display:none}
+  /* 操作ボタンは折り返して全部見せる。音色4グループは1つの折り返し
+     フローにまとめ（グループ行は display:contents）、行ごとの余りで
+     高さが増えないようにする */
+  .editor-tabs,.timbre-groups,.timbre-row,.editor-playback,.editor-actions{
+    display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:4px 0}
+  .timbre-groups .timbre-row{display:contents}
   .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
-    min-height:38px;padding:5px 11px;font-size:13px;flex:0 0 auto;white-space:nowrap}
+    min-height:38px;padding:5px 10px;font-size:13px;flex:0 0 auto;white-space:nowrap}
   .editor-tabs .small,.timbre-row .small,.editor-playback .small,.editor-actions .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
+  /* パート切替3つは等幅で1行目いっぱいに。＃表示・音名は2行目に回る */
+  .editor-tabs button.editor-tab-btn{flex:1 1 0}
+  /* 保存状態は長文でも画面からはみ出さず、行の中で折り返す */
+  .editor-actions #save-msg{flex:1 1 150px;min-width:0;white-space:normal}
+  /* 完成ボタンは最後の行の残り幅いっぱいに広げて押しやすくする */
+  .editor-actions button.complete-btn{flex:1 1 200px}
   .editor-playback label{display:inline-flex;align-items:center;gap:4px}
   .drum-legend{gap:4px 8px;margin:4px 0;font-size:11px;line-height:1.45}
-  /* マスは指で押しやすい大きさ（34px四方）にする。横はスクロール前提で、
-     音名ラベルは左に固定されたままなので、どの行かは見失わない */
-  .grid-wrap{padding:4px;max-height:74dvh;border-radius:18px;overscroll-behavior:contain}
+  /* 小節移動：前／次と小節番号（最大8小節）。番号は等幅で横いっぱいに */
+  .bar-nav{display:flex;align-items:center;gap:4px;margin:4px 0}
+  .bar-nav button{min-height:38px;padding:5px 6px;font-size:13px;white-space:nowrap}
+  .bar-nav .bar-prev,.bar-nav .bar-next{flex:0 0 auto;padding-inline:10px}
+  .bar-nav .bar-num{flex:1 1 0;min-width:0}
+  /* グリッドは表示中の1小節（8ステップ）だけ出す。横スクロールはなくし、
+     縦スクロール（音の高さ方向）だけにする。マスは残り幅を等分するので
+     390pxでは約35px四方、狭い端末でも画面からはみ出さない */
+  .grid-wrap{padding:4px;max-height:74dvh;border-radius:18px;overscroll-behavior:contain;overflow-x:hidden;overflow-y:auto}
+  .grid-wrap[class*="show-bar-"] td.cell{display:none}
+  .grid-wrap.show-bar-0 td.cell.in-bar-0,.grid-wrap.show-bar-1 td.cell.in-bar-1,
+  .grid-wrap.show-bar-2 td.cell.in-bar-2,.grid-wrap.show-bar-3 td.cell.in-bar-3,
+  .grid-wrap.show-bar-4 td.cell.in-bar-4,.grid-wrap.show-bar-5 td.cell.in-bar-5,
+  .grid-wrap.show-bar-6 td.cell.in-bar-6,.grid-wrap.show-bar-7 td.cell.in-bar-7{display:table-cell}
   /* 作曲画面ではヘッダーをタイトルだけの細いバーに畳む。
      ナビ6ボタン・表示名・通知等が画面上半分を占めてグリッドが数行しか
      見えなくなるのを防ぐ。戻る操作は作曲画面内の「← 戻る」がある。
@@ -604,8 +626,8 @@ footer{
   body.editor-view footer{display:none}
   /* コード進行の補足文は小節コードチップで分かるので、スマホ作曲画面では畳む */
   .editor-head .small{display:none}
-  table.seq{border-spacing:3px}
-  table.seq td.cell{width:34px;min-width:34px;height:34px}
+  table.seq{border-spacing:3px;width:100%}
+  table.seq td.cell{width:auto;min-width:0;height:34px}
   table.seq td.lbl{width:52px;min-width:52px;max-width:52px;height:34px;padding:0 5px;font-size:11px;line-height:34px}
   table.seq td.lbl .lbl-inner{height:34px}
   table.seq td.lbl .pitch-name{min-width:28px}
@@ -2291,7 +2313,7 @@ function viewTutorial(opts = {}) {
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
     ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
-    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。スマホではグリッドをスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。スマホではグリッドの上のボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示されます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
     ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると、部屋主と担当参加者が「答え合わせ」ボタンで曲を通して聞けます。途中で答え合わせできるのは部屋主だけです（パスワードで入っただけの人は答え合わせできません）。完成の取り消しと答え合わせがほぼ同時に起きた場合は、先に成立した方だけが反映されます。取り消しが先なら答え合わせはできず、答え合わせが先なら完成を取り消して編集することはできません。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
     ['ギャラリーに公開しよう', '全部のセクションが完成して答え合わせが終わった曲は、作成者がギャラリーに公開できます（途中答え合わせだけでは公開できません）。人が集まらなかったつぎはぎ部屋は、他の参加者がいなければ曲詳細からソロモードに変えて、自分で全部完成させることもできます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。公開した曲は、曲詳細やギャラリーカードの「Xで宣伝する」から、曲名・作成者・曲へのリンク入りの投稿画面を開けます（自動投稿はせず、内容を確認して自分で投稿します）。隣の「文面とリンクをコピー」で同じ文面とリンクをコピーして、他のSNSなどにも貼れます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
@@ -3199,11 +3221,32 @@ window.openEditor = (sid, secid) => {
   ed = { song: s, sec, notes, tab, undo, redo: [], drumKit, timbres,
          baseNotes, baseNotesStr: canonicalNotesStr(baseNotes),
          saveStatus, draftRestored, draftSavedAt, draftConflict, lockedDraft,
-         draftConfirmDiscard: false };
+         draftConfirmDiscard: false,
+         bar: 0, barFollow: true }; // スマホで表示中の小節と、再生への追従
   renderEditor();
   scrollToOptimal('#editor-head');
 };
 function edSnapshot() { ed.undo.push(JSON.stringify(ed.notes)); if (ed.undo.length > 50) ed.undo.shift(); ed.redo = []; }
+// スマホの小節切り替え。描き直さず表示クラスとボタンの状態だけ変えるので、
+// グリッドの縦スクロール位置や再生ハイライトはそのまま保たれる
+function applyEditorBar() {
+  const gw = document.querySelector('.grid-wrap');
+  if (gw) gw.className = 'grid-wrap show-bar-' + ed.bar;
+  document.querySelectorAll('.bar-nav .bar-num').forEach((b, i) => {
+    b.classList.toggle('on', i === ed.bar);
+    b.setAttribute('aria-pressed', i === ed.bar ? 'true' : 'false');
+  });
+  const prev = document.querySelector('.bar-nav .bar-prev');
+  const next = document.querySelector('.bar-nav .bar-next');
+  if (prev) prev.disabled = ed.bar <= 0;
+  if (next) next.disabled = ed.bar >= ed.sec.bars - 1;
+}
+window.setEditorBar = i => {
+  if (!ed) return;
+  ed.bar = Math.max(0, Math.min(ed.sec.bars - 1, i));
+  ed.barFollow = false; // 手で選んだら再生追従は止める（次の再生開始で再開）
+  applyEditorBar();
+};
 function renderEditor() {
   const { song: s, sec, notes, tab } = ed;
   // タブ切り替え・元に戻す等で描き直しても、グリッドのスクロール位置を保つ
@@ -3212,6 +3255,7 @@ function renderEditor() {
   // 完成済み（または答え合わせ済み）のセクションは読み取り専用。
   // 聞く・見ることはできるが、音符の編集・保存はできない（サーバー側でも保存を拒否する）。
   const locked = !!sec.done || !!s.revealed;
+  ed.bar = Math.max(0, Math.min(sec.bars - 1, ed.bar || 0));
   const steps = sec.bars * 8;
   const guideOn = localStorage.getItem('tsugi-guide') !== 'off';
   // ＃（黒鍵）表示：既定は表示。スマホで見づらいときは白鍵だけにもできる（置いた＃の音は消えずに鳴る）
@@ -3231,7 +3275,7 @@ function renderEditor() {
       const n = findNote(step, key);
       const t = n ? (tab === 'drums' ? key : noteTimbre(tab, n, notes)) : '';
       const kit = n && tab === 'drums' ? (n.kit || 'standard') : '';
-      table += `<td class="cell ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t + (kit && kit !== 'standard' ? ' k-' + kit : '') : ''}"
+      table += `<td class="cell in-bar-${Math.floor(step / 8)} ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t + (kit && kit !== 'standard' ? ' k-' + kit : '') : ''}"
         data-step="${step}" data-key="${key}" data-timbre="${t}" data-kit="${kit}"></td>`;
     }
     table += '</tr>';
@@ -3265,15 +3309,15 @@ function renderEditor() {
   <div class="bar-chords" style="--bar-cols:${Math.min(sec.chords.length, 4)}">${sec.chords.map((c, i) => `<button class="bar-chord-btn" onclick="previewChord('${c}')" aria-label="${i+1}小節目 ${c} のコードを聞く"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
   <div class="row editor-tabs">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
-      `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
+      `<button class="editor-tab-btn ${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
     ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>
     <span class="small">音名：</span>${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
       `<button class="${notation()===v?'on':''}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}` : ''}
   </div>
-  ${tab !== 'drums' ? TIMBRE_GROUPS.map(([gname, list]) => `<div class="row timbre-row"><span class="small">${gname}：</span>
+  ${tab !== 'drums' ? `<div class="timbre-groups">${TIMBRE_GROUPS.map(([gname, list]) => `<div class="row timbre-row"><span class="small">${gname}：</span>
     ${list.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
       style="background:${c}" onclick="setTimbre('${v}')">${l}</button>`).join('')}
-    </div>`).join('')
+    </div>`).join('')}</div>`
   : `<div class="row timbre-row"><span class="small">置くドラムキット（音符ごとに選べます）：</span>
     ${DRUM_KITS.map(([v,l]) => `<button class="timbre-btn ${ed.drumKit===v?'on':''}" data-kit-btn="${v}" ${locked ? 'disabled' : ''}
       onclick="setDrumKit('${v}')">${l}</button>`).join('')}
@@ -3281,7 +3325,12 @@ function renderEditor() {
   <div class="row small drum-legend">色の凡例：${[['crash','クラッシュ／銅鑼風'],['hat','ハット／締太鼓'],['snare','スネア／カッ'],['tomHi','タム高'],['tomLo','タム低'],['kick','キック／ドン']].map(([v,l]) =>
       `<span class="legend"><i style="background:${DRUM_COLORS[v]}"></i>${l}</span>`).join('')}
     <span class="small">枠でキットを区別：なし=標準、黒枠=電子、白枠=ジャズ、藍色と白の二重枠=和太鼓風。違うキットを選んで既にある音符をタップすると塗り替わります。</span></div>`}
-  <div class="grid-wrap">${table}</div>
+  ${sec.bars > 1 ? `<div class="bar-nav" role="group" aria-label="表示する小節">
+    <button class="bar-prev" ${ed.bar <= 0 ? 'disabled' : ''} onclick="setEditorBar(ed.bar - 1)" aria-label="前の小節">◀ 前</button>
+    ${Array.from({ length: sec.bars }, (_, i) => `<button class="bar-num ${i === ed.bar ? 'on' : ''}" aria-pressed="${i === ed.bar}" aria-label="${i + 1}小節目を表示" onclick="setEditorBar(${i})">${i + 1}</button>`).join('')}
+    <button class="bar-next" ${ed.bar >= sec.bars - 1 ? 'disabled' : ''} onclick="setEditorBar(ed.bar + 1)" aria-label="次の小節">次 ▶</button>
+  </div>` : ''}
+  <div class="grid-wrap show-bar-${ed.bar}">${table}</div>
   <div class="row editor-playback">
     <button class="primary" onclick="playEditor()">▶ ループ再生</button>
     <button onclick="stopPlay()">■ 止める</button>
@@ -3296,10 +3345,10 @@ function renderEditor() {
     <button ${locked ? 'disabled' : ''} onclick="clearTab()">このパートを消す</button>
     <button class="primary" ${locked ? 'disabled' : ''} onclick="saveEditor()">保存する</button>
     <span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span>
-    ${locked ? '' : '<button class="primary" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
+    ${locked ? '' : '<button class="primary complete-btn" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
   </div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
-  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。スマホでグリッドをスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p></details>`;
+  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。スマホではグリッドの上のボタン（前／次・小節番号）で表示する小節を切り替えます。再生中は再生している小節が自動で表示され、ボタンを押すとその小節に固定されます。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
   const helpBox = $('#editor-help');
   if (helpBox && window.innerWidth > 640) helpBox.open = true;
@@ -3517,6 +3566,7 @@ window.setDrumKit = v => {
 };
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
 window.playEditor = () => {
+  ed.barFollow = true; // スマホでは再生中の小節を表示し続ける（手で選ぶと止まる）
   // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）。
   // タブ切り替えや元に戻す等で描き直されたら、集め直してハイライトを続ける。
   let cellsByStep = new Map();
@@ -3538,6 +3588,11 @@ window.playEditor = () => {
     guide: () => { const g = $('#guide'); return !!(g && g.checked); },
     metronome: () => { const m = $('#metro'); return !!(m && m.checked); },
     onStep: (cur, si, local) => {
+      // スマホの1小節表示では、再生中の小節へ自動で切り替える
+      if (ed && ed.barFollow && window.innerWidth <= 640) {
+        const bar = Math.floor(local / 8);
+        if (bar !== ed.bar && bar < ed.sec.bars) { ed.bar = bar; applyEditorBar(); }
+      }
       const sample = cellsByStep.get(local);
       if (!sample || (sample[0] && !sample[0].isConnected)) collectCells();
       highlighted.forEach(e => e.classList.remove('playing'));
