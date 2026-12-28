@@ -129,6 +129,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (user_token, hidden_user_token)
 )`);
+// 通知の取得（受信者ごと）と、曲削除・開けない通知の掃除（曲ごと）用
+db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_token, created_at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_song_id ON notifications(song_id)');
 
 const id = () => crypto.randomUUID();
 const esc = (s, max = 100) => String(s ?? '').slice(0, max).trim();
@@ -579,6 +582,8 @@ function updatesView(user, token, songId) {
     songState: null,
   };
   if (user) {
+    // 未読バッジと通知の版数を数える前に、開けない通知を消す
+    pruneUnopenableNotifications(token);
     const notifications = db.prepare(
       'SELECT id, type, song_id, message, is_read, created_at FROM notifications WHERE user_token=? ORDER BY created_at DESC, id DESC LIMIT 50'
     ).all(token);
@@ -904,6 +909,32 @@ function notify(userTokens, type, songId, message, excludeToken) {
     if (!t || t === excludeToken || !String(t).startsWith('user:')) continue;
     ins.run(id(), t, type, songId || null, message, Date.now());
   }
+}
+// 曲が消えた／その受信者には開けなくなった通知は残さず自動で消す。
+// 「開ける」は曲詳細の取得（GET /api/songs/:id）と同じ判定で、曲が存在し、
+// 答え合わせ済み・未公開・公式デモでない曲は作成者と担当参加者だけが開ける。
+// 鍵付き部屋はパスワード入力画面へ進めるため、開けるものとして残す。
+// song_id のない通知（曲に紐付かないお知らせ）は対象外。
+// token を渡すとその受信者の分だけ、省略すると全員分を掃除する。
+// 既存DBに残っている開けない通知も、起動時と取得時の掃除で消える。
+function pruneUnopenableNotifications(token) {
+  const scope = token ? 'user_token=? AND ' : '';
+  const info = db.prepare(`DELETE FROM notifications
+    WHERE ${scope}song_id IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM songs s
+        WHERE s.id = notifications.song_id
+          AND NOT (
+            s.revealed=1 AND s.published=0 AND s.official_demo=0
+            AND s.creator_token <> notifications.user_token
+            AND NOT EXISTS (
+              SELECT 1 FROM sections sec
+              WHERE sec.song_id=s.id
+                AND sec.assignee_token=notifications.user_token
+            )
+          )
+      )`).run(...(token ? [token] : []));
+  return info.changes;
 }
 function songParticipants(song) {
   const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
@@ -1298,6 +1329,8 @@ const server = http.createServer(async (req, res) => {
       // ----- 通知 -----
       if (url.pathname === '/api/notifications' && req.method === 'GET') {
         closeExpiredEmptyRooms();
+        // 一覧と未読数を返す前に、曲が消えた／開けない通知を消す
+        pruneUnopenableNotifications(token);
         const rows = db.prepare('SELECT * FROM notifications WHERE user_token=? ORDER BY created_at DESC LIMIT 50').all(token);
         const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_token=? AND is_read=0').get(token).c;
         return send(res, 200, {
@@ -1309,6 +1342,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (url.pathname === '/api/notifications/read' && req.method === 'POST') {
+        pruneUnopenableNotifications(token);
         db.prepare('UPDATE notifications SET is_read=1 WHERE user_token=?').run(token);
         return send(res, 200, { ok: true, unread: 0 });
       }
@@ -1470,6 +1504,7 @@ const server = http.createServer(async (req, res) => {
               db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
             } else {
               db.prepare('DELETE FROM reports WHERE song_id=?').run(song.id);
+              db.prepare('DELETE FROM notifications WHERE song_id=?').run(song.id);
               db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
               db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
               db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
@@ -1745,6 +1780,9 @@ const server = http.createServer(async (req, res) => {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが削除できます' });
           if (song.official_demo)
             return send(res, 409, { error: '公式デモに指定されている曲は削除できません。管理者に公式デモ指定の解除を依頼してください', code: 'official_demo_protected' });
+          // 曲を消したら、その曲の通知も全受信者分まとめて消す
+          // （「曲を開く」を押しても開けない通知を残さない）
+          db.prepare('DELETE FROM notifications WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
@@ -1888,9 +1926,13 @@ const server = http.createServer(async (req, res) => {
 });
 // 空の部屋の自動クローズは、起動時と1時間ごとの定期処理でも行う。
 // 一覧・通知・曲詳細の取得時にも判定するため、定期処理の間隔を待たずに反映される。
+// 既存DBに残っている、曲が消えた／開けない通知も起動時に掃除する。
+// 通知一覧・未読数の取得時にも掃除するため、表示やバッジに残ることはない。
+pruneUnopenableNotifications();
 closeExpiredEmptyRooms();
 const emptyRoomTimer = setInterval(() => {
-  try { closeExpiredEmptyRooms(); } catch (e) { console.error(e); }
+  try { pruneUnopenableNotifications(); closeExpiredEmptyRooms(); }
+  catch (e) { console.error(e); }
 }, 60 * 60e3);
 if (emptyRoomTimer.unref) emptyRoomTimer.unref();
 server.listen(PORT, HOST, () => console.log(`つぎはぎソング listening on http://${HOST}:${PORT}`));
