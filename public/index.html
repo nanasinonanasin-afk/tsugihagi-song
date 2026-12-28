@@ -2482,7 +2482,8 @@ window.submitAuth = async mode => {
 function viewForgot(opts = {}) {
   stopPlay(); currentView = 'auth'; setActiveNav(null);
   app.innerHTML = `<div class="card" id="forgot-card"><h2>パスワード再設定</h2>
-  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります。</p>
+  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります（有効期限24時間）。届かない場合は迷惑メールフォルダも確認してください。</p>
+  <p class="small">メールが届かない・リンクが使えない場合は、登録したメールアドレスから運営（<a href="mailto:tsugihagi.song@gmail.com">tsugihagi.song@gmail.com</a>）へ連絡してください。再設定リンクをお渡しします。</p>
   <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
   <p class="small" id="forgot-msg"></p>
   <div class="row"><button class="primary" onclick="submitForgot()">再設定リンクを送る</button>
@@ -2541,9 +2542,29 @@ window.reportSong = async id => {
 async function viewAdmin(opts = {}) {
   stopPlay(); currentView = 'admin'; setActiveNav(null);
   let reports = [];
-  try { reports = await api('/api/admin/reports'); }
+  let mailStatus = null;
+  try {
+    [reports, mailStatus] = await Promise.all([
+      api('/api/admin/reports'),
+      api('/api/admin/mail-status').catch(() => null),
+    ]);
+  }
   catch(e) { alert(e.message); return viewHome(); }
-  app.innerHTML = `<h2 id="admin-heading">管理：通報一覧</h2>
+  app.innerHTML = `<h2 id="admin-heading">管理</h2>
+  <div class="card"><strong>パスワード再設定</strong>
+    <p class="small">${mailStatus && mailStatus.configured
+      ? '再設定メール：SMTP設定あり（' + escHtml(mailStatus.host || '') + '）'
+      : '再設定メール：SMTP未設定のためメール送信は使えません。下の欄から再設定リンクを発行して本人に渡してください（本人確認は登録メールアドレスからの連絡か等で行ってください）。'}</p>
+    <div class="row"><label class="small">対象の登録メールアドレス <input id="admin-reset-email" type="email" size="28"></label>
+    <button onclick="adminIssueResetLink()">再設定リンクを発行</button>
+    ${mailStatus && mailStatus.configured ? '<button onclick="adminTestMail()">テストメールを自分に送る</button>' : ''}</div>
+    <p class="small" id="admin-reset-msg"></p>
+    <div class="row" id="admin-reset-link-row" style="display:none">
+      <input id="admin-reset-link" readonly size="48" onclick="this.select()">
+      <button onclick="adminCopyResetLink()">コピー</button>
+    </div>
+  </div>
+  <h2>管理：通報一覧</h2>
   ${reports.length ? reports.map(r => `<div class="card">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(削除済み)')}</strong>
     <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'} ／ 通報 ${r.count}件</span></div>
@@ -2557,6 +2578,31 @@ async function viewAdmin(opts = {}) {
   if (!opts.preserveScroll) scrollToOptimal('#admin-heading');
 }
 window.viewAdmin = viewAdmin;
+window.adminIssueResetLink = async () => {
+  const email = document.getElementById('admin-reset-email').value.trim();
+  const msg = document.getElementById('admin-reset-msg');
+  const row = document.getElementById('admin-reset-link-row');
+  try {
+    const r = await api('/api/admin/reset-link', { email });
+    document.getElementById('admin-reset-link').value = r.link;
+    row.style.display = '';
+    msg.style.color = '#2e7d32';
+    msg.textContent = '再設定リンクを発行しました（' + r.expiresInHours + '時間有効）。本人に渡してください。';
+  } catch(e) { row.style.display = 'none'; msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
+window.adminCopyResetLink = async () => {
+  const input = document.getElementById('admin-reset-link');
+  const msg = document.getElementById('admin-reset-msg');
+  try { await navigator.clipboard.writeText(input.value); msg.textContent = 'コピーしました。本人に渡してください。'; }
+  catch(e) { input.select(); msg.textContent = 'コピーできませんでした。リンクを選択して手動でコピーしてください。'; }
+};
+window.adminTestMail = async () => {
+  const msg = document.getElementById('admin-reset-msg');
+  try {
+    const r = await api('/api/admin/test-mail', {});
+    msg.style.color = '#2e7d32'; msg.textContent = r.message;
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
 window.adminAct = async (songId, action) => {
   if (action === 'delete' && !confirm('この曲を削除しますか？元に戻せません。')) return;
   const done = markBusy(lastPressedButton, '処理中…');
