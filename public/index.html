@@ -566,7 +566,14 @@ nav button.on,button.primary.on{color:#fff;-webkit-text-fill-color:#fff}
 }
 .draft-confirm p{margin:4px 0}
 .draft-banner button.draft-danger-btn{color:#b3261e;border-color:rgba(179,38,30,.45)}
-#save-msg{font-weight:700;white-space:nowrap}
+/* 保存・コピー完了などのメッセージは、ボタン列の「下」に固定高さの
+   領域を確保して出す。ボタンの間に割り込むと、メッセージが出た瞬間に
+   完成ボタン等が移動して押し間違えるため。高さは最長文（コピー完了
+   メッセージ＋下書き自動保存の失敗警告）が収まる分（PCは2行、
+   スマホは3行）を常に確保し、メッセージの有無・長さでボタンも
+   下の説明も動かない */
+.save-msg-row{display:flex;align-items:center;min-height:38px;margin:2px 2px 4px}
+#save-msg{font-weight:700;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
 .editor-help{margin:8px 0}
 .editor-help summary{font-size:13px;font-weight:700;color:#7a5c42;cursor:pointer}
 .editor-help p{margin:6px 0}
@@ -640,8 +647,10 @@ footer{
   .editor-playback button{min-width:88px}
   .editor-actions button{min-width:84px}
   .editor-actions button.complete-btn{min-width:0}
-  /* 保存状態は長文でも画面からはみ出さず、行の中で折り返す */
-  .editor-actions #save-msg{flex:1 1 150px;min-width:0;white-space:normal}
+  /* 保存状態はボタン列の下の固定高さ領域（.save-msg-row）に出す。
+     スマホでは最長文が3行になるため3行分を確保し、長文でも画面から
+     はみ出さず、その領域の中で折り返す（ボタンも下の説明も動かない） */
+  .save-msg-row{min-height:55px}
   /* 完成ボタンは最後の行の残り幅いっぱいに広げて押しやすくする */
   .editor-actions button.complete-btn{flex:1 1 200px}
   .drum-legend{font-size:11px}
@@ -3399,9 +3408,9 @@ function renderEditor() {
     ${tab === 'drums' ? `<button ${locked ? 'disabled' : ''} onclick="drumPattern()">ドラム基本パターン</button>` : ''}
     <button ${locked ? 'disabled' : ''} onclick="clearTab()">このパートを消す</button>
     <button class="primary" ${locked ? 'disabled' : ''} onclick="saveEditor()">保存する</button>
-    <span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span>
     ${locked ? '' : '<button class="primary complete-btn" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
   </div>
+  <div class="save-msg-row"><span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span></div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
   <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます（再生中に別の小節へ移るときは移動のみで、表示中のボタンをもう一度押すと試聴できます）。再生中は再生している小節が自動で表示され、小節コードボタンを押すとその小節に固定されます。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
