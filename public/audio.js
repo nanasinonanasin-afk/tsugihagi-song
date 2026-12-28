@@ -263,7 +263,10 @@ const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:
 function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }
 
 // 再生エンジン：sections=[{bars,chords,notes}]
-// opts={guide,metronome,loop,onStep,onEnd,startSectionIndex,endSectionIndex}
+// opts={guide,metronome,loop,onStep,onEnd,startSectionIndex,endSectionIndex,getSections}
+// getSections を渡すと、再生中でも最新のセクション（音符）を読み直す。
+// 作曲画面のループ再生で、打ち込んだ音符が次の小節／次のループから鳴るようにするため。
+// guide / metronome は真偽値のほか、毎回評価する関数でもよい。
 // startSectionIndex を指定すると、そのセクションの頭から再生する。
 // endSectionIndex（排他的）を指定すると、そのセクションの手前で止める
 // （「このセクションだけ聞く」用）。
@@ -281,6 +284,11 @@ function stopPlay() {
 function playSections(sections, bpm, opts = {}) {
   audio(); stopPlay();
   const token = playToken;
+  const liveSections = () => {
+    if (typeof opts.getSections !== 'function') return sections;
+    try { return opts.getSections() || sections; } catch (e) { return sections; }
+  };
+  sections = liveSections();
   const stepDur = 60 / bpm / 2; // 8分音符
   const offsets = []; let acc = 0;
   sections.forEach(s => { offsets.push(acc); acc += s.bars * 8; });
@@ -293,19 +301,30 @@ function playSections(sections, bpm, opts = {}) {
   const startStep = startSection < sections.length ? offsets[startSection] : totalSteps;
   const endStep = endSection < sections.length ? offsets[endSection] : totalSteps;
   if (startStep >= endStep) return;
-  // 音符をステップごとに事前に振り分ける（再生中に毎ステップ全音符を走査しない）
-  const byStep = new Map();
-  const bucket = g => { let b = byStep.get(g); if (!b) { b = { melody: [], bass: [], drums: [] }; byStep.set(g, b); } return b; };
-  sections.forEach((sec, si) => {
-    const notes = sec.notes || {};
-    (notes.melody || []).forEach(n => bucket(offsets[si] + n.step).melody.push([n, notes.timbre]));
-    (notes.bass || []).forEach(n => bucket(offsets[si] + n.step).bass.push(n));
-    (notes.drums || []).forEach(n => bucket(offsets[si] + n.step).drums.push(n));
-  });
+  // 音符をステップごとに振り分ける。getSections がある場合（作曲画面のループ再生）は
+  // 予約のたびに最新の音符で作り直し、打ち込んだ音が次の小節／次のループから鳴るようにする。
+  // 既に予約済みの音はそのままなので、二重に鳴ることはない。
+  let byStep = new Map();
+  let currentSections = sections;
+  const rebuildByStep = () => {
+    currentSections = liveSections();
+    const map = new Map();
+    const bucket = g => { let b = map.get(g); if (!b) { b = { melody: [], bass: [], drums: [] }; map.set(g, b); } return b; };
+    currentSections.forEach((sec, si) => {
+      if (si >= offsets.length) return;
+      const notes = sec.notes || {};
+      (notes.melody || []).forEach(n => bucket(offsets[si] + n.step).melody.push([n, notes.timbre]));
+      (notes.bass || []).forEach(n => bucket(offsets[si] + n.step).bass.push(n));
+      (notes.drums || []).forEach(n => bucket(offsets[si] + n.step).drums.push(n));
+    });
+    byStep = map;
+  };
+  rebuildByStep();
   // Androidは画面描画などでメインスレッドが止まりやすいので、先読みを長めに取る
   const lookahead = IS_ANDROID ? 0.35 : 0.2;
   let step = startStep, ended = false, nextAt = AC.currentTime + (IS_ANDROID ? 0.12 : 0.06);
   const tick = () => {
+    if (typeof opts.getSections === 'function') rebuildByStep();
     while (nextAt < AC.currentTime + lookahead) {
       if (step >= endStep) {
         if (opts.loop) { step = startStep; }
@@ -321,15 +340,17 @@ function playSections(sections, bpm, opts = {}) {
       }
       let si = 0;
       while (si < sections.length - 1 && step >= offsets[si] + sections[si].bars * 8) si++;
-      const local = step - offsets[si], sec = sections[si];
+      const local = step - offsets[si], sec = currentSections[si] || sections[si];
       const b = byStep.get(step);
       if (b) {
         b.melody.forEach(([n, secTimbre]) => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || secTimbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
         b.bass.forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
         b.drums.forEach(n => drum(n.type, nextAt, n.kit || 'standard'));
       }
-      if (opts.guide && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
-      if (opts.metronome && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
+      const guideOn = typeof opts.guide === 'function' ? opts.guide() : opts.guide;
+      const metroOn = typeof opts.metronome === 'function' ? opts.metronome() : opts.metronome;
+      if (guideOn && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
+      if (metroOn && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
       if (opts.onStep) {
         const cur = step, delay = Math.max(0, (nextAt - AC.currentTime) * 1000);
         setTimeout(() => { if (token === playToken) opts.onStep(cur, si, local); }, delay);
