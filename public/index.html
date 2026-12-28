@@ -271,8 +271,9 @@ button.choice-btn.on .choice-sub{color:#6b4a12}
   /* ごく狭い画面ではコード進行を1列にして、コード列まで1行に収める */
   .choice-group-preset{grid-template-columns:minmax(0,1fr)}
 }
-/* 曲カードの操作行は高さをそろえる（ハート数だけ小さく見えないように） */
-.card .row>button,.card .row>a.x-share{min-height:48px}
+/* 曲カードの操作行は高さをそろえる（ハート数だけ小さく見えないように）。
+   ボタンは横長を保ち、文字が縦に割れないよう1行表示にする */
+.card .row>button,.card .row>a.x-share{min-height:48px;white-space:nowrap;word-break:keep-all;max-width:100%}
 .like-count{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 17px;color:var(--ink);background:linear-gradient(180deg,#fffdf8,#ffe9d2);border:3px solid var(--brown);border-radius:var(--radius-pill);box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--brown),0 7px 12px rgba(107,63,34,.16);font-weight:700;line-height:1.25;white-space:nowrap}
 button.like-count{white-space:nowrap}
 /* 自分の曲のハートは押せない表示。高さは他ボタンとそろえ、色と影を落として押せないことが分かるようにする */
@@ -327,17 +328,20 @@ main{padding-top:16px}
   min-width:0;font-size:13px;line-height:1.35;text-align:right;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.section-move{display:flex;gap:8px;align-items:center;min-height:44px;margin:0}
-.section-move button{flex:0 0 auto}
+.section-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px;margin:0}
+.section-move button{flex:0 0 auto;white-space:nowrap;word-break:keep-all}
 .section-chords{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-height:34px;margin:0}
 .section-chords .chord{
   flex:0 0 auto;min-width:44px;margin:0;padding:3px 10px;
   font-size:15px;line-height:1.25;text-align:center;
 }
-.section-actions{display:flex;flex-wrap:nowrap;gap:8px;align-items:stretch;min-height:46px;margin:0}
+/* セクション操作ボタンは横長を保つ。1行に押し込むと細く潰れて
+   「担当から外れる」等の文字が縦に割れるため、入らない分は次の行へ折り返す */
+.section-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;min-height:48px;margin:0}
 .section-actions button{
-  flex:1 1 0;min-width:0;min-height:46px;padding-inline:10px;
-  font-size:15px;line-height:1.25;overflow-wrap:anywhere;
+  flex:1 1 170px;min-height:48px;padding-inline:14px;
+  font-size:15px;line-height:1.25;white-space:nowrap;overflow-wrap:normal;word-break:keep-all;
+  -webkit-appearance:none;appearance:none;
 }
 .section-actions button:only-child{flex:0 1 260px}
 .card>*{position:relative;z-index:1}
@@ -495,8 +499,24 @@ nav button.on,button.primary.on{color:#fff;-webkit-text-fill-color:#fff}
 }
 /* 下書き復元のお知らせと保存状態。作曲中に落としても消えないよう、
    編集のたびにこの端末へ下書きを自動保存し、開き直したら復元して知らせる */
-.draft-banner{margin:8px 0;padding:10px 14px}
+.draft-banner{margin:8px 0;padding:12px 14px}
 .draft-banner p{margin:4px 0}
+.draft-banner-title{font-size:17px}
+/* 「続ける」を大きく目立つ主ボタンとして先に置き、「捨てる」は小さく
+   目立たない副ボタンにして離す。押し間違えで下書きが消えないようにする */
+.draft-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px}
+.draft-banner button.draft-continue-btn{min-height:54px;padding:12px 28px;font-size:16px;font-weight:900}
+.draft-banner button.draft-discard-btn{
+  min-height:38px;margin-left:auto;padding:6px 12px;font-size:13px;font-weight:400;
+  color:#8a6a4f;background:transparent;border:2px solid rgba(138,90,51,.35);box-shadow:none;
+}
+.draft-banner button.draft-discard-btn:hover{background:rgba(255,233,210,.6);box-shadow:none}
+.draft-confirm{
+  margin-top:10px;padding:12px 14px;background:#fff3e8;
+  border:2px solid rgba(217,93,40,.55);border-radius:var(--radius-panel-inner);
+}
+.draft-confirm p{margin:4px 0}
+.draft-banner button.draft-danger-btn{color:#b3261e;border-color:rgba(179,38,30,.45)}
 #save-msg{font-weight:700;white-space:nowrap}
 .editor-help{margin:8px 0}
 .editor-help summary{font-size:13px;font-weight:700;color:#7a5c42;cursor:pointer}
@@ -519,9 +539,10 @@ footer{
   main{padding:10px 10px 48px}
   .card{padding:14px 13px;border-radius:var(--radius-panel)}
   .card.section-card{padding:14px 16px}
-  /* スマホでもボタン数で高さが変わらないよう、2行分の操作欄を全カードで確保する */
-  .section-actions{min-height:58px}
-  .section-actions button{min-height:58px;padding-inline:7px;font-size:14px}
+  /* スマホでは横長ボタンを基本2列にし、入りきらない分は次の行へ。
+     1行に3〜4個押し込むと細く縦長になって文字が割れるため */
+  .section-actions{min-height:50px}
+  .section-actions button{flex:1 1 150px;min-height:50px;padding-inline:12px;font-size:14.5px}
   .section-actions button:only-child{flex-basis:100%}
   button{min-height:44px;padding-inline:14px}
   a.x-share{min-height:50px;padding-inline:16px}
@@ -591,6 +612,11 @@ footer{
   .editor-help{margin:6px 0}
   .editor-help summary{font-size:12px;font-weight:700;color:#7a5c42;cursor:pointer;padding:4px 2px}
   .editor-help p{margin:4px 0;font-size:11px;line-height:1.5}
+  /* 下書きバナー：スマホでは主ボタンを横いっぱいの大きなボタンにして
+     最初に置き、「捨てる」は下に離して小さく右寄せにする（押し間違え防止） */
+  .draft-actions{flex-direction:column;align-items:stretch;gap:10px}
+  .draft-banner button.draft-continue-btn{width:100%;min-height:58px;font-size:17px}
+  .draft-banner button.draft-discard-btn{align-self:flex-end;margin-left:0;min-height:40px}
 }
 @media (prefers-reduced-motion:reduce){
   button{transition:none}
@@ -3055,6 +3081,7 @@ function writeDraft() {
   if (canonicalNotesStr(ed.notes) === ed.baseNotesStr) {
     removeDraft(ed.song.id, ed.sec.id);
     ed.draftRestored = false;
+    ed.draftConfirmDiscard = false;
     setSaveStatus('保存済み ✅');
     return;
   }
@@ -3090,6 +3117,22 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushDraft();
 });
 window.addEventListener('pagehide', flushDraft);
+// 下書きを捨てる操作は、押し間違えで消えないよう確認ステップを挟む。
+// 確認画面でも安全な「やめる」を大きな主ボタンとして先に置く。
+window.askDiscardDraft = () => {
+  if (!canDraftSave() || !ed.draftRestored) return;
+  ed.draftConfirmDiscard = true;
+  renderEditor();
+  const btn = document.querySelector('.draft-keep-btn');
+  if (btn) btn.focus({ preventScroll: true });
+};
+window.cancelDiscardDraft = () => {
+  if (!ed) return;
+  ed.draftConfirmDiscard = false;
+  renderEditor();
+  const btn = document.querySelector('.draft-discard-btn');
+  if (btn) btn.focus({ preventScroll: true });
+};
 // 復元した下書きを破棄して、保存済みの内容に戻す（元に戻すで下書きにも戻れる）
 window.discardDraft = () => {
   if (!canDraftSave()) return;
@@ -3098,11 +3141,14 @@ window.discardDraft = () => {
   ed.redo = [];
   ed.notes = cloneNotes(ed.baseNotes);
   ed.draftRestored = false;
+  ed.draftConfirmDiscard = false;
   removeDraft(ed.song.id, ed.sec.id);
   setSaveStatus('保存済み ✅');
   renderEditor();
 };
-window.dismissDraftBanner = () => { if (ed) { ed.draftRestored = false; renderEditor(); } };
+window.dismissDraftBanner = () => {
+  if (ed) { ed.draftRestored = false; ed.draftConfirmDiscard = false; renderEditor(); }
+};
 
 window.openEditor = (sid, secid) => {
   stopPlay(); currentView = 'editor';
@@ -3147,7 +3193,8 @@ window.openEditor = (sid, secid) => {
   }
   ed = { song: s, sec, notes, tab, undo, redo: [], drumKit, timbres,
          baseNotes, baseNotesStr: canonicalNotesStr(baseNotes),
-         saveStatus, draftRestored, draftSavedAt, draftConflict, lockedDraft };
+         saveStatus, draftRestored, draftSavedAt, draftConflict, lockedDraft,
+         draftConfirmDiscard: false };
   renderEditor();
   scrollToOptimal('#editor-head');
 };
@@ -3195,10 +3242,20 @@ function renderEditor() {
     ${s.revealed ? '' : `<div class="row"><button onclick="undoneFromEditor()">未完成に戻す</button></div>`}
   </div>` : ''}
   ${ed.draftRestored && !locked ? `<div class="card draft-banner" role="status">
-    <strong>📝 下書きを復元しました</strong>
-    <p class="small">前回この端末で編集した未保存の内容（${ed.draftSavedAt ? draftTimeLabel(ed.draftSavedAt) + 'に自動保存' : '自動保存'}）を復元しています。まだ確定していないので、よければ「保存する」を押してください。${ed.draftConflict ? 'なお、下書きを作ったあとに保存済みの内容が変わっています（別の端末で保存したなど）。このまま保存すると、下書きの内容で上書きされます。' : ''}</p>
-    <div class="row"><button onclick="discardDraft()">下書きを破棄して保存済みに戻す</button>
-    <button onclick="dismissDraftBanner()">このまま編集する</button></div>
+    <strong class="draft-banner-title">📝 前回の続きを復元しました</strong>
+    <p class="small">前回この端末で編集した、まだ保存していない内容（${ed.draftSavedAt ? draftTimeLabel(ed.draftSavedAt) + 'に自動保存' : '自動保存'}）を表示しています。このまま編集を続けて、よければ「保存する」を押してください。</p>
+    ${ed.draftConflict ? '<p class="small">⚠️ 下書きを作ったあとに、保存済みの内容が変わっています（別の端末で保存したなど）。このまま保存すると、下書きの内容で上書きされます。</p>' : ''}
+    ${ed.draftConfirmDiscard ? `<div class="draft-confirm" role="alert">
+      <strong>本当に下書きを捨てますか？</strong>
+      <p class="small">下書きの内容は消えて、最後に保存した内容に戻ります。</p>
+      <div class="draft-actions">
+        <button class="primary draft-continue-btn draft-keep-btn" onclick="cancelDiscardDraft()">やめる（下書きを残す）</button>
+        <button class="draft-discard-btn draft-danger-btn" onclick="discardDraft()">破棄する</button>
+      </div>
+    </div>` : `<div class="draft-actions">
+      <button class="primary draft-continue-btn" onclick="dismissDraftBanner()">このまま編集を続ける</button>
+      <button class="draft-discard-btn" onclick="askDiscardDraft()">下書きを捨てる</button>
+    </div>`}
   </div>` : ''}
   <div class="bar-chords" style="--bar-cols:${Math.min(sec.chords.length, 4)}">${sec.chords.map((c, i) => `<button class="bar-chord-btn" onclick="previewChord('${c}')" aria-label="${i+1}小節目 ${c} のコードを聞く"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
   <div class="row editor-tabs">
