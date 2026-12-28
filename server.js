@@ -65,6 +65,9 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'publishe
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'recruiting')) {
   db.exec('ALTER TABLE songs ADD COLUMN recruiting INTEGER NOT NULL DEFAULT 1');
 }
+// ソロ曲は募集対象ではない。旧データで recruiting=1 が残っていても
+// 曲自体はそのままに、募集公開フラグだけ落として一覧に出ないようにする。
+db.exec("UPDATE songs SET recruiting=0 WHERE mode='solo' AND recruiting!=0");
 // 既存DBへのマイグレーション：募集中の部屋の雰囲気タグと短い一言。
 // 長く書けると展開のネタバレになるため、タグは選択式・一言は短く制限する。
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'room_tags')) {
@@ -287,6 +290,7 @@ const PROGRESSION_PRESETS = {
   '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
+  'シンプル': ['C','F','G','C'],
   'ポップ': ['C','Am','F','G'],
 };
 // 旧仕様（全セクション共通・旧コード列）で作られた既存曲の表示用。
@@ -297,6 +301,8 @@ const LEGACY_PROGRESSION_PRESETS = {
   '切ない': ['Am','Em','F','G'],
 };
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
+// マニュアルで選べるコード（作成画面の選択肢・ガイドコード音源とそろえる）
+const ALLOWED_CHORDS = new Set(['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab']);
 function chordsMatchPreset(list, preset) {
   return list.length > 0 && list.every((chord, i) => chord === preset[i % preset.length]);
 }
@@ -1326,7 +1332,12 @@ const server = http.createServer(async (req, res) => {
         const legacyProgressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName
           : (body.progressionName === '切ない' ? '切ない進行' : null);
         const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
-        const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
+        const secs = Array.isArray(body.sections) ? body.sections : [];
+        if (secs.length > 6) return send(res, 400, { error: 'セクションは6つまでです', code: 'too_many_sections' });
+        // つぎはぎモードは分担して作るため2セクション以上必須（ソロは1つ可）。
+        // 既存の1セクションつぎはぎ曲には影響しない（新規作成だけを止める）。
+        if (mode === 'tsugihagi' && secs.length < 2)
+          return send(res, 400, { error: 'つぎはぎモードは2セクション以上必要です。セクションを追加してください', code: 'too_few_sections' });
         if (!secs.length) return send(res, 400, { error: 'sections required' });
         // 募集公開は既定でON（つぎはぎモードのみ意味を持つ）。
         // 作成画面のチェックを外した場合だけ募集非公開で作る。
@@ -1355,17 +1366,40 @@ const server = http.createServer(async (req, res) => {
         // サーバー側でプリセットから作り、クライアント送信のコード列との
         // 食い違い（名前だけ王道で中身が別、等）を防ぐ。名前が無ければ
         // 送信されたコード列をそのまま使い、表示時に推定する。
+        // マニュアル指定のコード列は許可リストで検証する（不正なコードは拒否）
+        for (const s of secs) {
+          if (!s || typeof s !== 'object' || !String(s.name || '').trim())
+            return send(res, 400, { error: 'セクション名が空のところがあります。名前を入れてください', code: 'section_name_required' });
+          if ([...String(s.name).trim()].length > 20)
+            return send(res, 400, { error: 'セクション名は20文字までです', code: 'section_name_too_long' });
+          if (![2,4,6,8].includes(Number(s.bars)))
+            return send(res, 400, { error: '小節数は2・4・6・8小節から選んでください', code: 'invalid_bars' });
+          if (Array.isArray(s.chords) && s.chords.some(c => !ALLOWED_CHORDS.has(c)))
+            return send(res, 400, { error: '選べないコードが含まれています', code: 'invalid_chord' });
+        }
         const sectionPlans = secs.map((s, i) => {
-          const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
+          const bars = Number(s.bars);
           let presetName = PROGRESSION_PRESETS[s.progressionName] ? s.progressionName
             : (s.progressionName === '切ない' ? '切ない進行' : legacyProgressionName);
+          const manual = Array.isArray(s.chords) && s.chords.length
+            ? Array.from({ length: bars }, (_, b) => s.chords[b % s.chords.length]) : null;
           // 進行もコード列も指定がなければ、スペース版と同じ既定をセクション順に当てる
-          if (!presetName && !(Array.isArray(s.chords) && s.chords.length))
-            presetName = DEFAULT_SECTION_PRESETS[i] || '王道進行';
-          const chords = presetName
-            ? Array.from({ length: bars }, (_, b) => PROGRESSION_PRESETS[presetName][b % PROGRESSION_PRESETS[presetName].length])
-            : Array.from({ length: bars }, (_, b) => esc((s.chords || [])[b] || 'C', 10));
-          return { name: esc(s.name, 30) || `セクション${i + 1}`, bars, chords, presetName };
+          if (!presetName && !manual)
+            presetName = DEFAULT_SECTION_PRESETS[i] || 'シンプル';
+          // マニュアルのコード列がプリセットと違う場合はカスタム進行として
+          // そのまま保存する（名前だけプリセットで中身が違う状態にはしない）。
+          // プリセットと一致する場合はそのプリセット名で保存する。
+          let chords;
+          if (manual) {
+            chords = manual;
+            const matched = Object.entries(PROGRESSION_PRESETS)
+              .find(([, preset]) => chordsMatchPreset(chords, preset));
+            presetName = matched ? matched[0] : null;
+          } else {
+            chords = Array.from({ length: bars }, (_, b) =>
+              PROGRESSION_PRESETS[presetName][b % PROGRESSION_PRESETS[presetName].length]);
+          }
+          return { name: esc(String(s.name).trim(), 20), bars, chords, presetName };
         });
         // 曲全体の progression_name は後方互換用。全セクション同じときだけ入れる。
         const progressionName = sectionPlans.length
