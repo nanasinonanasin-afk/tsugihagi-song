@@ -65,6 +65,9 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'publishe
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'recruiting')) {
   db.exec('ALTER TABLE songs ADD COLUMN recruiting INTEGER NOT NULL DEFAULT 1');
 }
+// ソロ曲は募集対象ではない。旧データで recruiting=1 が残っていても
+// 曲自体はそのままに、募集公開フラグだけ落として一覧に出ないようにする。
+db.exec("UPDATE songs SET recruiting=0 WHERE mode='solo' AND recruiting!=0");
 // 既存DBへのマイグレーション：募集中の部屋の雰囲気タグと短い一言。
 // 長く書けると展開のネタバレになるため、タグは選択式・一言は短く制限する。
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'room_tags')) {
@@ -102,6 +105,11 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official
 // 既存曲は NULL のままにし、表示時にセクションのコード列から推定する。
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'progression_name')) {
   db.exec('ALTER TABLE songs ADD COLUMN progression_name TEXT');
+}
+// セクションごとのコード進行プリセット名。既存曲は NULL のままにし、
+// 曲全体の progression_name（旧仕様：全セクション共通）やコード列から表示時に推定する。
+if (!db.prepare("PRAGMA table_info(sections)").all().some(c => c.name === 'progression_name')) {
+  db.exec('ALTER TABLE sections ADD COLUMN progression_name TEXT');
 }
 // 既存DBへのマイグレーション：空の部屋の自動クローズ用。
 // last_activity_at は担当・保存・部屋設定など、部屋で最後に活動があった時刻。
@@ -275,27 +283,49 @@ function hiddenUsersList(token) {
     }));
 }
 
-// コード進行プリセット名。作成画面の選択肢とそろえる。
-// 既存曲（progression_name が無い曲）は、全セクションのコード列が
-// プリセットの繰り返し／先頭切り取りと一致すればその名前で表示し、
-// 一致しなければ「カスタム進行」と表示する。
+// コード進行プリセット名。作成画面の選択肢とそろえる（スペース版と同じ既定・並び）。
+// セクションごとに違う進行を選べる。既定は Aメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。
 const PROGRESSION_PRESETS = {
+  '小室進行': ['Am','F','C','G'],
+  '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
-  '小室進行': ['Am','F','G','C'],
   'ポップ': ['C','Am','F','G'],
+};
+// 旧仕様（全セクション共通・旧コード列）で作られた既存曲の表示用。
+// 保存済みコード列は書き換えず、名前の推定だけ旧並びも受け付ける。
+const LEGACY_PROGRESSION_PRESETS = {
+  '小室進行': ['Am','F','G','C'],
+  '切ない進行': ['Am','Em','F','G'],
   '切ない': ['Am','Em','F','G'],
 };
-function inferProgressionName(sections) {
-  const lists = sections.map(sec => {
-    try { return JSON.parse(sec.chords); } catch { return []; }
-  }).filter(list => list.length);
-  if (!lists.length) return 'カスタム進行';
-  for (const [name, preset] of Object.entries(PROGRESSION_PRESETS)) {
-    if (lists.every(list => list.every((chord, i) => chord === preset[i % preset.length])))
-      return name;
+const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
+// マニュアルで選べるコード（作成画面の選択肢・ガイドコード音源とそろえる）
+const ALLOWED_CHORDS = new Set(['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab']);
+function chordsMatchPreset(list, preset) {
+  return list.length > 0 && list.every((chord, i) => chord === preset[i % preset.length]);
+}
+function inferSectionProgressionName(sec, song) {
+  if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name])
+    return sec.progression_name;
+  // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
+  if (song && song.progression_name) {
+    if (PROGRESSION_PRESETS[song.progression_name]) return song.progression_name;
+    if (song.progression_name === '切ない') return '切ない進行';
   }
+  let list = [];
+  try { list = JSON.parse(sec.chords); } catch { list = []; }
+  for (const [name, preset] of Object.entries(PROGRESSION_PRESETS))
+    if (chordsMatchPreset(list, preset)) return name;
+  for (const [name, preset] of Object.entries(LEGACY_PROGRESSION_PRESETS))
+    if (chordsMatchPreset(list, preset)) return name === '切ない' ? '切ない進行' : name;
   return 'カスタム進行';
+}
+// 曲全体の表示名。全セクション同じならその名前、違えば「A／B／サビ」の順に並べる。
+function progressionSummaryName(sections, song) {
+  const names = sections.map(sec => inferSectionProgressionName(sec, song));
+  if (!names.length) return 'カスタム進行';
+  return names.every(n => n === names[0]) ? names[0] : names.join('／');
 }
 function songView(song, token, ranks, hiddenSet) {
   const sections = db.prepare('SELECT * FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
@@ -311,8 +341,7 @@ function songView(song, token, ranks, hiddenSet) {
     id: song.id, title: song.title, mode: song.mode, bpm: song.bpm,
     creatorName: song.creator_name, isCreator: song.creator_token === token,
     // 鍵付き部屋の解錠前はコード進行を返さないため、進行名も伏せる
-    progressionName: roomLocked ? null
-      : (PROGRESSION_PRESETS[song.progression_name] ? song.progression_name : inferProgressionName(sections)),
+    progressionName: roomLocked ? null : progressionSummaryName(sections, song),
     // 非表示ボタンの対象特定用。閲覧者がこの作成者を非表示中かどうかも返す
     // （自分の画面の出し分けだけに使い、相手には伝わらない）
     creatorUserId: userIdFromToken(song.creator_token),
@@ -352,13 +381,14 @@ function songView(song, token, ranks, hiddenSet) {
         // 鍵付き部屋は、解錠前はセクション名と小節数だけ。
         // コード進行・担当者・完成状態・音符は返さない。
         return {
-          id: s.id, name: s.name, bars: s.bars, chords: [],
+          id: s.id, name: s.name, bars: s.bars, chords: [], progressionName: null,
           assigneeName: null, assigneeUserId: null, assigneeHidden: false,
           mine: false, done: false, notes: null,
         };
       }
       return {
         id: s.id, name: s.name, bars: s.bars, chords: JSON.parse(s.chords),
+        progressionName: inferSectionProgressionName(s, song),
         assigneeName: s.assignee_name,
         assigneeUserId: userIdFromToken(s.assignee_token),
         assigneeHidden: !!s.assignee_token && hidden.has(s.assignee_token),
@@ -527,7 +557,7 @@ function songRowsVersion(rows, token) {
       hash.update(JSON.stringify(roomLocked
         ? [sec.id, sec.name, sec.ord, sec.bars]
         : [
-            sec.id, sec.name, sec.ord, sec.bars, sec.chords,
+            sec.id, sec.name, sec.ord, sec.bars, sec.chords, sec.progression_name,
             sec.assignee_token, sec.assignee_name, sec.done, mine,
             !!sec.assignee_token && hidden.has(sec.assignee_token),
             // 自分の音符と答え合わせ済みの音符だけ。秘密の音符は材料にしない
@@ -1012,7 +1042,7 @@ function playerSongView(song) {
   // 試聴に必要な最小限だけを返す。ダウンロード可否や参加者トークン、
   // メールアドレス等は含めない。
   const sections = db.prepare(
-    'SELECT name, bars, chords, notes FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
+    'SELECT name, bars, chords, notes, progression_name FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
   return {
     id: song.id,
     title: song.title,
@@ -1023,6 +1053,7 @@ function playerSongView(song) {
       name: sec.name,
       bars: sec.bars,
       chords: JSON.parse(sec.chords),
+      progressionName: inferSectionProgressionName(sec, song),
       notes: sec.notes ? JSON.parse(sec.notes) : null,
     })),
   };
@@ -1294,9 +1325,11 @@ const server = http.createServer(async (req, res) => {
         // 曲名は重複してもよい。曲カードや詳細には作成者名も表示されるため、
         // 自分の曲同士でも他人とでも、同じ曲名の曲を複数作れる。
         const mode = body.mode === 'solo' ? 'solo' : 'tsugihagi';
-        // 選んだプリセット名だけを保存する。未知の名前は保存せず、
-        // 表示時にコード列から推定／カスタム進行として扱う。
-        const progressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName : null;
+        // コード進行はセクションごとに選べる（sections[].progressionName）。
+        // 旧クライアントの曲全体 progressionName は全セクション共通として受け付ける。
+        // 未知の名前は保存せず、表示時にコード列から推定／カスタム進行として扱う。
+        const legacyProgressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName
+          : (body.progressionName === '切ない' ? '切ない進行' : null);
         const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
         const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
         if (!secs.length) return send(res, 400, { error: 'sections required' });
@@ -1323,17 +1356,55 @@ const server = http.createServer(async (req, res) => {
           if (activeRooms >= ACTIVE_ROOM_LIMIT)
             return send(res, 409, { error: ACTIVE_ROOM_LIMIT_ERROR, code: 'room_limit' });
         }
+        // セクションごとの進行を確定する。プリセット名が有効ならコード列は
+        // サーバー側でプリセットから作り、クライアント送信のコード列との
+        // 食い違い（名前だけ王道で中身が別、等）を防ぐ。名前が無ければ
+        // 送信されたコード列をそのまま使い、表示時に推定する。
+        // マニュアル指定のコード列は許可リストで検証する（不正なコードは拒否）
+        for (const s of secs) {
+          if (Array.isArray(s.chords) && s.chords.some(c => !ALLOWED_CHORDS.has(c)))
+            return send(res, 400, { error: '選べないコードが含まれています', code: 'invalid_chord' });
+        }
+        const sectionPlans = secs.map((s, i) => {
+          const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
+          let presetName = PROGRESSION_PRESETS[s.progressionName] ? s.progressionName
+            : (s.progressionName === '切ない' ? '切ない進行' : legacyProgressionName);
+          const manual = Array.isArray(s.chords) && s.chords.length
+            ? Array.from({ length: bars }, (_, b) => s.chords[b % s.chords.length]) : null;
+          // 進行もコード列も指定がなければ、スペース版と同じ既定をセクション順に当てる
+          if (!presetName && !manual)
+            presetName = DEFAULT_SECTION_PRESETS[i] || '王道進行';
+          // マニュアルのコード列がプリセットと違う場合はカスタム進行として
+          // そのまま保存する（名前だけプリセットで中身が違う状態にはしない）。
+          // プリセットと一致する場合はそのプリセット名で保存する。
+          let chords;
+          if (manual) {
+            chords = manual;
+            const matched = Object.entries(PROGRESSION_PRESETS)
+              .find(([, preset]) => chordsMatchPreset(chords, preset));
+            presetName = matched ? matched[0] : null;
+          } else {
+            chords = Array.from({ length: bars }, (_, b) =>
+              PROGRESSION_PRESETS[presetName][b % PROGRESSION_PRESETS[presetName].length]);
+          }
+          return { name: esc(s.name, 30) || `セクション${i + 1}`, bars, chords, presetName };
+        });
+        // 曲全体の progression_name は後方互換用。全セクション同じときだけ入れる。
+        const progressionName = sectionPlans.length
+          && sectionPlans.every(x => x.presetName && x.presetName === sectionPlans[0].presetName)
+          ? sectionPlans[0].presetName : null;
         const sid = id();
         const createdAt = Date.now();
         db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
-        const ins = db.prepare('INSERT INTO sections VALUES (?,?,?,?,?,?,?,?,?,?)');
-        secs.forEach((s, i) => {
-          const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
-          const chords = Array.from({ length: bars }, (_, b) => esc((s.chords || [])[b] || 'C', 10));
+        const ins = db.prepare(`INSERT INTO sections
+          (id,song_id,name,ord,bars,chords,assignee_token,assignee_name,done,notes,progression_name)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+        sectionPlans.forEach((plan, i) => {
           const auto = mode === 'solo';
-          ins.run(id(), sid, esc(s.name, 30) || `セクション${i + 1}`, i, bars,
-            JSON.stringify(chords), auto ? token : null, auto ? name : null, 0, null);
+          ins.run(id(), sid, plan.name, i, plan.bars,
+            JSON.stringify(plan.chords), auto ? token : null, auto ? name : null, 0, null,
+            plan.presetName);
         });
         return send(res, 200, songView(getSong(sid), token));
       }
