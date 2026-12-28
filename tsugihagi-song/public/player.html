@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>つぎはぎソング プレイヤー</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:#3a2e2a;background:#fdf6ec}
+body{display:flex;align-items:stretch;justify-content:center;background:repeating-linear-gradient(45deg,#fdf6ec 0 42px,#fbeedd 42px 84px)}
+.player{width:100%;max-width:560px;min-height:100%;padding:18px;display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:center}
+.badge{align-self:center;background:#ffe0ec;border:2px dashed #d98aa6;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:bold}
+h1{font-size:clamp(22px,6vw,34px);line-height:1.25;margin:0;overflow-wrap:anywhere}
+.creator{margin:0;color:#7a5c42;font-weight:bold;overflow-wrap:anywhere}
+.controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+button,a.open{font:inherit;border-radius:999px;padding:11px 22px;cursor:pointer;text-decoration:none}
+button{border:2px solid #e2703a;background:#ff9e7d;color:#fff;font-weight:bold;box-shadow:0 3px 0 #c65b2e}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #c65b2e}
+button.stop{background:#fff8ef;color:#3a2e2a;border-color:#c98a5e;box-shadow:0 3px 0 #c98a5e}
+button:disabled{opacity:.45;cursor:default;transform:none}
+a.open{background:#fff8ef;color:#3a2e2a;border:2px dashed #c98a5e;font-weight:bold}
+.status{min-height:1.5em;margin:0;color:#7a5c42;font-size:14px}
+.sections{display:flex;gap:6px}
+.section{flex:1;min-width:0;background:rgba(255,252,246,.92);border:2px dashed #d9a066;border-radius:14px;padding:7px 4px;font-size:13px;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.section.playing{background:#ffd9a8;border-color:#e2703a}
+.small{font-size:12px;color:#7a5c42;margin:0}
+@media (max-height:300px){.player{padding:10px 14px;gap:8px}h1{font-size:24px}button,a.open{padding:8px 18px}}
+</style></head>
+<body>
+<main class="player" aria-live="polite">
+  <div class="badge" id="badge">🎵 つぎはぎソング</div>
+  <h1 id="title">読み込み中…</h1>
+  <p class="creator" id="creator"></p>
+  <div class="sections" id="sections" aria-hidden="true"></div>
+  <div class="controls">
+    <button id="play" type="button" disabled>▶ 再生する</button>
+    <button id="stop" class="stop" type="button" disabled>■ 止める</button>
+    <a class="open" id="open" href="/" target="_blank" rel="noopener noreferrer">曲を開く</a>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <p class="small">試聴専用プレイヤーです。ダウンロードはできません。</p>
+</main>
+<script src="/audio.js"></script>
+<script>
+'use strict';
+// XのPlayer Card用iframeページ。公開済み曲・公式デモだけを
+// /api/player/:id から受け取り、共通の音声合成で試聴再生する。
+// ダウンロード用データや未公開曲の情報はここでは扱わない。
+const songId = decodeURIComponent(location.pathname.replace(/^\/player\//, ''));
+const titleEl = document.querySelector('#title');
+const creatorEl = document.querySelector('#creator');
+const badgeEl = document.querySelector('#badge');
+const sectionsEl = document.querySelector('#sections');
+const statusEl = document.querySelector('#status');
+const playBtn = document.querySelector('#play');
+const stopBtn = document.querySelector('#stop');
+const openLink = document.querySelector('#open');
+let song = null;
+
+function setPlayingUi(sectionIndex) {
+  [...sectionsEl.children].forEach((el, i) => el.classList.toggle('playing', i === sectionIndex));
+}
+function finishPlayback(message) {
+  playBtn.disabled = !song;
+  stopBtn.disabled = true;
+  playBtn.textContent = '▶ 再生する';
+  setPlayingUi(-1);
+  if (message) statusEl.textContent = message;
+}
+async function loadSong() {
+  try {
+    const res = await fetch('/api/player/' + encodeURIComponent(songId), {
+      headers: { 'Accept': 'application/json' },
+      credentials: 'omit',
+    });
+    if (!res.ok) throw new Error('unavailable');
+    song = await res.json();
+    document.title = song.title + ' | つぎはぎソング';
+    titleEl.textContent = song.title;
+    creatorEl.textContent = '作成：' + song.creatorName + 'さん';
+    badgeEl.textContent = song.officialDemo ? '🎵 公式デモ' : '🎵 つぎはぎソング';
+    openLink.href = '/?song=' + encodeURIComponent(song.id);
+    sectionsEl.replaceChildren(...song.sections.map(sec => {
+      const el = document.createElement('div');
+      el.className = 'section';
+      el.textContent = sec.name;
+      el.title = sec.name;
+      return el;
+    }));
+    statusEl.textContent = '再生ボタンを押すと、そのまま聴けます。';
+    playBtn.disabled = false;
+  } catch (e) {
+    song = null;
+    titleEl.textContent = 'この曲は再生できません';
+    creatorEl.textContent = '';
+    badgeEl.textContent = '🎵 つぎはぎソング';
+    statusEl.textContent = '公開が終わったか、公開されていない曲です。';
+    playBtn.disabled = true;
+    stopBtn.disabled = true;
+  }
+}
+playBtn.addEventListener('click', () => {
+  if (!song) return;
+  playBtn.disabled = true;
+  stopBtn.disabled = false;
+  playBtn.textContent = '♪ 再生中';
+  statusEl.textContent = '再生中です。';
+  playSections(song.sections, song.bpm, {
+    onStep: (step, sectionIndex) => setPlayingUi(sectionIndex),
+    onEnd: () => finishPlayback('再生が終わりました。もう一度聴けます。'),
+  });
+});
+stopBtn.addEventListener('click', () => {
+  stopPlay();
+  finishPlayback('止めました。');
+});
+window.addEventListener('pagehide', () => { try { stopPlay(); } catch (e) {} });
+loadSong();
+</script>
+</body></html>
