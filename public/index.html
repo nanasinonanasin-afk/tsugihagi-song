@@ -1301,6 +1301,7 @@ const PRESETS = {
   '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
+  'シンプル': ['C','F','G','C'],
   'ポップ': ['C','Am','F','G'],
 };
 // 旧仕様（全セクション共通・旧コード列）の既存曲を画面側で推定するための旧並び
@@ -1309,6 +1310,8 @@ const LEGACY_PRESETS = {
   '切ない進行': ['Am','Em','F','G'],
 };
 const SECTION_NAMES = ['Aメロ', 'Bメロ', 'サビ'];
+const PRESET_ORDER = ['王道進行','小室進行','カノン進行','シンプル','切ない進行'];
+const BAR_OPTIONS = [2,4,6,8];
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 function inferPresetName(list) {
   if (!list || !list.length) return 'カスタム進行';
@@ -1337,10 +1340,9 @@ function progressionNameOf(s) {
 // 押しても反応しないように見えるため、ボタンで選ぶ形にしている。
 let newSongMode = 'tsugihagi';
 // セクションごとの進行選択（既定はスペース版と同じ A=小室／B=切ない／サビ=王道）
-let newSongPresets = [...DEFAULT_SECTION_PRESETS];
-// セクションごとの小節コード（マニュアルで1小節ずつ変えられる）。
-// 既定はプリセットのコード列そのもの。手で変えるとカスタム進行になる。
-let newSongChords = DEFAULT_SECTION_PRESETS.map(name => [...PRESETS[name]]);
+// セクション構成（スペース版と同じ：1〜6セクション、各2/4/6/8小節、
+// 名前は20文字まで自由入力、追加既定は「間奏」4小節・シンプル進行）
+let newSongSections = SECTION_NAMES.map((name,i)=>({name,bars:4,preset:DEFAULT_SECTION_PRESETS[i],chords:[...PRESETS[DEFAULT_SECTION_PRESETS[i]]]}));
 let chordPickerTarget = null; // {section, bar} コード選択シートの対象
 window.selectNewMode = mode => {
   newSongMode = mode;
@@ -1355,52 +1357,66 @@ window.selectNewMode = mode => {
   if (recruitingRow) recruitingRow.style.display = mode === 'tsugihagi' ? '' : 'none';
 };
 function refreshNewSectionChords(sectionIdx) {
-  const chords = newSongChords[sectionIdx];
-  const presetName = inferPresetName(chords);
-  newSongPresets[sectionIdx] = PRESETS[presetName] ? presetName : null;
+  const sec = newSongSections[sectionIdx]; if(!sec) return;
+  const presetName = inferPresetName(sec.chords);
+  sec.preset = PRESETS[presetName] ? presetName : null;
   document.querySelectorAll(`[data-new-preset-section="${sectionIdx}"]`).forEach(b => {
-    const on = b.dataset.newPreset === newSongPresets[sectionIdx];
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
+    const on = b.dataset.newPreset === sec.preset;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   });
-  chords.forEach((chord, bar) => {
+  sec.chords.forEach((chord, bar) => {
     const btn = document.getElementById(`new-chord-${sectionIdx}-${bar}`);
     if (btn) btn.innerHTML = `<span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span>`;
   });
   const label = document.getElementById('new-preset-label-' + sectionIdx);
-  if (label) label.textContent = `選択中：${presetName}（${chords.join(' ')}）`;
+  if (label) label.textContent = `選択中：${presetName}（${sec.chords.join(' ')}）`;
 }
+function rerenderNewSongForm(focusId) {
+  const title=$('#new-title'), bpm=$('#new-bpm'), note=$('#new-room-note'), pw=$('#new-room-password');
+  const keep={title:title?title.value:'',bpm:bpm?bpm.value:'120',note:note?note.value:'',pw:pw?pw.value:'',
+    recruiting:$('#new-recruiting')?$('#new-recruiting').checked:true,
+    tags:[...document.querySelectorAll('.new-room-tag:checked')].map(x=>x.value)};
+  renderHome({preserveScroll:true});
+  if($('#new-title'))$('#new-title').value=keep.title;
+  if($('#new-bpm'))$('#new-bpm').value=keep.bpm;
+  if($('#new-room-note'))$('#new-room-note').value=keep.note;
+  if($('#new-room-password'))$('#new-room-password').value=keep.pw;
+  if($('#new-recruiting'))$('#new-recruiting').checked=keep.recruiting;
+  document.querySelectorAll('.new-room-tag').forEach(x=>x.checked=keep.tags.includes(x.value));
+  if(focusId) scrollToOptimal('#'+focusId);
+}
+window.updateNewSectionName=(idx,value)=>{ if(newSongSections[idx]) newSongSections[idx].name=value; };
+window.addNewSection=()=>{ if(newSongSections.length>=6)return;
+  newSongSections.push({name:'間奏',bars:4,preset:'シンプル',chords:[...PRESETS['シンプル']]});
+  rerenderNewSongForm('new-section-'+(newSongSections.length-1)); };
+window.removeNewSection=idx=>{ if(newSongSections.length<=1)return; newSongSections.splice(idx,1); rerenderNewSongForm('new-song-form'); };
+window.moveNewSection=(idx,dir)=>{ const j=idx+dir; if(j<0||j>=newSongSections.length)return;
+  [newSongSections[idx],newSongSections[j]]=[newSongSections[j],newSongSections[idx]]; rerenderNewSongForm('new-section-'+j); };
+window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR_OPTIONS.includes(bars))return;
+  sec.chords=Array.from({length:bars},(_,i)=>sec.chords[i%sec.chords.length]); sec.bars=bars;
+  rerenderNewSongForm('new-section-'+idx); };
 window.selectNewPreset = (sectionIdx, name) => {
-  if (!PRESETS[name] || !SECTION_NAMES[sectionIdx]) return;
-  newSongChords[sectionIdx] = [0,1,2,3].map(i => PRESETS[name][i % PRESETS[name].length]);
-  closeChordPicker();
-  refreshNewSectionChords(sectionIdx);
+  const sec=newSongSections[sectionIdx]; if (!PRESETS[name] || !sec) return;
+  sec.chords = Array.from({length:sec.bars},(_,i)=>PRESETS[name][i % PRESETS[name].length]);
+  closeChordPicker(); refreshNewSectionChords(sectionIdx);
 };
-// マニュアルで小節ごとにコードを選ぶ（スマホ標準selectの「前へ／次へ」を避け、
-// アプリ内の選択シートで選ぶ。スペース版と同じ方式）
 window.openChordPicker = (sectionIdx, bar) => {
   chordPickerTarget = { section: sectionIdx, bar };
-  const sheet = document.getElementById('chord-picker');
-  if (!sheet) return;
-  const current = newSongChords[sectionIdx][bar];
-  sheet.innerHTML = `<div class="row"><strong>${SECTION_NAMES[sectionIdx]} ${bar + 1}小節目のコード</strong>
+  const sheet = document.getElementById('chord-picker'); if (!sheet) return;
+  const sec=newSongSections[sectionIdx]; const current = sec.chords[bar];
+  sheet.innerHTML = `<div class="row"><strong>${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード</strong>
     <button type="button" onclick="closeChordPicker()">閉じる</button></div>
     <div class="row">${CHORD_LIST.map(chord =>
-      `<button type="button" class="choice-btn${chord === current ? ' on' : ''}" aria-pressed="${chord === current}" onclick="pickChord('${chord}')"><span class="choice-main">${chord === current ? '✓ ' : ''}${chord}</span></button>`).join('')}</div>`;
-  sheet.style.display = '';
-  scrollToOptimal('#chord-picker');
+      `<button type="button" class="choice-btn${chord === current ? ' on' : ''}" aria-pressed="${chord === current}" onclick="pickChord('${chord}')"><span class="choice-main">${chord}</span></button>`).join('')}</div>`;
+  sheet.style.display = ''; scrollToOptimal('#chord-picker');
 };
-window.closeChordPicker = () => {
-  chordPickerTarget = null;
-  const sheet = document.getElementById('chord-picker');
-  if (sheet) sheet.style.display = 'none';
-};
+window.closeChordPicker = () => { chordPickerTarget = null;
+  const sheet = document.getElementById('chord-picker'); if (sheet) sheet.style.display = 'none'; };
 window.pickChord = chord => {
   if (!chordPickerTarget || !CHORD_LIST.includes(chord)) return;
   const { section, bar } = chordPickerTarget;
-  newSongChords[section][bar] = chord;
-  closeChordPicker();
-  refreshNewSectionChords(section);
+  newSongSections[section].chords[bar] = chord;
+  closeChordPicker(); refreshNewSectionChords(section);
   scrollToOptimal(`#new-chord-${section}-${bar}`);
 };
 const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
@@ -1455,13 +1471,18 @@ function renderHome(opts = {}) {
     <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
     <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
-    <div class="row"><span class="small">コード進行（セクションごとに押して選んでね）</span>
-    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節</span></div>
-    ${SECTION_NAMES.map((secName, idx) => `<div class="row"><span class="small"><strong>${secName}</strong>のコード進行</span>
-    <span class="choice-group choice-group-preset" role="group" aria-label="${secName}のコード進行">${Object.entries(PRESETS).map(([name, chords]) => `<button type="button" class="choice-btn${newSongPresets[idx] === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${newSongPresets[idx] === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${chords.join(' ')}</span></button>`).join('')}</span>
-    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${newSongPresets[idx] || inferPresetName(newSongChords[idx])}（${newSongChords[idx].join(' ')}）</span></div>
+    <div class="row"><span class="small">構成（セクション1〜6、各2／4／6／8小節）</span>
+    <span class="small">構成：${newSongSections.map(sec=>`${escHtml(sec.name||'セクション')}${sec.bars}小節`).join(' → ')}</span></div>
+    ${newSongSections.map((sec, idx) => `<div class="card" id="new-section-${idx}">
+    <div class="row"><input id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)" style="width:140px">
+    <span class="choice-group" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
+    ${newSongSections.length>1?`<button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})">削除</button>`:''}</div>
+    <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
+    <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}</span>
+    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}（${sec.chords.join(' ')}）</span></div>
     <div class="row"><span class="small">小節ごとのコード（押すと変えられます）</span>
-    ${newSongChords[idx].map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${secName} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</div>`).join('')}
+    ${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</div></div>`).join('')}
+    ${newSongSections.length<6?`<div class="row"><button type="button" onclick="addNewSection()">＋ セクションを追加</button><span class="small">最大6セクションまで。↑↓で順番を入れ替えられます。</span></div>`:''}
     <div class="card" id="chord-picker" style="display:none" role="group" aria-label="コード選択"></div>
     <div class="row" id="new-recruiting-row"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}><label class="small"><input id="new-recruiting" type="checkbox" checked>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
@@ -1561,8 +1582,10 @@ window.createSong = async () => {
   if (creatingSong) return;
   const title = $('#new-title').value.trim();
   if (!title) return showTitleError('曲名を入力してください');
-  const sectionPresets = SECTION_NAMES.map((_, idx) =>
-    PRESETS[newSongPresets[idx]] ? newSongPresets[idx] : null);
+  const emptyIdx = newSongSections.findIndex(sec => !String(sec.name||'').trim());
+  if (emptyIdx >= 0) { alert('セクション名が空のところがあります。名前を入れてください');
+    const el=document.getElementById('new-section-name-'+emptyIdx);
+    if(el){scrollInputToCenter(el); el.focus({preventScroll:true});} return; }
   const roomTags = pickedRoomTags('new');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#new-room'); return; }
   const roomPassword = newSongMode === 'tsugihagi' ? $('#new-room-password').value : '';
@@ -1578,9 +1601,10 @@ window.createSong = async () => {
       title, mode: newSongMode, bpm: Number($('#new-bpm').value),
       recruiting: newSongMode === 'tsugihagi' && $('#new-recruiting').checked,
       roomTags, roomNote: $('#new-room-note').value, roomPassword,
-      sections: SECTION_NAMES.map((name, idx) => ({
-        name, bars: 4, progressionName: sectionPresets[idx],
-        chords: [...newSongChords[idx]],
+      sections: newSongSections.map(sec => ({
+        name: sec.name.trim(), bars: sec.bars,
+        progressionName: PRESETS[sec.preset] ? sec.preset : null,
+        chords: [...sec.chords],
       })),
     });
     // 作成できたことに気づけるよう、作成した曲の詳細画面へ移動して
@@ -2152,7 +2176,7 @@ function viewTutorial(opts = {}) {
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
     ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
