@@ -552,11 +552,13 @@ footer{
   .editor-tabs .small,.timbre-row .small,.editor-playback .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
   .editor-playback label{display:inline-flex;align-items:center;gap:4px}
   .drum-legend{gap:4px 8px;margin:4px 0;font-size:11px;line-height:1.45}
-  .grid-wrap{padding:4px;max-height:66dvh;border-radius:18px}
-  table.seq{border-spacing:2px}
-  table.seq td.cell{width:22px;min-width:22px;height:22px}
-  table.seq td.lbl{width:52px;min-width:52px;max-width:52px;height:22px;padding:0 5px;font-size:10px;line-height:22px}
-  table.seq td.lbl .lbl-inner{height:22px}
+  /* マスは指で押しやすい大きさ（34px四方）にする。横はスクロール前提で、
+     音名ラベルは左に固定されたままなので、どの行かは見失わない */
+  .grid-wrap{padding:4px;max-height:66dvh;border-radius:18px;overscroll-behavior:contain}
+  table.seq{border-spacing:3px}
+  table.seq td.cell{width:34px;min-width:34px;height:34px}
+  table.seq td.lbl{width:52px;min-width:52px;max-width:52px;height:34px;padding:0 5px;font-size:11px;line-height:34px}
+  table.seq td.lbl .lbl-inner{height:34px}
   table.seq td.lbl .pitch-name{min-width:28px}
   .editor-help{margin:6px 0}
   .editor-help summary{font-size:12px;font-weight:700;color:#7a5c42;cursor:pointer;padding:4px 2px}
@@ -581,6 +583,7 @@ footer{
 </header>
 <main id="app"></main>
 <footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
+このアプリはAIを活用して開発しました。<br>
 <a href="#" id="foot-terms">利用規約・著作権</a></footer>
 <script src="/audio.js"></script>
 <script>
@@ -1934,6 +1937,7 @@ function viewTerms(opts = {}) {
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・「非表示」は、自分の画面の募集中一覧などでその人の募集が見えにくくなるだけの個人設定です。ギャラリーとランキングは全員共通で表示されます。非表示にされた人が募集や担当から外れることはなく、相手に非表示にしたことも伝わりません。問題のある曲は通報ボタンから知らせてください。</p>
   <p>・運営が公式デモに指定した曲は、作曲者名とともにデモ一覧に表示されます。公式デモ指定中は、作成者が曲を削除したりギャラリーから下げたり構成やテンポを変更したりできません（解除は運営のみ）。公式デモは試聴専用で、作成者・担当参加者以外はダウンロードできません。</p>
+  <p>・このアプリはAIを活用して開発しました。曲は、作った人たちがアプリ内のシーケンサーで打ち込んだものです。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
   if (!opts.preserveScroll) scrollToOptimal('#terms-card');
 }
