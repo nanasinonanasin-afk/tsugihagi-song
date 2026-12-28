@@ -1355,21 +1355,15 @@ function progressionNameOf(s) {
 // 押しても反応しないように見えるため、ボタンで選ぶ形にしている。
 let newSongMode = 'tsugihagi';
 // セクションごとの進行選択（既定はスペース版と同じ A=小室／B=切ない／サビ=王道）
-// セクション構成（スペース版と同じ：1〜6セクション、各2/4/6/8小節、
+// セクション構成（スペース版と同じ：ソロ1〜6／つぎはぎ2〜6セクション、各2/4/6/8小節、
 // 名前は20文字まで自由入力、追加既定は「間奏」4小節・シンプル進行）
 let newSongSections = SECTION_NAMES.map((name,i)=>({name,bars:4,preset:DEFAULT_SECTION_PRESETS[i],chords:[...PRESETS[DEFAULT_SECTION_PRESETS[i]]]}));
 let chordPickerTarget = null; // {section, bar} コード選択シートの対象
+const minNewSections = () => newSongMode === 'tsugihagi' ? 2 : 1;
 window.selectNewMode = mode => {
   newSongMode = mode;
-  document.querySelectorAll('[data-new-mode]').forEach(b => {
-    const on = b.dataset.newMode === mode;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
-  });
-  const room = document.getElementById('new-room');
-  if (room) room.style.display = mode === 'tsugihagi' ? '' : 'none';
-  const recruitingRow = document.getElementById('new-recruiting-row');
-  if (recruitingRow) recruitingRow.style.display = mode === 'tsugihagi' ? '' : 'none';
+  // モードで最小セクション数と理由表示が変わるため、入力を保って描き直す
+  rerenderNewSongForm();
 };
 function refreshNewSectionChords(sectionIdx) {
   const sec = newSongSections[sectionIdx]; if(!sec) return;
@@ -1404,7 +1398,7 @@ window.updateNewSectionName=(idx,value)=>{ if(newSongSections[idx]) newSongSecti
 window.addNewSection=()=>{ if(newSongSections.length>=6)return;
   newSongSections.push({name:'間奏',bars:4,preset:'シンプル',chords:[...PRESETS['シンプル']]});
   rerenderNewSongForm('new-section-'+(newSongSections.length-1)); };
-window.removeNewSection=idx=>{ if(newSongSections.length<=1)return; newSongSections.splice(idx,1); rerenderNewSongForm('new-song-form'); };
+window.removeNewSection=idx=>{ if(newSongSections.length<=minNewSections())return; newSongSections.splice(idx,1); rerenderNewSongForm('new-song-form'); };
 window.moveNewSection=(idx,dir)=>{ const j=idx+dir; if(j<0||j>=newSongSections.length)return;
   [newSongSections[idx],newSongSections[j]]=[newSongSections[j],newSongSections[idx]]; rerenderNewSongForm('new-section-'+j); };
 window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR_OPTIONS.includes(bars))return;
@@ -1494,12 +1488,14 @@ function renderHome(opts = {}) {
     <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
     <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
-    <div class="row"><span class="small">構成（セクション1〜6、各2／4／6／8小節）</span>
+    <div class="row"><span class="small">構成（セクション${newSongMode === 'tsugihagi' ? '2' : '1'}〜6、各2／4／6／8小節）</span>
     <span class="small">構成：${newSongSections.map(sec=>`${escHtml(sec.name||'セクション')}${sec.bars}小節`).join(' → ')}</span></div>
+    ${newSongMode === 'tsugihagi' ? '<p class="small">つぎはぎモードは、みんなで分担して作るため2セクション以上必要です（ソロモードは1セクションでも作れます）。</p>' : ''}
+    <p class="small field-error" id="new-section-count-error" role="alert" style="${newSongMode === 'tsugihagi' && newSongSections.length < 2 ? '' : 'display:none'}">${newSongMode === 'tsugihagi' && newSongSections.length < 2 ? 'つぎはぎモードは2セクション以上必要です。セクションを追加してください。' : ''}</p>
     ${newSongSections.map((sec, idx) => `<div class="card" id="new-section-${idx}">
     <div class="new-section-head"><input class="new-section-name" id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)">
     <span class="choice-group choice-group-bars" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
-    ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})">削除</button></span>`:''}</div>
+    ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
     <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}</span>
     <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}（${sec.chords.join(' ')}）</span></div>
@@ -1605,6 +1601,12 @@ window.createSong = async () => {
   if (creatingSong) return;
   const title = $('#new-title').value.trim();
   if (!title) return showTitleError('曲名を入力してください');
+  if (newSongMode === 'tsugihagi' && newSongSections.length < 2) {
+    const err = $('#new-section-count-error');
+    if (err) { err.textContent = 'つぎはぎモードは2セクション以上必要です。セクションを追加してください。'; err.style.display = ''; }
+    scrollToOptimal('#new-section-count-error');
+    return;
+  }
   const emptyIdx = newSongSections.findIndex(sec => !String(sec.name||'').trim());
   if (emptyIdx >= 0) { alert('セクション名が空のところがあります。名前を入れてください');
     const el=document.getElementById('new-section-name-'+emptyIdx);
@@ -1639,6 +1641,11 @@ window.createSong = async () => {
     // 曲名まわりのエラーは曲名欄へ戻して直せるようにする
     if (['title_required', 'title_invalid'].includes(e.code)) showTitleError(e.message);
     else if (e.code === 'room_limit') showRoomLimitError(e.message);
+    else if (e.code === 'too_few_sections') {
+      const err = $('#new-section-count-error');
+      if (err) { err.textContent = e.message; err.style.display = ''; scrollToOptimal('#new-section-count-error'); }
+      else alert(e.message);
+    }
     else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('new', e.message);
     else alert(e.message);
   } finally {
@@ -3032,17 +3039,29 @@ window.setDrumKit = v => {
 };
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
 window.playEditor = () => {
-  // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）
-  const cellsByStep = new Map();
-  document.querySelectorAll('td.cell[data-step]').forEach(e => {
-    const k = +e.dataset.step;
-    if (!cellsByStep.has(k)) cellsByStep.set(k, []);
-    cellsByStep.get(k).push(e);
-  });
+  // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）。
+  // タブ切り替えや元に戻す等で描き直されたら、集め直してハイライトを続ける。
+  let cellsByStep = new Map();
+  const collectCells = () => {
+    cellsByStep = new Map();
+    document.querySelectorAll('td.cell[data-step]').forEach(e => {
+      const k = +e.dataset.step;
+      if (!cellsByStep.has(k)) cellsByStep.set(k, []);
+      cellsByStep.get(k).push(e);
+    });
+  };
+  collectCells();
   let highlighted = [];
   playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
-    loop: true, guide: $('#guide').checked, metronome: $('#metro').checked,
+    loop: true,
+    // 再生中に打ち込んだ音符（追加・削除・音色変更・元に戻す等）が
+    // 次の小節／次のループから鳴るよう、最新の音符を渡し続ける
+    getSections: () => [{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }],
+    guide: () => { const g = $('#guide'); return !!(g && g.checked); },
+    metronome: () => { const m = $('#metro'); return !!(m && m.checked); },
     onStep: (cur, si, local) => {
+      const sample = cellsByStep.get(local);
+      if (!sample || (sample[0] && !sample[0].isConnected)) collectCells();
       highlighted.forEach(e => e.classList.remove('playing'));
       highlighted = cellsByStep.get(local) || [];
       highlighted.forEach(e => e.classList.add('playing'));
