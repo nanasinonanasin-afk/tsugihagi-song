@@ -227,6 +227,14 @@ button.copy-share{min-height:48px}
 .choice-group{display:grid;gap:8px;align-items:stretch}
 .choice-group-mode{flex:2 1 340px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .choice-group-preset{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+/* セクション作成カードの見出し行：名前・小節数（横並び）・移動／削除。
+   小節数に列指定がないと縦積みになって見にくいため、4列固定にする */
+.new-section-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.new-section-name{flex:0 1 140px;width:140px;min-width:0}
+.choice-group-bars{flex:1 1 320px;max-width:420px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.choice-group-bars button.choice-btn{min-height:48px;padding:6px 8px 8px}
+.new-section-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.new-section-actions button{min-height:48px;white-space:nowrap}
 button.choice-btn{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   min-width:0;min-height:56px;padding:7px 12px 9px;line-height:1.25;text-align:center;
@@ -243,11 +251,18 @@ button.choice-btn.on .choice-sub{color:#6b4a12}
 @media (max-width:640px){
   .choice-group-mode{flex-basis:100%}
   .choice-group-preset{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* スマホでは名前と移動／削除を1行目、小節数4つを横並びで2行目に置く */
+  .new-section-name{flex:1 1 110px}
+  .new-section-actions{margin-left:0}
+  .new-section-actions button{padding-inline:11px}
+  .choice-group-bars{order:3;flex:1 1 100%;max-width:none}
+  .choice-group-bars button.choice-btn{min-height:50px;padding-inline:4px}
   button.choice-btn{min-height:58px;padding-inline:8px}
   .choice-main{font-size:15px}
   .choice-sub{font-size:12px}
 }
 @media (max-width:380px){
+  .new-section-actions button{padding-inline:8px;font-size:14px}
   button.choice-btn{padding-inline:6px}
   .choice-main{font-size:13.5px}
   .choice-sub{font-size:11px;letter-spacing:-.02em}
@@ -1393,7 +1408,15 @@ window.removeNewSection=idx=>{ if(newSongSections.length<=1)return; newSongSecti
 window.moveNewSection=(idx,dir)=>{ const j=idx+dir; if(j<0||j>=newSongSections.length)return;
   [newSongSections[idx],newSongSections[j]]=[newSongSections[j],newSongSections[idx]]; rerenderNewSongForm('new-section-'+j); };
 window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR_OPTIONS.includes(bars))return;
-  sec.chords=Array.from({length:bars},(_,i)=>sec.chords[i%sec.chords.length]); sec.bars=bars;
+  // プリセット選択中は、切り捨て済みの短いコード列を繰り返さず、
+  // プリセット本来の列から新しい小節数分を作る（例：カノン進行を
+  // 2小節で選んでから8小節にしても C G C G… にならず
+  // C G Am Em F C F G になる）。マニュアルで組んだ列は従来どおり
+  // 現在の列を循環／切り捨てする。
+  const preset=sec.preset&&PRESETS[sec.preset];
+  const isPreset=preset&&sec.chords.every((chord,i)=>chord===preset[i%preset.length]);
+  const source=isPreset?preset:sec.chords;
+  sec.chords=Array.from({length:bars},(_,i)=>source[i%source.length]); sec.bars=bars;
   rerenderNewSongForm('new-section-'+idx); };
 window.selectNewPreset = (sectionIdx, name) => {
   const sec=newSongSections[sectionIdx]; if (!PRESETS[name] || !sec) return;
@@ -1474,9 +1497,9 @@ function renderHome(opts = {}) {
     <div class="row"><span class="small">構成（セクション1〜6、各2／4／6／8小節）</span>
     <span class="small">構成：${newSongSections.map(sec=>`${escHtml(sec.name||'セクション')}${sec.bars}小節`).join(' → ')}</span></div>
     ${newSongSections.map((sec, idx) => `<div class="card" id="new-section-${idx}">
-    <div class="row"><input id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)" style="width:140px">
-    <span class="choice-group" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
-    ${newSongSections.length>1?`<button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})">削除</button>`:''}</div>
+    <div class="new-section-head"><input class="new-section-name" id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)">
+    <span class="choice-group choice-group-bars" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
+    ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})">削除</button></span>`:''}</div>
     <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}</span>
     <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}（${sec.chords.join(' ')}）</span></div>
