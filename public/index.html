@@ -477,20 +477,25 @@ button.bar-chord-btn.on .bar-chord-bar{color:#6b4a12}
 .bar-chords-many .bar-chord-name .bar-chord-sound{font-size:11px}
 /* ===== 作曲画面の操作まわり（PC・スマホ共通でコンパクトに） =====
    タブ・音色・再生・編集ボタンは小さめにして折り返し全部見せ、
-   グリッドの作業スペースを広げる。音色は4グループを1つの折り返し
-   フローにまとめ（グループ行は display:contents）、グループ名は
-   小さな見出しだけにして行数を抑える */
+   グリッドの作業スペースを広げる。音色・ドラムキットのボタンは
+   グループ名の文字を挟まず、ボタンだけを1つの折り返しフローに並べる */
 .editor-head{margin:4px 0 6px;gap:8px}
 .editor-head h2{margin:0;font-size:19px;padding:6px 14px 7px}
 .editor-head button{min-height:38px;padding:5px 14px;font-size:14px;flex:0 0 auto}
-.editor-tabs,.timbre-groups,.editor-playback,.editor-actions{
+.editor-tabs,.row.timbre-row,.editor-playback,.editor-actions{
   display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:5px 0}
-.row.timbre-row{gap:5px 4px;margin:5px 0}
-.timbre-groups .timbre-row{display:contents}
 .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
-  min-height:36px;padding:5px 11px;font-size:13.5px;flex:0 0 auto;white-space:nowrap}
-button.timbre-btn{border-width:2px}
-.timbre-group-name{flex:0 0 auto;margin-left:7px;font-size:11px;font-weight:700;color:#a07a52;white-space:nowrap}
+  height:38px;min-height:38px;padding:4px 10px;font-size:13.5px;flex:0 0 auto;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1.15}
+/* ボタンの大きさをある程度そろえる：タブは同幅、音色・キットは最小幅を
+   統一し、長い名前（ストリングス・ウッドベース・8bitノイズ等）だけ
+   文字に合わせて広がる。高さは全ボタン38pxで統一 */
+.editor-tab-btn{min-width:88px}
+.editor-tabs button:not(.editor-tab-btn){min-width:62px}
+button.timbre-btn{border-width:2px;min-width:86px}
+.editor-playback button{min-width:96px}
+.editor-actions button{min-width:92px}
+.editor-actions button.complete-btn{min-width:0}
 .editor-tabs .small,.editor-playback .small,.editor-actions .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
 .editor-tabs label,.editor-playback label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12.5px}
 .drum-legend{gap:4px 8px;margin:4px 0;font-size:11.5px;line-height:1.45}
@@ -626,11 +631,15 @@ footer{
   .bar-chord-name .bar-chord-sound{font-size:11px}
   /* 操作ボタンは共通ブロックより少し小さく。パート切替・＃表示・音名切替は
      390px幅では1行に収まり、狭い端末では折り返して全部見せる */
-  .editor-tabs,.timbre-groups,.row.timbre-row,.editor-playback,.editor-actions{margin:4px 0}
+  .editor-tabs,.row.timbre-row,.editor-playback,.editor-actions{margin:4px 0}
   .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
-    min-height:36px;padding:5px 9px;font-size:12.5px}
-  .editor-tabs button{padding-inline:8px}
-  .timbre-group-name{margin-left:5px;font-size:10.5px}
+    height:38px;min-height:38px;padding:4px 8px;font-size:12.5px}
+  .editor-tab-btn{min-width:72px}
+  .editor-tabs button:not(.editor-tab-btn){min-width:52px;padding-inline:6px}
+  button.timbre-btn{min-width:76px}
+  .editor-playback button{min-width:88px}
+  .editor-actions button{min-width:84px}
+  .editor-actions button.complete-btn{min-width:0}
   /* 保存状態は長文でも画面からはみ出さず、行の中で折り返す */
   .editor-actions #save-msg{flex:1 1 150px;min-width:0;white-space:normal}
   /* 完成ボタンは最後の行の残り幅いっぱいに広げて押しやすくする */
@@ -2345,7 +2354,7 @@ function viewTutorial(opts = {}) {
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
     ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
-    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。グリッドは1小節だけ表示され、「1小節目 Am」などの小節コードボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示されます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。グリッドは1小節だけ表示され、「1小節目 Am」などの小節コードボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示されます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。「1小節目をすべてにコピー」を押すと、1小節目のメロディ・ベース・ドラムが2小節目以降のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節コードボタンを押すと、その小節へ移動してコードだけ試聴もできます。'],
     ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると、部屋主と担当参加者が「答え合わせ」ボタンで曲を通して聞けます。途中で答え合わせできるのは部屋主だけです（パスワードで入っただけの人は答え合わせできません）。完成の取り消しと答え合わせがほぼ同時に起きた場合は、先に成立した方だけが反映されます。取り消しが先なら答え合わせはできず、答え合わせが先なら完成を取り消して編集することはできません。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
     ['ギャラリーに公開しよう', '全部のセクションが完成して答え合わせが終わった曲は、作成者がギャラリーに公開できます（途中答え合わせだけでは公開できません）。人が集まらなかったつぎはぎ部屋は、他の参加者がいなければ曲詳細からソロモードに変えて、自分で全部完成させることもできます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。公開した曲は、曲詳細やギャラリーカードの「Xで宣伝する」から、曲名・作成者・曲へのリンク入りの投稿画面を開けます（自動投稿はせず、内容を確認して自分で投稿します）。隣の「文面とリンクをコピー」で同じ文面とリンクをコピーして、他のSNSなどにも貼れます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
@@ -2995,13 +3004,13 @@ const pitchLabel = p => {
   return `<span class="lbl-inner" title="${name}${octave}"><span class="pitch-name">${name}</span><span class="pitch-octave">${octave}</span></span>`;
 };
 const isSharp = p => NOTE_NAMES[p % 12].includes('#'); // C# D# F# G# A#
-const TIMBRE_GROUPS = [
-  ['基本', [['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6']]],
-  ['バンド・鍵盤', [['strings','ストリングス','#7ed491'],['organ','オルガン','#e01e37'],['epiano','エレピ','#4fd1c5'],['slap','スラップ','#ff6b6b'],['wood','ウッドベース','#7c2d8e'],['sub','808サブ','#5b5bd6']]],
-  ['和風', [['koto','琴風','#f2b705'],['shaku','尺八風','#a8c686']]],
-  ['8bit', [['pulse','8bit矩形','#e84393'],['tri8','8bit三角','#00b894'],['noise','8bitノイズ','#95a5a6']]],
+// 音色ボタンはグループ名を挟まず、この順番でそのまま並べる
+const TIMBRES = [
+  ['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6'],
+  ['strings','ストリングス','#7ed491'],['organ','オルガン','#e01e37'],['epiano','エレピ','#4fd1c5'],['slap','スラップ','#ff6b6b'],['wood','ウッドベース','#7c2d8e'],['sub','808サブ','#5b5bd6'],
+  ['koto','琴風','#f2b705'],['shaku','尺八風','#a8c686'],
+  ['pulse','8bit矩形','#e84393'],['tri8','8bit三角','#00b894'],['noise','8bitノイズ','#95a5a6'],
 ];
-const TIMBRES = TIMBRE_GROUPS.flatMap(([, list]) => list);
 const DRUM_KITS = [['standard','標準'],['electronic','電子'],['jazz','ジャズ'],['taiko','和太鼓風']];
 // ドラムは6行だけ（上から高い順）。増やしすぎずスマホでも押しやすく
 const DRUM_ROWS = [['crash','クラッシュ'],['hat','ハット'],['snare','スネア'],['tomHi','タム高'],['tomLo','タム低'],['kick','キック']];
@@ -3353,11 +3362,11 @@ function renderEditor() {
     ${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
       `<button class="${notation()===v?'on':''}" aria-label="音名を${l}で表示" aria-pressed="${notation()===v}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}` : ''}
   </div>
-  ${tab !== 'drums' ? `<div class="timbre-groups">${TIMBRE_GROUPS.map(([gname, list]) => `<div class="row timbre-row"><span class="timbre-group-name">${gname}</span>
-    ${list.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
+  ${tab !== 'drums' ? `<div class="row timbre-row" role="group" aria-label="音色">
+    ${TIMBRES.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
       style="background:${c}" onclick="setTimbre('${v}')">${l}</button>`).join('')}
-    </div>`).join('')}</div>`
-  : `<div class="row timbre-row"><span class="timbre-group-name" title="置くドラムキット（音符ごとに選べます）">キット</span>
+    </div>`
+  : `<div class="row timbre-row" role="group" aria-label="ドラムキット" title="置くドラムキット（音符ごとに選べます）">
     ${DRUM_KITS.map(([v,l]) => `<button class="timbre-btn ${ed.drumKit===v?'on':''}" data-kit-btn="${v}" ${locked ? 'disabled' : ''}
       onclick="setDrumKit('${v}')">${l}</button>`).join('')}
     </div>
@@ -3374,7 +3383,7 @@ function renderEditor() {
   </div>
   <div class="row editor-actions">
     <button ${locked ? 'disabled' : ''} onclick="edUndo()">元に戻す</button><button ${locked ? 'disabled' : ''} onclick="edRedo()">やり直す</button>
-    <button ${locked ? 'disabled' : ''} onclick="copyBar()">1小節目を次にコピー</button>
+    <button ${locked ? 'disabled' : ''} onclick="copyBar()" title="1小節目の音符を2小節目以降のすべての小節にコピーします">1小節目をすべてにコピー</button>
     ${tab === 'drums' ? `<button ${locked ? 'disabled' : ''} onclick="drumPattern()">ドラム基本パターン</button>` : ''}
     <button ${locked ? 'disabled' : ''} onclick="clearTab()">このパートを消す</button>
     <button class="primary" ${locked ? 'disabled' : ''} onclick="saveEditor()">保存する</button>
@@ -3382,7 +3391,7 @@ function renderEditor() {
     ${locked ? '' : '<button class="primary complete-btn" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
   </div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
-  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます（再生中に別の小節へ移るときは移動のみで、表示中のボタンをもう一度押すと試聴できます）。再生中は再生している小節が自動で表示され、小節コードボタンを押すとその小節に固定されます。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p></details>`;
+  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます（再生中に別の小節へ移るときは移動のみで、表示中のボタンをもう一度押すと試聴できます）。再生中は再生している小節が自動で表示され、小節コードボタンを押すとその小節に固定されます。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「1小節目をすべてにコピー」を押すと、1小節目のメロディ・ベース・ドラムが2小節目以降のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
   const helpBox = $('#editor-help');
   if (helpBox && window.innerWidth > 640) helpBox.open = true;
@@ -3639,12 +3648,14 @@ const edLocked = () => !!ed.sec.done || !!ed.song.revealed;
 window.edUndo = () => { if (edLocked() || !ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); flushDraft(); };
 window.edRedo = () => { if (edLocked() || !ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); flushDraft(); };
 window.copyBar = () => {
-  if (edLocked()) return;
+  // ボタンの文言どおり、1小節目を2小節目以降のすべての小節にコピーする。
+  // コピー先の小節の音符は置き換わる。コピー先がない（1小節以下）ときは何もしない
+  if (edLocked() || ed.sec.bars < 2) return;
   edSnapshot();
   ['melody','bass','drums'].forEach(part => {
     const src = ed.notes[part].filter(n => n.step < 8);
+    ed.notes[part] = [...src];
     for (let bar = 1; bar < ed.sec.bars; bar++) {
-      ed.notes[part] = ed.notes[part].filter(n => !(n.step >= bar * 8 && n.step < bar * 8 + 8));
       src.forEach(n => ed.notes[part].push({ ...n, step: n.step + bar * 8 }));
     }
   });
