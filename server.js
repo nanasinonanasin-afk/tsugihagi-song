@@ -103,6 +103,11 @@ if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'official
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'progression_name')) {
   db.exec('ALTER TABLE songs ADD COLUMN progression_name TEXT');
 }
+// セクションごとのコード進行プリセット名。既存曲は NULL のままにし、
+// 曲全体の progression_name（旧仕様：全セクション共通）やコード列から表示時に推定する。
+if (!db.prepare("PRAGMA table_info(sections)").all().some(c => c.name === 'progression_name')) {
+  db.exec('ALTER TABLE sections ADD COLUMN progression_name TEXT');
+}
 // 既存DBへのマイグレーション：空の部屋の自動クローズ用。
 // last_activity_at は担当・保存・部屋設定など、部屋で最後に活動があった時刻。
 // 既存曲は作成日時を最後の活動として扱う。recruiting_auto_closed_at は
@@ -275,27 +280,47 @@ function hiddenUsersList(token) {
     }));
 }
 
-// コード進行プリセット名。作成画面の選択肢とそろえる。
-// 既存曲（progression_name が無い曲）は、全セクションのコード列が
-// プリセットの繰り返し／先頭切り取りと一致すればその名前で表示し、
-// 一致しなければ「カスタム進行」と表示する。
+// コード進行プリセット名。作成画面の選択肢とそろえる（スペース版と同じ既定・並び）。
+// セクションごとに違う進行を選べる。既定は Aメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。
 const PROGRESSION_PRESETS = {
+  '小室進行': ['Am','F','C','G'],
+  '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
-  '小室進行': ['Am','F','G','C'],
   'ポップ': ['C','Am','F','G'],
+};
+// 旧仕様（全セクション共通・旧コード列）で作られた既存曲の表示用。
+// 保存済みコード列は書き換えず、名前の推定だけ旧並びも受け付ける。
+const LEGACY_PROGRESSION_PRESETS = {
+  '小室進行': ['Am','F','G','C'],
+  '切ない進行': ['Am','Em','F','G'],
   '切ない': ['Am','Em','F','G'],
 };
-function inferProgressionName(sections) {
-  const lists = sections.map(sec => {
-    try { return JSON.parse(sec.chords); } catch { return []; }
-  }).filter(list => list.length);
-  if (!lists.length) return 'カスタム進行';
-  for (const [name, preset] of Object.entries(PROGRESSION_PRESETS)) {
-    if (lists.every(list => list.every((chord, i) => chord === preset[i % preset.length])))
-      return name;
+const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
+function chordsMatchPreset(list, preset) {
+  return list.length > 0 && list.every((chord, i) => chord === preset[i % preset.length]);
+}
+function inferSectionProgressionName(sec, song) {
+  if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name])
+    return sec.progression_name;
+  // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
+  if (song && song.progression_name) {
+    if (PROGRESSION_PRESETS[song.progression_name]) return song.progression_name;
+    if (song.progression_name === '切ない') return '切ない進行';
   }
+  let list = [];
+  try { list = JSON.parse(sec.chords); } catch { list = []; }
+  for (const [name, preset] of Object.entries(PROGRESSION_PRESETS))
+    if (chordsMatchPreset(list, preset)) return name;
+  for (const [name, preset] of Object.entries(LEGACY_PROGRESSION_PRESETS))
+    if (chordsMatchPreset(list, preset)) return name === '切ない' ? '切ない進行' : name;
   return 'カスタム進行';
+}
+// 曲全体の表示名。全セクション同じならその名前、違えば「A／B／サビ」の順に並べる。
+function progressionSummaryName(sections, song) {
+  const names = sections.map(sec => inferSectionProgressionName(sec, song));
+  if (!names.length) return 'カスタム進行';
+  return names.every(n => n === names[0]) ? names[0] : names.join('／');
 }
 function songView(song, token, ranks, hiddenSet) {
   const sections = db.prepare('SELECT * FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
@@ -311,8 +336,7 @@ function songView(song, token, ranks, hiddenSet) {
     id: song.id, title: song.title, mode: song.mode, bpm: song.bpm,
     creatorName: song.creator_name, isCreator: song.creator_token === token,
     // 鍵付き部屋の解錠前はコード進行を返さないため、進行名も伏せる
-    progressionName: roomLocked ? null
-      : (PROGRESSION_PRESETS[song.progression_name] ? song.progression_name : inferProgressionName(sections)),
+    progressionName: roomLocked ? null : progressionSummaryName(sections, song),
     // 非表示ボタンの対象特定用。閲覧者がこの作成者を非表示中かどうかも返す
     // （自分の画面の出し分けだけに使い、相手には伝わらない）
     creatorUserId: userIdFromToken(song.creator_token),
@@ -352,13 +376,14 @@ function songView(song, token, ranks, hiddenSet) {
         // 鍵付き部屋は、解錠前はセクション名と小節数だけ。
         // コード進行・担当者・完成状態・音符は返さない。
         return {
-          id: s.id, name: s.name, bars: s.bars, chords: [],
+          id: s.id, name: s.name, bars: s.bars, chords: [], progressionName: null,
           assigneeName: null, assigneeUserId: null, assigneeHidden: false,
           mine: false, done: false, notes: null,
         };
       }
       return {
         id: s.id, name: s.name, bars: s.bars, chords: JSON.parse(s.chords),
+        progressionName: inferSectionProgressionName(s, song),
         assigneeName: s.assignee_name,
         assigneeUserId: userIdFromToken(s.assignee_token),
         assigneeHidden: !!s.assignee_token && hidden.has(s.assignee_token),
@@ -527,7 +552,7 @@ function songRowsVersion(rows, token) {
       hash.update(JSON.stringify(roomLocked
         ? [sec.id, sec.name, sec.ord, sec.bars]
         : [
-            sec.id, sec.name, sec.ord, sec.bars, sec.chords,
+            sec.id, sec.name, sec.ord, sec.bars, sec.chords, sec.progression_name,
             sec.assignee_token, sec.assignee_name, sec.done, mine,
             !!sec.assignee_token && hidden.has(sec.assignee_token),
             // 自分の音符と答え合わせ済みの音符だけ。秘密の音符は材料にしない
@@ -934,6 +959,110 @@ function readBody(req) {
   });
 }
 
+
+// ---------- X Player Card（埋め込みプレイヤー） ----------
+// 公開済み（ギャラリー公開）または公式デモで、答え合わせ済みの曲だけを
+// XのPlayer Card対象にする。未公開・未完成・パスワード部屋・存在しないIDは
+// 曲名や作成者などのメタ情報を一切出さず、通常の汎用OGPへフォールバックする。
+// プレイヤーは試聴専用で、WAV/MIDIダウンロード権限（作成者・担当参加者のみ）
+// とは別扱いにする。ドメイン承認前でもメタタグ自体は正しく返す。
+const PLAYER_CARD_WIDTH = 480;
+const PLAYER_CARD_HEIGHT = 270;
+const OFFICIAL_X_ACCOUNT = '@tsugihagi_song';
+function isPlayerCardSong(song) {
+  return !!song && !!song.revealed && (!!song.published || !!song.official_demo);
+}
+function playerCardSong(songId) {
+  if (!songId || !/^[\w-]+$/.test(songId)) return null;
+  const song = getSong(songId);
+  return isPlayerCardSong(song) ? song : null;
+}
+const escapeHtmlAttr = value => String(value ?? '')
+  .replace(/[\u0000-\u001f\u007f]/g, ' ')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+function playerCardCredits(song) {
+  const names = [song.creator_name];
+  for (const row of db.prepare(
+    'SELECT assignee_name FROM sections WHERE song_id=? ORDER BY ord').all(song.id)) {
+    if (row.assignee_name && !names.includes(row.assignee_name)) names.push(row.assignee_name);
+  }
+  return names.slice(0, 6).map(name => name.endsWith('さん') ? name : `${name}さん`).join('、');
+}
+function playerCardMetaHtml(song) {
+  const title = `${song.title} | つぎはぎソング`;
+  const credits = playerCardCredits(song);
+  const description = song.official_demo
+    ? `公式デモ「${song.title}」（作成：${credits}）。つぎはぎソングで聴いてみてね！`
+    : `「${song.title}」（作成：${credits}）。つぎはぎソングで完成した曲です。聴いてみてね！`;
+  const pageUrl = `${APP_URL}/?song=${encodeURIComponent(song.id)}`;
+  const playerUrl = `${APP_URL}/player/${encodeURIComponent(song.id)}`;
+  const imageUrl = `${APP_URL}/ogp.png`;
+  const meta = (attr, name, content) =>
+    `<meta ${attr}="${name}" content="${escapeHtmlAttr(content)}">`;
+  return [
+    meta('name', 'description', description),
+    meta('property', 'og:type', 'music.song'),
+    meta('property', 'og:site_name', 'つぎはぎソング'),
+    meta('property', 'og:title', title),
+    meta('property', 'og:description', description),
+    meta('property', 'og:url', pageUrl),
+    meta('property', 'og:image', imageUrl),
+    meta('property', 'og:image:width', '1200'),
+    meta('property', 'og:image:height', '630'),
+    meta('property', 'og:locale', 'ja_JP'),
+    meta('name', 'twitter:card', 'player'),
+    meta('name', 'twitter:site', OFFICIAL_X_ACCOUNT),
+    meta('name', 'twitter:title', title),
+    meta('name', 'twitter:description', description),
+    meta('name', 'twitter:image', imageUrl),
+    meta('name', 'twitter:player', playerUrl),
+    meta('name', 'twitter:player:width', String(PLAYER_CARD_WIDTH)),
+    meta('name', 'twitter:player:height', String(PLAYER_CARD_HEIGHT)),
+  ].join('\n');
+}
+function indexHtmlWithPlayerCard(song) {
+  let html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+  // 汎用OGP/Twitterメタと重複させない。クローラが先に読んだ
+  // summary_large_image を採用してPlayer Cardにならない事故を防ぐ。
+  html = html
+    .replace(/<title>.*?<\/title>/i,
+      `<title>${escapeHtmlAttr(song.title)} | つぎはぎソング</title>`)
+    .replace(/<meta\s+name="description"[^>]*>\s*/i, '')
+    .replace(/<meta\s+property="og:[^"]+"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+name="twitter:[^"]+"[^>]*>\s*/gi, '');
+  return html.replace('</head>', `${playerCardMetaHtml(song)}\n</head>`);
+}
+function playerSongView(song) {
+  // 試聴に必要な最小限だけを返す。ダウンロード可否や参加者トークン、
+  // メールアドレス等は含めない。
+  const sections = db.prepare(
+    'SELECT name, bars, chords, notes, progression_name FROM sections WHERE song_id=? ORDER BY ord').all(song.id);
+  return {
+    id: song.id,
+    title: song.title,
+    creatorName: song.creator_name,
+    bpm: song.bpm,
+    officialDemo: !!song.official_demo,
+    sections: sections.map(sec => ({
+      name: sec.name,
+      bars: sec.bars,
+      chords: JSON.parse(sec.chords),
+      progressionName: inferSectionProgressionName(sec, song),
+      notes: sec.notes ? JSON.parse(sec.notes) : null,
+    })),
+  };
+}
+function sendHtml(req, res, code, html, extraHeaders = {}) {
+  res.writeHead(code, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
+  });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
 const server = http.createServer(async (req, res) => {
@@ -946,6 +1075,17 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) {
       const body = req.method === 'POST' ? await readBody(req) : {};
+
+      // ----- X埋め込みプレイヤー（試聴専用） -----
+      // ログイン状態にかかわらず、公開済み曲・公式デモだけを返す。
+      // 未公開曲は存在しないIDと同じ404にし、曲名等を漏らさない。
+      const playerApiMatch = url.pathname.match(/^\/api\/player\/([\w-]+)$/);
+      if (playerApiMatch && req.method === 'GET') {
+        const song = playerCardSong(playerApiMatch[1]);
+        if (!song) return send(res, 404, { error: 'not found' });
+        res.setHeader('Cache-Control', 'no-store');
+        return send(res, 200, playerSongView(song));
+      }
 
       // ----- 認証 -----
       if (url.pathname === '/api/auth/me' && req.method === 'GET') {
@@ -1180,9 +1320,11 @@ const server = http.createServer(async (req, res) => {
         // 曲名は重複してもよい。曲カードや詳細には作成者名も表示されるため、
         // 自分の曲同士でも他人とでも、同じ曲名の曲を複数作れる。
         const mode = body.mode === 'solo' ? 'solo' : 'tsugihagi';
-        // 選んだプリセット名だけを保存する。未知の名前は保存せず、
-        // 表示時にコード列から推定／カスタム進行として扱う。
-        const progressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName : null;
+        // コード進行はセクションごとに選べる（sections[].progressionName）。
+        // 旧クライアントの曲全体 progressionName は全セクション共通として受け付ける。
+        // 未知の名前は保存せず、表示時にコード列から推定／カスタム進行として扱う。
+        const legacyProgressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName
+          : (body.progressionName === '切ない' ? '切ない進行' : null);
         const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
         const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
         if (!secs.length) return send(res, 400, { error: 'sections required' });
@@ -1209,17 +1351,38 @@ const server = http.createServer(async (req, res) => {
           if (activeRooms >= ACTIVE_ROOM_LIMIT)
             return send(res, 409, { error: ACTIVE_ROOM_LIMIT_ERROR, code: 'room_limit' });
         }
+        // セクションごとの進行を確定する。プリセット名が有効ならコード列は
+        // サーバー側でプリセットから作り、クライアント送信のコード列との
+        // 食い違い（名前だけ王道で中身が別、等）を防ぐ。名前が無ければ
+        // 送信されたコード列をそのまま使い、表示時に推定する。
+        const sectionPlans = secs.map((s, i) => {
+          const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
+          let presetName = PROGRESSION_PRESETS[s.progressionName] ? s.progressionName
+            : (s.progressionName === '切ない' ? '切ない進行' : legacyProgressionName);
+          // 進行もコード列も指定がなければ、スペース版と同じ既定をセクション順に当てる
+          if (!presetName && !(Array.isArray(s.chords) && s.chords.length))
+            presetName = DEFAULT_SECTION_PRESETS[i] || '王道進行';
+          const chords = presetName
+            ? Array.from({ length: bars }, (_, b) => PROGRESSION_PRESETS[presetName][b % PROGRESSION_PRESETS[presetName].length])
+            : Array.from({ length: bars }, (_, b) => esc((s.chords || [])[b] || 'C', 10));
+          return { name: esc(s.name, 30) || `セクション${i + 1}`, bars, chords, presetName };
+        });
+        // 曲全体の progression_name は後方互換用。全セクション同じときだけ入れる。
+        const progressionName = sectionPlans.length
+          && sectionPlans.every(x => x.presetName && x.presetName === sectionPlans[0].presetName)
+          ? sectionPlans[0].presetName : null;
         const sid = id();
         const createdAt = Date.now();
         db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
-        const ins = db.prepare('INSERT INTO sections VALUES (?,?,?,?,?,?,?,?,?,?)');
-        secs.forEach((s, i) => {
-          const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
-          const chords = Array.from({ length: bars }, (_, b) => esc((s.chords || [])[b] || 'C', 10));
+        const ins = db.prepare(`INSERT INTO sections
+          (id,song_id,name,ord,bars,chords,assignee_token,assignee_name,done,notes,progression_name)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+        sectionPlans.forEach((plan, i) => {
           const auto = mode === 'solo';
-          ins.run(id(), sid, esc(s.name, 30) || `セクション${i + 1}`, i, bars,
-            JSON.stringify(chords), auto ? token : null, auto ? name : null, 0, null);
+          ins.run(id(), sid, plan.name, i, plan.bars,
+            JSON.stringify(plan.chords), auto ? token : null, auto ? name : null, 0, null,
+            plan.presetName);
         });
         return send(res, 200, songView(getSong(sid), token));
       }
@@ -1650,6 +1813,26 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, songView(getSong(song.id), token));
       }
       return send(res, 404, { error: 'not found' });
+    }
+
+    // X Player Cardのiframeページ。公開済み曲・公式デモだけ200で返し、
+    // それ以外は曲名を含まない汎用ページを404で返す（存在の有無も伏せる）。
+    const playerPageMatch = url.pathname.match(/^\/player\/([\w-]+)$/);
+    if (playerPageMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+      const song = playerCardSong(playerPageMatch[1]);
+      const html = fs.readFileSync(path.join(__dirname, 'public', 'player.html'), 'utf8');
+      return sendHtml(req, res, song ? 200 : 404, html, {
+        // Xのiframeから読み込めるよう frame-ancestors は制限しない。
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      });
+    }
+    // 曲リンク（/?song=<id>）では、公開済み曲・公式デモのときだけ
+    // サーバー側で曲ごとのPlayer Cardメタを差し込む。非公開曲や
+    // 存在しないIDでは通常のindex.html（汎用メタ）をそのまま返す。
+    if ((url.pathname === '/' || url.pathname === '/index.html')
+        && (req.method === 'GET' || req.method === 'HEAD')) {
+      const song = playerCardSong(url.searchParams.get('song') || '');
+      if (song) return sendHtml(req, res, 200, indexHtmlWithPlayerCard(song));
     }
 
     // 静的ファイル

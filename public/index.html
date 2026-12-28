@@ -567,6 +567,7 @@ footer{
 <main id="app"></main>
 <footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
 <a href="#" id="foot-terms">利用規約・著作権</a></footer>
+<script src="/audio.js"></script>
 <script>
 'use strict';
 // ---------- ユーザー ----------
@@ -734,345 +735,6 @@ async function api(path, body) {
 const $ = sel => document.querySelector(sel);
 const app = $('#app');
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-// ---------- 音声 ----------
-// Androidは端末によって音声バッファが小さく、メインスレッドの遅れで音が途切れやすい。
-// Androidだけバッファを大きめにし（latencyHint）、先読みを長くし、音色の重ねを減らす。
-const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
-let AC = null, AUDIO_UNLOCKED = false;
-function audio() {
-  if (!AC) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    try { AC = new Ctx(IS_ANDROID ? { latencyHint: 'balanced' } : undefined); }
-    catch (e) { AC = new Ctx(); }
-  }
-  if (AC.state !== 'running') AC.resume();
-  if (!AUDIO_UNLOCKED) {
-    // iOSアンロック：無音バッファをタップの中で鳴らす（初回だけでよい）
-    const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource();
-    s.buffer = b; s.connect(AC.destination); s.start(0);
-    AUDIO_UNLOCKED = true;
-  }
-  if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch(e){} }
-  return AC;
-}
-// 再生中の音源を覚えておき、停止ボタンで先読み分もすぐ止められるようにする
-const LIVE_SOURCES = new Set();
-function trackSource(src) {
-  if (RENDER_AC) return src; // WAV書き出し（オフライン）は対象外
-  LIVE_SOURCES.add(src);
-  src.onended = () => LIVE_SOURCES.delete(src);
-  return src;
-}
-const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
-// ダウンロード用レンダリング中は OfflineAudioContext を使う（通常再生は AC）
-let RENDER_AC = null, OUT_NODE = null;
-function outNode(ac) { // 音割れ防止のコンプレッサー経由で出力する
-  if (!OUT_NODE || OUT_NODE.context !== ac) {
-    const comp = ac.createDynamicsCompressor(), g = ac.createGain();
-    g.gain.value = 0.9; comp.connect(g); g.connect(ac.destination);
-    OUT_NODE = comp;
-  }
-  return OUT_NODE;
-}
-// ノイズ波形は一度だけ作って使い回す。ドラムのたびに生成すると
-// Androidでメモリ確保と乱数生成が重なり、音がぶつぶつ途切れる原因になる。
-const NOISE_BUFFERS = new WeakMap();
-function noiseBuffer(ac) {
-  let buf = NOISE_BUFFERS.get(ac);
-  if (!buf) {
-    const len = Math.floor(ac.sampleRate * 2);
-    buf = ac.createBuffer(1, len, ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    NOISE_BUFFERS.set(ac, buf);
-  }
-  return buf;
-}
-function noiseSource(ac) {
-  const src = ac.createBufferSource(); src.buffer = noiseBuffer(ac); src.loop = true;
-  return trackSource(src);
-}
-// 使い回しバッファの途中から鳴らして、毎回同じノイズにならないようにする
-const noiseOffset = () => Math.random() * 1.5;
-function tone(midi, at, dur, timbre, vol = 0.22) {
-  const ac = RENDER_AC || AC, f = midiHz(midi), out = ac.createGain();
-  // Androidの通常再生だけ、倍音やLFOなどの重ねを減らして同時発音の負荷を下げる
-  // （WAV書き出しはオフラインなので常にフル音質）
-  const lite = IS_ANDROID && !RENDER_AC;
-  out.connect(outNode(ac));
-  const env = (peak, attack, decayTo = 0.001, sustain = null) => {
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.linearRampToValueAtTime(peak, at + Math.max(0.003, attack));
-    if (sustain != null) {
-      g.gain.setTargetAtTime(sustain, at + attack, Math.max(0.03, dur / 4));
-      g.gain.setValueAtTime(sustain, Math.max(at + attack, at + dur - 0.03));
-      g.gain.linearRampToValueAtTime(0.0001, at + dur + 0.03);
-    } else {
-      g.gain.exponentialRampToValueAtTime(decayTo, at + dur);
-    }
-    g.connect(out); return g;
-  };
-  const osc = (type, freq, dest, detune = 0) => {
-    const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
-    o.connect(dest); o.start(at); o.stop(at + dur + 0.1); return trackSource(o);
-  };
-  const filter = (type, freq, q = 0.7) => {
-    const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q;
-    fl.connect(out); return fl;
-  };
-  switch (timbre) {
-    case 'strings': { // デチューンしたノコギリ波2本＋ゆっくりした立ち上がり
-      const g = env(vol * 0.8, Math.min(0.12, dur * 0.35), 0.001, vol * 0.55);
-      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = Math.min(3600, f * 6);
-      fl.connect(g); osc('sawtooth', f, fl, -7); osc('sawtooth', f, fl, 7); if (!lite) osc('sawtooth', f / 2, fl, 0);
-      break; }
-    case 'organ': { // 倍音を重ねた持続音
-      const g = env(vol * 0.75, 0.015, 0.001, vol * 0.65);
-      (lite ? [[1,1],[2,0.5]] : [[1,1],[2,0.5],[3,0.25],[4,0.15]]).forEach(([m,a]) => {
-        const hg = ac.createGain(); hg.gain.value = a; hg.connect(g); osc('sine', f * m, hg);
-      });
-      break; }
-    case 'epiano': { // エレピ：澄んだ基音＋ベルのような倍音、軽いトレモロ
-      const g = env(vol, 0.005);
-      osc('sine', f, g);
-      const hg = ac.createGain(); hg.gain.setValueAtTime(vol * 0.35, at);
-      hg.gain.exponentialRampToValueAtTime(0.001, at + Math.min(dur, 0.25)); hg.connect(out);
-      osc('sine', f * 3.01, hg);
-      if (!lite) {
-        const lfo = trackSource(ac.createOscillator()), lg = ac.createGain();
-        lfo.frequency.value = 4.5; lg.gain.value = vol * 0.08;
-        lfo.connect(lg); lg.connect(g.gain); lfo.start(at); lfo.stop(at + dur + 0.1);
-      }
-      break; }
-    case 'koto': { // 琴風：強い撥弦＋フィルターが閉じていく
-      const g = env(vol * 1.1, 0.003);
-      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 2;
-      fl.frequency.setValueAtTime(Math.min(6000, f * 10), at);
-      fl.frequency.exponentialRampToValueAtTime(Math.max(400, f * 1.5), at + dur);
-      fl.connect(g);
-      const o = osc('sawtooth', f * 1.01, fl);
-      o.frequency.exponentialRampToValueAtTime(f, at + 0.05);
-      break; }
-    case 'shaku': { // 尺八風：息のノイズ＋ビブラート
-      const g = env(vol * 0.85, Math.min(0.09, dur * 0.3), 0.001, vol * 0.6);
-      const o = osc('triangle', f, g);
-      const vib = trackSource(ac.createOscillator()), vg = ac.createGain();
-      vib.frequency.value = 5; vg.gain.setValueAtTime(0, at);
-      vg.gain.linearRampToValueAtTime(f * 0.008, at + Math.min(dur, 0.35));
-      vib.connect(vg); vg.connect(o.frequency); vib.start(at); vib.stop(at + dur + 0.1);
-      if (!lite) {
-        const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 1.2;
-        const ng = ac.createGain(); ng.gain.value = vol * 0.12;
-        const ns = noiseSource(ac); ns.connect(bp); bp.connect(ng); ng.connect(out);
-        ns.start(at, noiseOffset()); ns.stop(at + dur + 0.1);
-      }
-      break; }
-    case 'sub': { // 808系サブベース：音程が落ちて長く伸びるサイン波
-      const g = env(vol * 1.5, 0.004);
-      const o = osc('sine', f, g);
-      o.frequency.setValueAtTime(f * 1.6, at);
-      o.frequency.exponentialRampToValueAtTime(f, at + 0.09);
-      if (!lite) {
-        const hg = ac.createGain(); hg.gain.setValueAtTime(vol * 0.25, at);
-        hg.gain.exponentialRampToValueAtTime(0.001, at + 0.05); hg.connect(out);
-        osc('triangle', f * 2, hg);
-      }
-      break; }
-    case 'wood': case 'woodbass': { // ウッドベース：指で弾く丸い低音＋胴の鳴り。アタック後すっと減衰する
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.linearRampToValueAtTime(vol * 1.35, at + 0.004);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.001, vol * 0.22), at + Math.min(dur * 0.7, 0.35));
-      g.gain.exponentialRampToValueAtTime(0.001, at + dur + 0.05);
-      g.connect(out);
-      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 1;
-      fl.frequency.setValueAtTime(Math.min(2400, Math.max(700, f * 12)), at);
-      fl.frequency.exponentialRampToValueAtTime(Math.max(300, f * 3), at + Math.min(dur, 0.3));
-      fl.connect(g);
-      const o = osc('triangle', f * 1.01, fl); // 弾いた直後だけわずかに高く、すぐ音程に落ち着く
-      o.frequency.exponentialRampToValueAtTime(f, at + 0.04);
-      osc('sine', f, fl); // 基音の太さ
-      if (!lite) {
-        // 胴の鳴りとして2倍音を短く足し、指が弦に触れる音を薄く添える（Android通常再生では省略）
-        const hg = ac.createGain(); hg.gain.setValueAtTime(0.35, at);
-        hg.gain.exponentialRampToValueAtTime(0.001, at + Math.min(dur, 0.18)); hg.connect(fl);
-        osc('sine', f * 2, hg);
-        const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.8;
-        const ng = ac.createGain(); ng.gain.setValueAtTime(vol * 0.18, at);
-        ng.gain.exponentialRampToValueAtTime(0.001, at + 0.025);
-        bp.connect(ng); ng.connect(out);
-        const ns = noiseSource(ac); ns.connect(bp); ns.start(at, noiseOffset()); ns.stop(at + 0.04);
-      }
-      break; }
-    case 'slap': { // スラップベース風：鋭いアタック＋フィルターの開閉
-      const g = env(vol * 1.2, 0.003);
-      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 4;
-      fl.frequency.setValueAtTime(3200, at);
-      fl.frequency.exponentialRampToValueAtTime(500, at + Math.min(dur, 0.18));
-      fl.connect(g); osc('sawtooth', f, fl);
-      if (!lite) {
-        const ng = ac.createGain(); ng.gain.setValueAtTime(vol * 0.4, at);
-        ng.gain.exponentialRampToValueAtTime(0.001, at + 0.03); ng.connect(out);
-        const ns = noiseSource(ac); ns.connect(ng); ns.start(at, noiseOffset()); ns.stop(at + 0.05);
-      }
-      break; }
-    case 'pulse': { // 8bit矩形波（細いパルス波）：倍音を足して矩形らしく
-      const g = env(vol * 0.7, 0.003, 0.001, vol * 0.55);
-      osc('square', f, g);
-      if (!lite) { const hg = ac.createGain(); hg.gain.value = 0.35; hg.connect(g); osc('square', f * 2, hg); }
-      break; }
-    case 'tri8': { // 8bit三角波：ファミコンのベースのような丸くて太い三角波
-      const g = env(vol * 1.15, 0.003, 0.001, vol * 0.95);
-      osc('triangle', f, g);
-      if (!lite) { const hg = ac.createGain(); hg.gain.value = 0.12; hg.connect(g); osc('sine', f * 2, hg); }
-      break; }
-    case 'noise': { // 8bitノイズ：音程に合わせたバンドパスノイズ
-      const g = env(vol * 0.8, 0.003, 0.001, vol * 0.6);
-      const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
-      bp.frequency.value = Math.min(9000, Math.max(300, f * 2)); bp.Q.value = 1.5;
-      bp.connect(g);
-      const ns = noiseSource(ac); ns.connect(bp); ns.start(at, noiseOffset()); ns.stop(at + dur + 0.1);
-      break; }
-    default: { // piano / square（ピコピコ）/ sine（やわらか）/ saw（シンセ）
-      const g = env(vol, 0.01);
-      osc({ piano:'triangle', square:'square', sine:'sine', saw:'sawtooth' }[timbre] || 'triangle', f, g);
-    }
-  }
-}
-function drum(kind, at, kit = 'standard') {
-  const ac = RENDER_AC || AC;
-  const hit = (type, f0, f1, dur, vol) => {
-    const o = trackSource(ac.createOscillator()), g = ac.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, at);
-    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
-    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    o.connect(g).connect(outNode(ac)); o.start(at); o.stop(at + dur + 0.05);
-  };
-  const noiseHit = (dur, vol, filterType, freq, q = 0.7) => {
-    // 波形は使い回し、減衰はゲインのエンベロープで付ける（毎回の生成を避ける）
-    const src = noiseSource(ac);
-    const fl = ac.createBiquadFilter(); fl.type = filterType; fl.frequency.value = freq; fl.Q.value = q;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(vol, at);
-    g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    src.connect(fl).connect(g).connect(outNode(ac));
-    src.start(at, noiseOffset()); src.stop(at + dur + 0.05);
-  };
-  if (kit === 'electronic') { // 808/909風
-    if (kind === 'kick') hit('sine', 190, 38, 0.42, 0.55);
-    else if (kind === 'snare') { noiseHit(0.16, 0.32, 'bandpass', 1800, 0.8); hit('triangle', 210, 150, 0.09, 0.18); }
-    else if (kind === 'tomHi') hit('sine', 240, 110, 0.28, 0.35);
-    else if (kind === 'tomLo') hit('sine', 160, 70, 0.35, 0.4);
-    else if (kind === 'crash') { noiseHit(1.0, 0.18, 'highpass', 7000); noiseHit(0.5, 0.1, 'bandpass', 9000, 0.7); }
-    else noiseHit(0.05, 0.13, 'highpass', 8500); // hat
-  } else if (kit === 'jazz') { // ブラシ風で柔らかく
-    if (kind === 'kick') hit('sine', 110, 55, 0.14, 0.32);
-    else if (kind === 'snare') noiseHit(0.28, 0.2, 'lowpass', 4200);
-    else if (kind === 'tomHi') { hit('sine', 200, 130, 0.16, 0.22); noiseHit(0.05, 0.05, 'lowpass', 2500); }
-    else if (kind === 'tomLo') { hit('sine', 140, 95, 0.18, 0.24); noiseHit(0.05, 0.05, 'lowpass', 1800); }
-    else if (kind === 'crash') noiseHit(0.7, 0.1, 'highpass', 6500); // 柔らかいライド／クラッシュ風
-    else noiseHit(0.09, 0.08, 'highpass', 6000); // hat
-  } else if (kit === 'taiko') { // 和太鼓風：キック=ドン、スネア=カッ（縁）、ハット=締太鼓、タム=太鼓、クラッシュ=銅鑼風
-    if (kind === 'kick') { hit('sine', 105, 52, 0.5, 0.6); noiseHit(0.06, 0.12, 'lowpass', 900); }
-    else if (kind === 'snare') { noiseHit(0.045, 0.3, 'bandpass', 2600, 4); hit('square', 900, 700, 0.03, 0.06); }
-    else if (kind === 'tomHi') { hit('sine', 300, 200, 0.18, 0.3); noiseHit(0.04, 0.08, 'lowpass', 1600); }
-    else if (kind === 'tomLo') { hit('sine', 130, 65, 0.4, 0.5); noiseHit(0.05, 0.1, 'lowpass', 1000); }
-    else if (kind === 'crash') { hit('triangle', 1200, 900, 0.5, 0.07); noiseHit(0.6, 0.14, 'bandpass', 6000, 0.8); }
-    else { hit('sine', 420, 300, 0.12, 0.22); noiseHit(0.03, 0.1, 'highpass', 5000); } // hat
-  } else { // standard（キック／スネア／ハットは従来どおり）
-    if (kind === 'kick') hit('sine', 150, 45, 0.15, 0.5);
-    else if (kind === 'snare') noiseHit(0.12, 0.35, 'highpass', 1200);
-    else if (kind === 'tomHi') { hit('sine', 220, 140, 0.18, 0.35); noiseHit(0.04, 0.06, 'lowpass', 3000); }
-    else if (kind === 'tomLo') { hit('sine', 150, 90, 0.22, 0.4); noiseHit(0.04, 0.06, 'lowpass', 2000); }
-    else if (kind === 'crash') { noiseHit(0.9, 0.22, 'highpass', 5000); noiseHit(0.4, 0.1, 'bandpass', 8000, 0.7); }
-    else noiseHit(0.04, 0.15, 'highpass', 7000); // hat
-  }
-}
-const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:[67,71,74], A:[69,73,76], B:[71,75,78],
-  Am:[57,60,64], Bm:[59,62,66], Cm:[60,63,67], Dm:[62,65,69], Em:[64,67,71], Fm:[65,68,72], Gm:[67,70,74],
-  'C#m':[61,64,68], 'F#m':[66,69,73], 'G#m':[68,71,75], Bb:[70,74,77], Eb:[63,67,70], Ab:[68,72,75] };
-function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }
-
-// 再生エンジン：sections=[{bars,chords,notes}]
-// opts={guide,metronome,loop,onStep,onEnd,startSectionIndex,endSectionIndex}
-// startSectionIndex を指定すると、そのセクションの頭から再生する。
-// endSectionIndex（排他的）を指定すると、そのセクションの手前で止める
-// （「このセクションだけ聞く」用）。
-let playTimer = null;
-let playToken = 0;
-function stopPlay() {
-  playToken++; // 予約済みの onStep / onEnd が停止後に画面を書き換えないようにする
-  if (playTimer) { clearInterval(playTimer); playTimer = null; }
-  // 先読みで予約済みの音も止める（先読みを長くしても停止が遅れないように）
-  LIVE_SOURCES.forEach(src => { try { src.stop(); } catch (e) {} try { src.disconnect(); } catch (e) {} });
-  LIVE_SOURCES.clear();
-  document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing'));
-  if (typeof window.clearPlaybackUi === 'function') window.clearPlaybackUi();
-}
-function playSections(sections, bpm, opts = {}) {
-  audio(); stopPlay();
-  const token = playToken;
-  const stepDur = 60 / bpm / 2; // 8分音符
-  const offsets = []; let acc = 0;
-  sections.forEach(s => { offsets.push(acc); acc += s.bars * 8; });
-  const totalSteps = acc;
-  if (!totalSteps) return;
-  const clampSection = v => Math.max(0, Math.min(sections.length, Number.isInteger(v) ? v : 0));
-  const startSection = clampSection(opts.startSectionIndex || 0);
-  const endSection = opts.endSectionIndex == null ? sections.length
-    : Math.max(startSection, clampSection(opts.endSectionIndex));
-  const startStep = startSection < sections.length ? offsets[startSection] : totalSteps;
-  const endStep = endSection < sections.length ? offsets[endSection] : totalSteps;
-  if (startStep >= endStep) return;
-  // 音符をステップごとに事前に振り分ける（再生中に毎ステップ全音符を走査しない）
-  const byStep = new Map();
-  const bucket = g => { let b = byStep.get(g); if (!b) { b = { melody: [], bass: [], drums: [] }; byStep.set(g, b); } return b; };
-  sections.forEach((sec, si) => {
-    const notes = sec.notes || {};
-    (notes.melody || []).forEach(n => bucket(offsets[si] + n.step).melody.push([n, notes.timbre]));
-    (notes.bass || []).forEach(n => bucket(offsets[si] + n.step).bass.push(n));
-    (notes.drums || []).forEach(n => bucket(offsets[si] + n.step).drums.push(n));
-  });
-  // Androidは画面描画などでメインスレッドが止まりやすいので、先読みを長めに取る
-  const lookahead = IS_ANDROID ? 0.35 : 0.2;
-  let step = startStep, ended = false, nextAt = AC.currentTime + (IS_ANDROID ? 0.12 : 0.06);
-  const tick = () => {
-    while (nextAt < AC.currentTime + lookahead) {
-      if (step >= endStep) {
-        if (opts.loop) { step = startStep; }
-        else {
-          if (ended) return;
-          ended = true;
-          // 最後の音が鳴り終わる頃に終了通知する（予約済みの音は止めない）
-          clearInterval(playTimer); playTimer = null;
-          const delay = Math.max(0, (nextAt - AC.currentTime) * 1000);
-          if (opts.onEnd) setTimeout(() => { if (token === playToken) opts.onEnd(); }, delay);
-          return;
-        }
-      }
-      let si = 0;
-      while (si < sections.length - 1 && step >= offsets[si] + sections[si].bars * 8) si++;
-      const local = step - offsets[si], sec = sections[si];
-      const b = byStep.get(step);
-      if (b) {
-        b.melody.forEach(([n, secTimbre]) => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || secTimbre || 'piano', typeof n.vol === 'number' ? n.vol : 0.22));
-        b.bass.forEach(n => tone(n.pitch, nextAt, stepDur * (n.len || 1) * 0.95, n.timbre || 'sine', typeof n.vol === 'number' ? n.vol : 0.3));
-        b.drums.forEach(n => drum(n.type, nextAt, n.kit || 'standard'));
-      }
-      if (opts.guide && local % 8 === 0) playChord(sec.chords[local / 8], nextAt, stepDur * 8);
-      if (opts.metronome && local % 2 === 0) tone(local % 8 === 0 ? 88 : 84, nextAt, 0.05, 'sine', 0.08);
-      if (opts.onStep) {
-        const cur = step, delay = Math.max(0, (nextAt - AC.currentTime) * 1000);
-        setTimeout(() => { if (token === playToken) opts.onStep(cur, si, local); }, delay);
-      }
-      step++; nextAt += stepDur;
-    }
-  };
-  tick(); // 最初の分はすぐ予約する
-  if (!ended) playTimer = setInterval(tick, IS_ANDROID ? 50 : 40);
-}
 </script>
 <script>
 'use strict';
@@ -1632,31 +1294,50 @@ function viewHiddenUsers(opts = {}) {
 }
 window.viewHiddenUsers = viewHiddenUsers;
 
+// コード進行プリセット（スペース版と同じ）。セクションごとに違う進行を選べ、
+// 既定は Aメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。
 const PRESETS = {
+  '小室進行': ['Am','F','C','G'],
+  '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
-  '小室進行': ['Am','F','G','C'],
   'ポップ': ['C','Am','F','G'],
-  '切ない': ['Am','Em','F','G'],
 };
-// 進行名の表示。サーバーが返す progressionName（保存済み、または既存曲の
-// コード列からの推定）を優先し、古いキャッシュ等で無い場合は画面側でも
-// コード列から推定する。プリセットに一致しなければ「カスタム進行」。
+// 旧仕様（全セクション共通・旧コード列）の既存曲を画面側で推定するための旧並び
+const LEGACY_PRESETS = {
+  '小室進行': ['Am','F','G','C'],
+  '切ない進行': ['Am','Em','F','G'],
+};
+const SECTION_NAMES = ['Aメロ', 'Bメロ', 'サビ'];
+const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
+function inferPresetName(list) {
+  if (!list || !list.length) return 'カスタム進行';
+  for (const [name, preset] of Object.entries(PRESETS))
+    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+  for (const [name, preset] of Object.entries(LEGACY_PRESETS))
+    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+  return 'カスタム進行';
+}
+// セクション1つの進行名。サーバーが返す sec.progressionName を優先する。
+function sectionProgressionNameOf(sec) {
+  if (!sec) return '';
+  return sec.progressionName || inferPresetName(sec.chords || []);
+}
+// 曲全体の進行名表示。全セクション同じならその名前、違えば順に並べる。
+// サーバーが返す progressionName（要約済み）を優先し、古いキャッシュ等で
+// 無い場合はセクションごとの名前から組み立てる。
 function progressionNameOf(s) {
   if (!s || s.roomLocked) return '';
   if (s.progressionName) return s.progressionName;
-  const lists = (s.sections || []).map(sec => sec.chords || []).filter(list => list.length);
-  if (!lists.length) return 'カスタム進行';
-  for (const [name, preset] of Object.entries(PRESETS)) {
-    if (lists.every(list => list.every((chord, i) => chord === preset[i % preset.length])))
-      return name;
-  }
-  return 'カスタム進行';
+  const names = (s.sections || []).map(sec => sectionProgressionNameOf(sec)).filter(Boolean);
+  if (!names.length) return 'カスタム進行';
+  return names.every(n => n === names[0]) ? names[0] : names.join('／');
 }
 // 曲作成フォームの選択状態。スマホ標準のselectは「前へ／次へ」が出て
 // 押しても反応しないように見えるため、ボタンで選ぶ形にしている。
 let newSongMode = 'tsugihagi';
-let newSongPreset = '王道進行';
+// セクションごとの進行選択（既定はスペース版と同じ A=小室／B=切ない／サビ=王道）
+let newSongPresets = [...DEFAULT_SECTION_PRESETS];
 window.selectNewMode = mode => {
   newSongMode = mode;
   document.querySelectorAll('[data-new-mode]').forEach(b => {
@@ -1667,15 +1348,15 @@ window.selectNewMode = mode => {
   const room = document.getElementById('new-room');
   if (room) room.style.display = mode === 'tsugihagi' ? '' : 'none';
 };
-window.selectNewPreset = name => {
-  if (!PRESETS[name]) return;
-  newSongPreset = name;
-  document.querySelectorAll('[data-new-preset]').forEach(b => {
+window.selectNewPreset = (sectionIdx, name) => {
+  if (!PRESETS[name] || !SECTION_NAMES[sectionIdx]) return;
+  newSongPresets[sectionIdx] = name;
+  document.querySelectorAll(`[data-new-preset-section="${sectionIdx}"]`).forEach(b => {
     const on = b.dataset.newPreset === name;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   });
-  const label = $('#new-preset-label');
+  const label = document.getElementById('new-preset-label-' + sectionIdx);
   if (label) label.textContent = `選択中：${name}（${PRESETS[name].join(' ')}）`;
 };
 const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
@@ -1730,10 +1411,11 @@ function renderHome(opts = {}) {
     <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
     <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
-    <div class="row"><span class="small">コード進行（押して選んでね）</span>
-    <span class="choice-group choice-group-preset" role="group" aria-label="コード進行">${Object.entries(PRESETS).map(([name, chords]) => `<button type="button" class="choice-btn${newSongPreset === name ? ' on' : ''}" data-new-preset="${name}" aria-pressed="${newSongPreset === name}" onclick="selectNewPreset('${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${chords.join(' ')}</span></button>`).join('')}</span>
-    <span class="small" id="new-preset-label" role="status">選択中：${newSongPreset}（${PRESETS[newSongPreset].join(' ')}）</span>
-    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節（各セクションに選んだ進行を繰り返し適用）</span></div>
+    <div class="row"><span class="small">コード進行（セクションごとに押して選んでね）</span>
+    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節</span></div>
+    ${SECTION_NAMES.map((secName, idx) => `<div class="row"><span class="small"><strong>${secName}</strong>のコード進行</span>
+    <span class="choice-group choice-group-preset" role="group" aria-label="${secName}のコード進行">${Object.entries(PRESETS).map(([name, chords]) => `<button type="button" class="choice-btn${newSongPresets[idx] === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${newSongPresets[idx] === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${chords.join(' ')}</span></button>`).join('')}</span>
+    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${newSongPresets[idx]}（${PRESETS[newSongPresets[idx]].join(' ')}）</span></div>`).join('')}
     <div class="row"><label class="small"><input id="new-recruiting" type="checkbox" checked>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
     <div id="new-room"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}>
@@ -1832,9 +1514,8 @@ window.createSong = async () => {
   if (creatingSong) return;
   const title = $('#new-title').value.trim();
   if (!title) return showTitleError('曲名を入力してください');
-  const progressionName = newSongPreset;
-  const preset = PRESETS[progressionName];
-  const chords4 = [0,1,2,3].map(i => preset[i % preset.length]);
+  const sectionPresets = SECTION_NAMES.map((_, idx) =>
+    PRESETS[newSongPresets[idx]] ? newSongPresets[idx] : DEFAULT_SECTION_PRESETS[idx]);
   const roomTags = pickedRoomTags('new');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#new-room'); return; }
   const roomPassword = newSongMode === 'tsugihagi' ? $('#new-room-password').value : '';
@@ -1847,10 +1528,13 @@ window.createSong = async () => {
   if (btn) { btn.disabled = true; btn.textContent = '作成中…'; }
   try {
     const s = await api('/api/songs', {
-      title, mode: newSongMode, bpm: Number($('#new-bpm').value), progressionName,
+      title, mode: newSongMode, bpm: Number($('#new-bpm').value),
       recruiting: $('#new-recruiting').checked,
       roomTags, roomNote: $('#new-room-note').value, roomPassword,
-      sections: ['Aメロ','Bメロ','サビ'].map(name => ({ name, bars: 4, chords: chords4 })),
+      sections: SECTION_NAMES.map((name, idx) => ({
+        name, bars: 4, progressionName: sectionPresets[idx],
+        chords: [0,1,2,3].map(i => PRESETS[sectionPresets[idx]][i % PRESETS[sectionPresets[idx]].length]),
+      })),
     });
     // 作成できたことに気づけるよう、作成した曲の詳細画面へ移動して
     // 曲名あたり（画面上部）が見える位置にする（ソロ／つぎはぎ共通）。
@@ -2421,7 +2105,7 @@ function viewTutorial(opts = {}) {
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行は「王道進行」などのプリセットから選べ、選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
     ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
@@ -2769,6 +2453,7 @@ window.openSong = async (id, opts = {}) => {
       <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
     </div>` : ''}
+    <div class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}</div>
     <div class="section-chords">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
     <div class="section-actions">
       ${!sec.assigneeName ? (me
@@ -3126,7 +2811,7 @@ function renderEditor() {
   app.innerHTML = `
   <div class="row editor-head" id="editor-head"><button onclick="openSong('${s.id}', { scrollToHeading: true })">← 戻る</button>
     <h2 style="margin:0">${escHtml(s.title)} ／ ${escHtml(sec.name)}</h2>
-    <span class="small">コード進行：${escHtml(progressionNameOf(s))}</span></div>
+    <span class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}（${sec.chords.map(c => escHtml(c)).join(' ')}）</span></div>
   ${locked ? `<div class="card"><strong>✅ このセクションは完成済みです</strong>
     <p class="small">${s.revealed ? '答え合わせ済みのため編集できません。' : '編集するには「未完成に戻す」を押してください。再生して聞くことはできます。'}</p>
     ${s.revealed ? '' : `<div class="row"><button onclick="undoneFromEditor()">未完成に戻す</button></div>`}
