@@ -442,21 +442,25 @@ input[type="checkbox"]{min-height:auto;width:19px;height:19px;padding:0;border-r
   padding:3px 12px;box-shadow:inset 0 2px 0 #fff,0 3px 0 #d9a066;
   overflow:hidden;background-clip:padding-box;
 }
-/* 作曲画面の小節コードチップ（「1小節目／F」）。専用クラスで角丸を固定し、
-   背景と下側の立体影が四角くはみ出さず、丸い角に沿うようにする。
-   スマホで文字が折り返して形が崩れないよう、2行固定のグリッドに並べる */
+/* 作曲画面の小節コードボタン（「1小節目 F 🔊」）。
+   端末やフォントの違いで丸く潰れたり文字が切れたりしないよう、
+   横長のボタンに1行で収める。角丸は高さに対して大きすぎない14pxに固定し、
+   ブラウザ標準のボタン見た目（appearance）も切って端末差をなくす。
+   列数は小節数に合わせる（--bar-cols、最大4列）。スマホでは2列にして
+   1つあたり十分な横幅を確保する（390px幅で約184px） */
 .bar-chords{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
-  max-width:640px;margin:10px 0;
+  display:grid;grid-template-columns:repeat(var(--bar-cols,4),minmax(0,1fr));gap:8px;
+  max-width:calc(var(--bar-cols,4)*168px);margin:10px 0;
 }
 button.bar-chord-btn{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
-  min-width:0;min-height:60px;padding:7px 8px 9px;
-  border-radius:var(--radius-chip);overflow:hidden;background-clip:padding-box;
-  line-height:1.2;text-align:center;
+  -webkit-appearance:none;appearance:none;
+  display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;
+  min-width:0;min-height:48px;padding:7px 12px 9px;
+  border-radius:14px;overflow:hidden;background-clip:padding-box;
+  line-height:1.2;text-align:center;white-space:nowrap;
 }
-.bar-chord-bar{font-size:12px;font-weight:700;color:#8a6a4a;white-space:nowrap}
-.bar-chord-name{font-size:19px;font-weight:900;white-space:nowrap}
+.bar-chord-bar{flex:0 0 auto;font-size:12px;font-weight:700;color:#8a6a4a;white-space:nowrap}
+.bar-chord-name{flex:0 0 auto;font-size:19px;font-weight:900;white-space:nowrap}
 .bar-chord-name .bar-chord-sound{font-size:13px;vertical-align:2px}
 .legend i{overflow:hidden;background-clip:padding-box}
 .grid-wrap{
@@ -468,6 +472,11 @@ table.seq td.cell.note{box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -3
 /* 選択・再生中の枠は outline だと環境によって四角く見えるため、
    角丸に沿う box-shadow のリングで付ける */
 table.seq td.cell.playing{box-shadow:0 0 0 3px var(--orange-dark),0 0 12px rgba(244,123,76,.75),inset 0 2px 0 rgba(255,255,255,.55)}
+/* スマホのタッチ操作：長押しの吹き出し・文字選択を出さない。
+   指を置いた直後（タップかスクロールか未確定）のマスは枠で示し、
+   離す／長押しが確定するまで音符自体は変えない */
+table.seq td.cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+table.seq td.cell.pending{box-shadow:0 0 0 3px var(--orange-dark),inset 0 0 0 2px rgba(255,255,255,.75)}
 .timbre-btn.on{box-shadow:0 0 0 3px var(--ink),inset 0 3px 7px rgba(146,94,0,.25),0 2px 0 #b97d10,0 4px 8px rgba(146,94,0,.18)}
 /* 選択中のボタンは、無効化・処理中と重なっても透けさせない。
    タブ／モード・絞り込み／トラック／音名／音色／ドラムキットなど、
@@ -484,6 +493,11 @@ nav button.on,button.primary.on{color:#fff;-webkit-text-fill-color:#fff}
 .timbre-btn[data-kit-btn="electronic"].on,.timbre-btn[data-kit-btn="taiko"].on{
   color:#fff;-webkit-text-fill-color:#fff;
 }
+/* 下書き復元のお知らせと保存状態。作曲中に落としても消えないよう、
+   編集のたびにこの端末へ下書きを自動保存し、開き直したら復元して知らせる */
+.draft-banner{margin:8px 0;padding:10px 14px}
+.draft-banner p{margin:4px 0}
+#save-msg{font-weight:700;white-space:nowrap}
 .editor-help{margin:8px 0}
 .editor-help summary{font-size:13px;font-weight:700;color:#7a5c42;cursor:pointer}
 .editor-help p{margin:6px 0}
@@ -514,8 +528,10 @@ footer{
   button.copy-share{min-height:50px;padding-inline:16px}
   .card .row>button,.card .row>a.x-share{min-height:50px}
   .like-count{min-height:50px;padding-inline:16px}
-  .bar-chords{gap:6px}
-  button.bar-chord-btn{min-height:58px;padding:6px 3px 8px}
+  /* 小節コードはスマホでは2列の横長ボタンにする（4小節なら2行）。
+     4列だと1つが狭くなり、端末や文字サイズによって丸く崩れて文字が切れるため */
+  .bar-chords{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:none}
+  button.bar-chord-btn{min-height:46px;padding:6px 10px 8px}
   .bar-chord-name{font-size:18px}
   input,select,textarea{max-width:100%}
   footer{margin-inline:10px}
@@ -539,9 +555,10 @@ footer{
   .editor-head button{min-height:36px;padding:4px 12px;font-size:13px;flex:0 0 auto}
   .editor-head h2{font-size:16px;padding:5px 12px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bar-chords{gap:5px;margin:4px 0}
-  button.bar-chord-btn{min-height:44px;padding:4px 2px 5px}
-  .bar-chord-bar{font-size:10px}
-  .bar-chord-name{font-size:16px}
+  button.bar-chord-btn{min-height:44px;padding:5px 10px 7px;gap:7px}
+  .bar-chord-bar{font-size:11px}
+  .bar-chord-name{font-size:17px}
+  .bar-chord-name .bar-chord-sound{font-size:12px}
   .editor-tabs,.timbre-row,.editor-playback,.editor-actions{
     gap:5px;margin:4px 0;flex-wrap:nowrap;overflow-x:auto;
     padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
@@ -549,12 +566,23 @@ footer{
   .editor-playback::-webkit-scrollbar,.editor-actions::-webkit-scrollbar{display:none}
   .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
     min-height:38px;padding:5px 11px;font-size:13px;flex:0 0 auto;white-space:nowrap}
-  .editor-tabs .small,.timbre-row .small,.editor-playback .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
+  .editor-tabs .small,.timbre-row .small,.editor-playback .small,.editor-actions .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
   .editor-playback label{display:inline-flex;align-items:center;gap:4px}
   .drum-legend{gap:4px 8px;margin:4px 0;font-size:11px;line-height:1.45}
   /* マスは指で押しやすい大きさ（34px四方）にする。横はスクロール前提で、
      音名ラベルは左に固定されたままなので、どの行かは見失わない */
-  .grid-wrap{padding:4px;max-height:66dvh;border-radius:18px;overscroll-behavior:contain}
+  .grid-wrap{padding:4px;max-height:74dvh;border-radius:18px;overscroll-behavior:contain}
+  /* 作曲画面ではヘッダーをタイトルだけの細いバーに畳む。
+     ナビ6ボタン・表示名・通知等が画面上半分を占めてグリッドが数行しか
+     見えなくなるのを防ぐ。戻る操作は作曲画面内の「← 戻る」がある。
+     作曲画面を離れると通常のヘッダーに戻る */
+  body.editor-view header{padding:4px 10px;gap:0}
+  body.editor-view h1{font-size:15px;line-height:1.3}
+  body.editor-view nav,body.editor-view #auth-area{display:none}
+  body.editor-view main{padding-top:4px}
+  body.editor-view footer{display:none}
+  /* コード進行の補足文は小節コードチップで分かるので、スマホ作曲画面では畳む */
+  .editor-head .small{display:none}
   table.seq{border-spacing:3px}
   table.seq td.cell{width:34px;min-width:34px;height:34px}
   table.seq td.lbl{width:52px;min-width:52px;max-width:52px;height:34px;padding:0 5px;font-size:11px;line-height:34px}
@@ -614,6 +642,11 @@ function setActiveNav(view) {
 }
 // 今どの画面か（裏側で再取得したとき、別の画面へ移っていたら再描画しないため）
 let currentView = 'home';
+// スマホ作曲画面ではヘッダーを畳んでグリッドを広げる（CSSの body.editor-view）。
+// 画面遷移のたびに作曲画面かどうかを body のクラスへ反映する
+new MutationObserver(() => {
+  document.body.classList.toggle('editor-view', !!document.querySelector('#editor-head'));
+}).observe(document.querySelector('#app'), { childList: true });
 // 最後に押されたボタン。通信を待つ操作では、そのボタンをその場で処理中表示にする
 let lastPressedButton = null;
 document.addEventListener('pointerdown', e => {
@@ -1241,7 +1274,16 @@ async function loadHiddenUsers() {
   updateHiddenCount();
 }
 function hideUserButtonHtml(userId, name, hidden, context) {
-  if (!me || !userId || (me.id && userId === me.id)) return '';
+  if (!me) return '';
+  // 自分自身は非表示にできない。ボタンは出さず、理由だけ小さく出す
+  if (me.id && userId === me.id)
+    return (context === 'section' || context === 'song')
+      ? '<span class="small" role="note">自分自身は非表示にできません</span>' : '';
+  // 旧・匿名方式の担当者・作成者はアカウントに紐付かないため非表示の対象にできない。
+  // 押してもリストに載らないボタンを出さず、理由を表示する
+  if (!userId)
+    return (context === 'section' || context === 'song')
+      ? '<span class="small" role="note">アカウント未登録のため非表示にできません</span>' : '';
   // サーバー側のフラグが古くても、手元の非表示リストで判定して
   // 「この人を非表示」を何度も押せる状態にしない。
   const alreadyHidden = hidden || isUserHidden(userId);
@@ -1282,6 +1324,14 @@ window.hideUser = async (userId, name, context, btn) => {
   try {
     const r = await api('/api/hidden-users', { userId });
     hiddenUsers = r.hiddenUsers || []; updateHiddenCount();
+    // 応答に相手が含まれていなければ、サーバーから取り直して反映を確認する。
+    // それでも載っていなければ、成功したように見せず理由を出す
+    if (!isUserHidden(userId)) await loadHiddenUsers();
+    if (!isUserHidden(userId)) {
+      done();
+      alert('非表示にできませんでした。もう一度試してください。');
+      return;
+    }
     await refreshAfterHiddenChange(context, 'hide');
   } catch(e) { done(); alert(e.message); }
 };
@@ -1294,9 +1344,12 @@ window.unhideUser = async (userId, name, context, btn) => {
     await refreshAfterHiddenChange(context, 'unhide');
   } catch(e) { done(); alert(e.message); }
 };
-function viewHiddenUsers(opts = {}) {
+async function viewHiddenUsers(opts = {}) {
   stopPlay(); currentView = 'hidden'; setActiveNav(null);
   if (!me) return viewAuth('login');
+  // 開くたびにサーバーから取り直す（別画面・別端末で非表示にした分も載るように）
+  await loadHiddenUsers();
+  if (currentView !== 'hidden') return;
   app.innerHTML = `<h2 id="hidden-heading">🙈 非表示中の人</h2>
   <p class="small">非表示は、あなたの画面の募集中一覧などでその人の募集が見えにくくなるだけの設定です。ギャラリーとランキングは全員共通で表示されます。相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。自分が作成者・担当参加者の曲は、作業に必要なのでそのまま表示されます。荒らしなどの問題は、曲の「通報」ボタンから知らせてください。</p>
   ${hiddenUsers.length ? hiddenUsers.map(u => `<div class="card">
@@ -2212,7 +2265,7 @@ function viewTutorial(opts = {}) {
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
     ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
-    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。スマホではグリッドをスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
     ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると、部屋主と担当参加者が「答え合わせ」ボタンで曲を通して聞けます。途中で答え合わせできるのは部屋主だけです（パスワードで入っただけの人は答え合わせできません）。完成の取り消しと答え合わせがほぼ同時に起きた場合は、先に成立した方だけが反映されます。取り消しが先なら答え合わせはできず、答え合わせが先なら完成を取り消して編集することはできません。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
     ['ギャラリーに公開しよう', '全部のセクションが完成して答え合わせが終わった曲は、作成者がギャラリーに公開できます（途中答え合わせだけでは公開できません）。人が集まらなかったつぎはぎ部屋は、他の参加者がいなければ曲詳細からソロモードに変えて、自分で全部完成させることもできます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。公開した曲は、曲詳細やギャラリーカードの「Xで宣伝する」から、曲名・作成者・曲へのリンク入りの投稿画面を開けます（自動投稿はせず、内容を確認して自分で投稿します）。隣の「文面とリンクをコピー」で同じ文面とリンクをコピーして、他のSNSなどにも貼れます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
@@ -2380,7 +2433,7 @@ window.adminAct = async (songId, action) => {
   const done = markBusy(lastPressedButton, '処理中…');
   try {
     const r = await api(`/api/admin/songs/${songId}/${action}`, {});
-    if (action === 'delete') removeSongLocal(songId); else upsertSong(r);
+    if (action === 'delete') { removeSongLocal(songId); removeSongDrafts(songId); } else upsertSong(r);
     viewAdmin({ preserveScroll: true });
   }
   catch(e) { done(); alert(e.message); }
@@ -2553,7 +2606,7 @@ window.openSong = async (id, opts = {}) => {
   ${reorderBlockedReason ? `<p class="small" role="note">${reorderBlockedReason}</p>` : ''}
   ${s.sections.map((sec, idx) => `<div class="card section-card" data-section-card="${sec.id}">
     <div class="section-head"><strong class="section-title">${idx + 1}. ${escHtml(sec.name)}</strong>
-    <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec, s.revealed)) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
+    <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec, s.revealed)) + (sec.done ? ' ✅完成' : ' ✏️作成中') + (hasDraftFor(s, sec) ? '・📝下書きあり' : '') : '未担当'}</span></div>
     ${canReorderSections ? `<div class="section-move">
       <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
@@ -2570,7 +2623,7 @@ window.openSong = async (id, opts = {}) => {
           ? `<button onclick="leaveRoom('${s.id}','song')">この部屋から抜ける</button>`
           : `<button onclick="releaseSec('${s.id}','${sec.id}')">担当から外れる</button>`}`}` : ''}
       ${s.revealed && sec.notes ? `<button onclick="playOneSection('${s.id}','${sec.id}')">▶ このセクションだけ聞く</button>` : ''}
-      ${sec.assigneeName && !sec.mine ? hideUserButtonHtml(sec.assigneeUserId, sec.assigneeName, sec.assigneeHidden, 'section') : ''}
+      ${sec.assigneeName ? hideUserButtonHtml(sec.assigneeUserId, sec.assigneeName, sec.assigneeHidden, 'section') : ''}
     </div></div>`).join('')}
   <div class="card" id="song-actions"><div class="row">
     ${!s.revealed && s.isParticipant ? `<button class="primary" id="reveal-btn" ${canReveal ? '' : 'disabled'} aria-describedby="reveal-error" onclick="reveal('${s.id}')">🎉 答え合わせ${canRevealEarly ? '（途中でも）' : ''}</button>
@@ -2683,7 +2736,7 @@ window.saveBpm = async sid => {
     showError(e.message || 'テンポを変更できませんでした。もう一度お試しください。');
   }
 };
-window.releaseSec = (sid, secid) => { if (confirm('担当から外れると、打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => openSong(sid, { focusSectionId: secid })); };
+window.releaseSec = (sid, secid) => { if (confirm('担当から外れると、打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => { removeDraft(sid, secid); openSong(sid, { focusSectionId: secid }); }); };
 // 参加している部屋から抜ける（担当から外れる）。確認で音符が消えることと
 // 参加枠が空くことを伝え、抜けたあとは次に参加できる画面へ移動する。
 // 権限（担当している本人だけ・答え合わせ後は不可）はサーバー側でも検証する。
@@ -2698,8 +2751,10 @@ window.leaveRoom = async (sid, source) => {
   const done = markBusy(lastPressedButton, '抜けています…');
   try {
     let updated = null;
-    for (const sec of mine)
+    for (const sec of mine) {
       updated = await api(`/api/songs/${sid}/release`, { sectionId: sec.id });
+      removeDraft(sid, sec.id); // 抜けたら音符も下書きも消える
+    }
     if (updated) {
       upsertSong(updated);
       // 募集中キャッシュにも抜けた後の状態を即反映する。募集対象で
@@ -2745,6 +2800,7 @@ window.reveal = async sid => {
     if (!updated || !updated.revealed)
       throw new Error('答え合わせの結果を確認できませんでした。もう一度お試しください。');
     upsertSong(updated);
+    removeSongDrafts(sid);
     recruitingLoadedAt = 0;
     await openSong(sid, { scrollToHeading: true });
   } catch(e) {
@@ -2827,6 +2883,7 @@ window.convertToSolo = sid => {
 };
 // 削除後は、開いていた一覧（ホーム／募集中／ギャラリー）の先頭へ戻る
 window.deleteSong = sid => { if (confirm('この曲を削除しますか？')) act(`/api/songs/${sid}/delete`, {}, () => {
+  removeSongDrafts(sid);
   if (songListReturn === 'gallery') viewGallery();
   else if (songListReturn === 'recruiting') viewRecruiting();
   else viewHome();
@@ -2868,14 +2925,229 @@ const DRUM_COLORS = { kick:'#ff9e7d', snare:'#6bb8ff', hat:'#ffd166', tomHi:'#7e
 // 音符の音色。旧データ（音色なし）は従来どおり：メロディはセクションの音色、ベースは「やわらか」
 const canonTimbre = t => t === 'woodbass' ? 'wood' : t; // 別名データもウッドベースとして扱う
 const noteTimbre = (tab, n, notes) => canonTimbre(n.timbre || (tab === 'bass' ? 'sine' : (notes.timbre || 'piano')));
-let ed = null; // {song, sec, notes, tab, timbres:{melody,bass}, undo, redo}
+let ed = null; // {song, sec, notes, tab, timbres:{melody,bass}, undo, redo, baseNotes, saveStatus, ...}
 const curTimbre = () => ed.timbres[ed.tab] || 'piano';
+
+// ---------- 下書きの自動保存（作曲中にアプリを落としても消えないように） ----------
+// 編集のたびに、この端末の localStorage へ下書きを自動保存する（サーバーへは
+// 「保存する」を押すまで送らない）。開き直したときに、担当者本人・未完成・
+// 答え合わせ前であることを再確認できた場合だけ下書きを復元し、知らせる。
+// 他人のセクション・完成済み・答え合わせ済みには下書きを適用しない。
+// 下書きはアカウントごとに分け、同じ端末で別の人がログインしても復元されない。
+// サーバー側の保存権限（担当者のみ・完成／答え合わせ後は拒否）は従来どおりで、
+// 下書きがあってもそれを迂回することはできない。
+const DRAFT_PREFIX = 'tsugi-draft-v1:';
+const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60e3; // 30日たった下書きは破棄する
+const cloneNotes = notes => JSON.parse(JSON.stringify(notes));
+// 下書き・保存済み音符を、サーバー側の検証（sanitizeNotes）と同じ範囲にそろえる。
+// 壊れた下書きや範囲外の音符でエディタが壊れないようにするため。
+function normalizeNotes(raw, bars) {
+  const maxStep = Math.max(1, (bars || 4) * 8);
+  const timbreValues = new Set(TIMBRES.map(([v]) => v));
+  const kitValues = new Set(DRUM_KITS.map(([v]) => v));
+  const pitched = list => {
+    const byCell = new Map();
+    (Array.isArray(list) ? list : []).slice(0, 4000).forEach(n => {
+      if (!n || !Number.isFinite(n.step) || !Number.isFinite(n.pitch)) return;
+      const note = {
+        step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))),
+        pitch: Math.min(127, Math.max(0, Math.floor(n.pitch))),
+        len: Math.min(32, Math.max(1, Math.floor(n.len) || 1)),
+      };
+      const t = canonTimbre(n.timbre);
+      if (timbreValues.has(t)) note.timbre = t;
+      if (Number.isFinite(n.vol)) note.vol = Math.min(0.5, Math.max(0, n.vol));
+      byCell.set(note.step + ':' + note.pitch, note);
+    });
+    return [...byCell.values()];
+  };
+  const drums = (() => {
+    const byCell = new Map();
+    (Array.isArray(raw && raw.drums) ? raw.drums : []).slice(0, 4000).forEach(n => {
+      if (!n || !Number.isFinite(n.step) || !DRUM_LABELS[n.type]) return;
+      const d = { step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))), type: n.type };
+      if (kitValues.has(n.kit)) d.kit = n.kit;
+      byCell.set(d.step + ':' + d.type, d);
+    });
+    return [...byCell.values()];
+  })();
+  const timbre = canonTimbre(raw && raw.timbre);
+  return {
+    melody: pitched(raw && raw.melody),
+    bass: pitched(raw && raw.bass),
+    drums,
+    timbre: timbreValues.has(timbre) ? timbre : 'piano',
+  };
+}
+// 音符の並び順に左右されず「同じ内容か」を比べるための文字列
+function canonicalNotesStr(notes) {
+  const pitched = list => [...(list || [])]
+    .sort((a, b) => a.step - b.step || a.pitch - b.pitch)
+    .map(n => [n.step, n.pitch, n.len || 1, canonTimbre(n.timbre || ''), n.vol ?? null]);
+  const drums = [...(notes.drums || [])]
+    .sort((a, b) => a.step - b.step || String(a.type).localeCompare(String(b.type)))
+    .map(n => [n.step, n.type, n.kit || 'standard']);
+  return JSON.stringify({ melody: pitched(notes.melody), bass: pitched(notes.bass),
+    drums, timbre: canonTimbre(notes.timbre || 'piano') });
+}
+const draftKey = (sid, secid) => me ? DRAFT_PREFIX + me.id + ':' + sid + ':' + secid : null;
+function removeDraft(sid, secid) {
+  const key = draftKey(sid, secid);
+  if (key) { try { localStorage.removeItem(key); } catch(e) {} }
+}
+function removeSongDrafts(sid) {
+  if (!me) return;
+  const prefix = DRAFT_PREFIX + me.id + ':' + sid + ':';
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith(prefix))
+      .forEach(k => localStorage.removeItem(k));
+  } catch(e) {}
+}
+// 期限切れ・壊れた下書きを掃除する（他のアカウントの下書きも期限切れだけ消す）
+function pruneDrafts() {
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith(DRAFT_PREFIX)).forEach(k => {
+      let savedAt = 0;
+      try { savedAt = JSON.parse(localStorage.getItem(k)).savedAt || 0; } catch(e) {}
+      if (!savedAt || Date.now() - savedAt > DRAFT_MAX_AGE_MS) localStorage.removeItem(k);
+    });
+  } catch(e) {}
+}
+// 自分のアカウントの下書きだけを読む。内容が壊れている・期限切れ・
+// 曲／セクションが合わない場合は破棄して null を返す。
+function readDraft(sid, secid, bars) {
+  const key = draftKey(sid, secid);
+  if (!key) return null;
+  let raw = null;
+  try { raw = localStorage.getItem(key); } catch(e) { return null; }
+  if (!raw) return null;
+  let draft = null;
+  try { draft = JSON.parse(raw); } catch(e) {}
+  const valid = draft && draft.v === 1 && draft.userId === me.id
+    && draft.songId === sid && draft.sectionId === secid
+    && Number.isFinite(draft.savedAt)
+    && Date.now() - draft.savedAt <= DRAFT_MAX_AGE_MS
+    && draft.savedAt - Date.now() <= 24 * 60 * 60e3
+    && draft.notes && typeof draft.notes === 'object';
+  if (!valid) { removeDraft(sid, secid); return null; }
+  return { ...draft, notes: normalizeNotes(draft.notes, bars) };
+}
+// 曲詳細で「下書きあり」を出すための判定（担当者本人・未完成・答え合わせ前だけ）
+function hasDraftFor(s, sec) {
+  if (!me || !sec.mine || sec.done || s.revealed) return false;
+  const draft = readDraft(s.id, sec.id, sec.bars);
+  if (!draft) return false;
+  const serverNotes = normalizeNotes(sec.notes || {}, sec.bars);
+  return canonicalNotesStr(draft.notes) !== canonicalNotesStr(serverNotes);
+}
+const draftTimeLabel = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+// 下書きを保存してよい状態か（担当者本人で、完成・答え合わせのロックがかかっていない）
+const canDraftSave = () => !!(ed && me && ed.sec.mine && !ed.sec.done && !ed.song.revealed);
+function updateSaveMsg() {
+  const msg = $('#save-msg');
+  if (msg && ed) msg.textContent = ed.saveStatus || '';
+}
+function setSaveStatus(text) { if (ed) { ed.saveStatus = text; updateSaveMsg(); } }
+let draftTimer = null;
+function writeDraft() {
+  if (!canDraftSave()) return;
+  // 保存済みと同じ内容に戻ったら、下書きは不要なので消す
+  if (canonicalNotesStr(ed.notes) === ed.baseNotesStr) {
+    removeDraft(ed.song.id, ed.sec.id);
+    ed.draftRestored = false;
+    setSaveStatus('保存済み ✅');
+    return;
+  }
+  const key = draftKey(ed.song.id, ed.sec.id);
+  const savedAt = Date.now();
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      v: 1, userId: me.id, songId: ed.song.id, sectionId: ed.sec.id,
+      savedAt, base: ed.baseNotesStr, notes: ed.notes,
+      tab: ed.tab, timbres: ed.timbres, drumKit: ed.drumKit,
+    }));
+    ed.draftSavedAt = savedAt;
+    setSaveStatus(`下書きを自動保存しました ${draftTimeLabel(savedAt)}（「保存する」で確定）`);
+  } catch(e) {
+    // 端末の空き容量不足・プライベートモード等では黙って失敗させない
+    setSaveStatus('⚠️ 下書きを自動保存できませんでした。「保存する」を押してください');
+  }
+}
+// 編集のたびに呼ぶ。連続で塗っている間は書き込みを間引き（最大約0.4秒遅れ）、
+// ストローク終了・画面を離れる・アプリを落とす直前には flushDraft で即書く。
+function scheduleDraftSave() {
+  if (!canDraftSave()) return;
+  setSaveStatus('未保存の変更があります…');
+  if (draftTimer) return;
+  draftTimer = setTimeout(() => { draftTimer = null; writeDraft(); }, 400);
+}
+function flushDraft() {
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+  writeDraft();
+}
+// アプリを落とす・画面を切り替える直前にも下書きを書き切る
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushDraft();
+});
+window.addEventListener('pagehide', flushDraft);
+// 復元した下書きを破棄して、保存済みの内容に戻す（元に戻すで下書きにも戻れる）
+window.discardDraft = () => {
+  if (!canDraftSave()) return;
+  ed.undo.push(JSON.stringify(ed.notes));
+  if (ed.undo.length > 50) ed.undo.shift();
+  ed.redo = [];
+  ed.notes = cloneNotes(ed.baseNotes);
+  ed.draftRestored = false;
+  removeDraft(ed.song.id, ed.sec.id);
+  setSaveStatus('保存済み ✅');
+  renderEditor();
+};
+window.dismissDraftBanner = () => { if (ed) { ed.draftRestored = false; renderEditor(); } };
+
 window.openEditor = (sid, secid) => {
   stopPlay(); currentView = 'editor';
   const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
-  const notes = sec.notes ? JSON.parse(JSON.stringify(sec.notes)) : { melody: [], bass: [], drums: [], timbre: 'piano' };
-  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [], drumKit: 'standard',
-         timbres: { melody: canonTimbre(notes.timbre || 'piano'), bass: 'sine' } };
+  pruneDrafts();
+  const baseNotes = normalizeNotes(sec.notes || {}, sec.bars);
+  let notes = cloneNotes(baseNotes);
+  let tab = 'melody', drumKit = 'standard';
+  let timbres = { melody: canonTimbre(notes.timbre || 'piano'), bass: 'sine' };
+  let undo = [], saveStatus = '', draftRestored = false, draftSavedAt = null;
+  let draftConflict = false, lockedDraft = false;
+  // 下書きの復元は、担当者本人でロックがかかっていないときだけ。
+  // 完成済みなら適用せず保持し（未完成に戻せば復元できる）、
+  // 答え合わせ済みなら二度と適用できないので下書きを破棄する。
+  if (me && sec.mine) {
+    const draft = readDraft(sid, secid, sec.bars);
+    if (draft) {
+      if (canonicalNotesStr(draft.notes) === canonicalNotesStr(baseNotes)) {
+        removeDraft(sid, secid); // 保存済みと同じ下書きは整理する
+      } else if (s.revealed) {
+        removeDraft(sid, secid);
+      } else if (sec.done) {
+        lockedDraft = true;
+      } else {
+        notes = draft.notes;
+        undo = [JSON.stringify(baseNotes)]; // 「元に戻す」で保存済みに戻れる
+        if (['melody', 'bass', 'drums'].includes(draft.tab)) tab = draft.tab;
+        if (DRUM_KITS.some(([v]) => v === draft.drumKit)) drumKit = draft.drumKit;
+        if (draft.timbres && typeof draft.timbres === 'object') {
+          const valid = v => TIMBRES.some(([t]) => t === canonTimbre(v)) ? canonTimbre(v) : null;
+          timbres = { melody: valid(draft.timbres.melody) || timbres.melody,
+                      bass: valid(draft.timbres.bass) || timbres.bass };
+        }
+        draftRestored = true;
+        draftSavedAt = draft.savedAt;
+        // 下書きを作ったあとに別の端末等で保存されていたら、その旨を知らせる
+        draftConflict = !!draft.base && draft.base !== canonicalNotesStr(baseNotes);
+        saveStatus = '下書きを復元しました（未保存）';
+      }
+    }
+    if (!saveStatus && !sec.done && !s.revealed) saveStatus = '保存済み ✅';
+  }
+  ed = { song: s, sec, notes, tab, undo, redo: [], drumKit, timbres,
+         baseNotes, baseNotesStr: canonicalNotesStr(baseNotes),
+         saveStatus, draftRestored, draftSavedAt, draftConflict, lockedDraft };
   renderEditor();
   scrollToOptimal('#editor-head');
 };
@@ -2919,9 +3191,16 @@ function renderEditor() {
     <span class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}（${sec.chords.map(c => escHtml(c)).join(' ')}）</span></div>
   ${locked ? `<div class="card"><strong>✅ このセクションは完成済みです</strong>
     <p class="small">${s.revealed ? '答え合わせ済みのため編集できません。' : '編集するには「未完成に戻す」を押してください。再生して聞くことはできます。'}</p>
+    ${ed.lockedDraft && !s.revealed ? '<p class="small">📝 この端末に未保存の下書きがありますが、完成済みのため適用していません。「未完成に戻す」を押すと下書きが復元されます。</p>' : ''}
     ${s.revealed ? '' : `<div class="row"><button onclick="undoneFromEditor()">未完成に戻す</button></div>`}
   </div>` : ''}
-  <div class="bar-chords">${sec.chords.map((c, i) => `<button class="bar-chord-btn" onclick="previewChord('${c}')" aria-label="${i+1}小節目 ${c} のコードを聞く"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
+  ${ed.draftRestored && !locked ? `<div class="card draft-banner" role="status">
+    <strong>📝 下書きを復元しました</strong>
+    <p class="small">前回この端末で編集した未保存の内容（${ed.draftSavedAt ? draftTimeLabel(ed.draftSavedAt) + 'に自動保存' : '自動保存'}）を復元しています。まだ確定していないので、よければ「保存する」を押してください。${ed.draftConflict ? 'なお、下書きを作ったあとに保存済みの内容が変わっています（別の端末で保存したなど）。このまま保存すると、下書きの内容で上書きされます。' : ''}</p>
+    <div class="row"><button onclick="discardDraft()">下書きを破棄して保存済みに戻す</button>
+    <button onclick="dismissDraftBanner()">このまま編集する</button></div>
+  </div>` : ''}
+  <div class="bar-chords" style="--bar-cols:${Math.min(sec.chords.length, 4)}">${sec.chords.map((c, i) => `<button class="bar-chord-btn" onclick="previewChord('${c}')" aria-label="${i+1}小節目 ${c} のコードを聞く"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
   <div class="row editor-tabs">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
       `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
@@ -2954,11 +3233,11 @@ function renderEditor() {
     ${tab === 'drums' ? `<button ${locked ? 'disabled' : ''} onclick="drumPattern()">ドラム基本パターン</button>` : ''}
     <button ${locked ? 'disabled' : ''} onclick="clearTab()">このパートを消す</button>
     <button class="primary" ${locked ? 'disabled' : ''} onclick="saveEditor()">保存する</button>
+    <span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span>
     ${locked ? '' : '<button class="primary" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
-    <span class="small" id="save-msg"></span>
   </div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
-  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップ／ドラッグで、選んだ音色の音符を置けます。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p></details>`;
+  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。スマホでグリッドをスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
   const helpBox = $('#editor-help');
   if (helpBox && window.innerWidth > 640) helpBox.open = true;
@@ -2969,8 +3248,19 @@ function renderEditor() {
   const sharpsBox = $('#sharps');
   if (sharpsBox) sharpsBox.onchange = e => { localStorage.setItem('tsugi-sharps', e.target.checked ? 'on' : 'off'); renderEditor(); };
   $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
-  // セル操作（ドラッグ対応）
-  let painting = null;
+  // セル操作（ドラッグ対応＋スマホのスワイプ誤配置防止）
+  // マウス／ペン：押した瞬間に置き、そのままなぞって塗れる（従来どおり）。
+  // タッチ：押しただけでは確定しない。
+  //   ・その場で離す → タップとして1マスだけ置く／消す／塗り替える
+  //   ・すぐ動かす、またはブラウザがスクロールを始める（pointercancel）
+  //     → 音符も「元に戻す」履歴も触らず、そのままスクロールさせる
+  //   ・少し長押しする → 塗りモードに入り、離すまでなぞって連続で塗れる
+  //     （その間はスクロールを止める。途中でブラウザに取られたら塗りかけを取り消す）
+  let painting = null;    // 'add' | 'erase' | 'paint'（確定した塗りストローク中）
+  let touchStroke = null; // タッチの未確定／塗り中ジェスチャ
+  let strokeRedo = null;  // ストローク開始前の redo（取り消し時に戻す）
+  const TOUCH_SLOP = 10;     // これ以上動いたらスクロール扱い（px）
+  const TOUCH_HOLD_MS = 300; // 長押しで塗りモードに入るまでの時間
   const setCellTimbre = (td, t, kit) => {
     [...td.classList].filter(c => c.startsWith('t-') || c.startsWith('k-')).forEach(c => td.classList.remove(c));
     if (t) { td.classList.add('note', 't-' + t); if (kit && kit !== 'standard') td.classList.add('k-' + kit); }
@@ -2983,59 +3273,181 @@ function renderEditor() {
       const step = Number(td.dataset.step), key = tab === 'drums' ? td.dataset.key : Number(td.dataset.key);
       const list = tab === 'drums' ? notes.drums : notes[tab];
       const idx = list.findIndex(n => n.step === step && (tab === 'drums' ? n.type === key : n.pitch === key));
+      let changed = false;
       if (painting === 'erase') {
-        if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); }
+        if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); changed = true; }
       } else if (tab === 'drums') {
-        if (idx < 0) { list.push({ step, type: key, kit: ed.drumKit }); setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); }
+        if (idx < 0) { list.push({ step, type: key, kit: ed.drumKit }); setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); changed = true; }
         else if ((list[idx].kit || 'standard') !== ed.drumKit) {
-          list[idx].kit = ed.drumKit; setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit);
+          list[idx].kit = ed.drumKit; setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); changed = true;
         }
       } else if (idx < 0) {
         list.push({ step, pitch: key, len: 1, timbre: curTimbre() });
         setCellTimbre(td, curTimbre());
         audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+        changed = true;
       } else if (noteTimbre(tab, list[idx], notes) !== curTimbre()) {
         // 既にある音符を、選んだ音色に塗り替える
         list[idx].timbre = curTimbre();
         setCellTimbre(td, curTimbre());
         audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+        changed = true;
       }
     const nc = $('#note-count');
     if (nc) nc.textContent = `音符 ${notes.melody.length + notes.bass.length + notes.drums.length}個`;
+    // 確定した編集だけ下書きへ自動保存する（未確定のタッチ・スワイプではここに来ない）
+    if (changed) scheduleDraftSave();
   };
   const seqTable = app.querySelector('table.seq');
+  // 塗りストローク開始：履歴はここで初めて積む（未確定のタッチでは積まない）。
+  // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
+  const beginStroke = td => {
+    strokeRedo = ed.redo;
+    edSnapshot();
+    painting = !td.classList.contains('note') ? 'add'
+      : tab === 'drums' ? ((td.dataset.kit || 'standard') === ed.drumKit ? 'erase' : 'paint')
+      : td.dataset.timbre === curTimbre() ? 'erase' : 'paint';
+    applyTo(td);
+  };
+  const endStroke = () => { painting = null; touchStroke = null; strokeRedo = null; flushDraft(); };
+  // 未確定タッチの取り消し（音符・履歴には何もしていないので枠を消すだけ）
+  const cancelTouchPending = () => {
+    if (!touchStroke) return;
+    clearTimeout(touchStroke.timer);
+    touchStroke.td.classList.remove('pending');
+    touchStroke = null;
+  };
+  // 塗りモード中にブラウザへジェスチャを取られた（スクロール等）ら、
+  // 塗りかけを丸ごと取り消してストローク前の状態に戻す
+  const rollbackStroke = () => {
+    const redo = strokeRedo;
+    endStroke();
+    if (ed.undo.length) ed.notes = JSON.parse(ed.undo.pop());
+    if (redo) ed.redo = redo;
+    renderEditor(); // グリッドのスクロール位置は renderEditor が保つ
+    flushDraft(); // 取り消した結果も下書きに反映する（保存済みに戻れば下書きは消える）
+  };
+  // 長押しタイマー。指が少しでも動いたら数え直し、ゆっくりした
+  // スクロールの始まりを長押しと間違えないようにする
+  const armHoldTimer = stroke => {
+    clearTimeout(stroke.timer);
+    stroke.timer = setTimeout(() => {
+      if (touchStroke !== stroke || painting || stroke.td.isConnected === false) return;
+      stroke.td.classList.remove('pending');
+      beginStroke(stroke.td); // ここで初めて音符が確定する
+      try { if (navigator.vibrate) navigator.vibrate(10); } catch(err) {}
+    }, TOUCH_HOLD_MS);
+  };
+  // 指の位置のマスを塗る（タッチは暗黙キャプチャで pointerover が
+  // 隣のマスに来ないため、座標から引く。速い動きでマスを飛ばさないよう刻む）
+  const paintAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const td = el && el.closest ? el.closest('td.cell') : null;
+    if (td && seqTable.contains(td)) applyTo(td);
+  };
+  const paintAlong = (x0, y0, x1, y1) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8));
+    for (let i = 1; i <= steps; i++)
+      paintAt(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+  };
   if (seqTable) {
     seqTable.addEventListener('pointerdown', e => {
       const td = e.target.closest('td.cell');
       if (!td || locked) return; // 完成済みは読み取り専用（タップしても音符は変わらない）
+      if (e.pointerType === 'touch') {
+        if (touchStroke || painting) {
+          // 2本目の指（ピンチ等）：未確定タップは取り消し、塗り中ならそこで確定して終わる
+          if (touchStroke && !painting) cancelTouchPending();
+          else endStroke();
+          return;
+        }
+        // まだ確定しない。preventDefault もしないので、スワイプすれば
+        // そのままスクロールでき、音符は置かれない
+        touchStroke = { id: e.pointerId, td, x: e.clientX, y: e.clientY,
+                        anchorX: e.clientX, anchorY: e.clientY,
+                        lastX: e.clientX, lastY: e.clientY, timer: null };
+        td.classList.add('pending');
+        armHoldTimer(touchStroke);
+        return;
+      }
+      if (touchStroke) return; // タッチ操作中にマウス等が割り込んだら無視
       e.preventDefault();
-      // タッチの暗黙キャプチャを外し、ドラッグで隣のマスにも塗れるようにする
+      // 暗黙キャプチャを外し、ドラッグで隣のマスにも塗れるようにする
       try { td.releasePointerCapture(e.pointerId); } catch(err) {}
-      edSnapshot();
-      // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
-      painting = !td.classList.contains('note') ? 'add'
-        : tab === 'drums' ? ((td.dataset.kit || 'standard') === ed.drumKit ? 'erase' : 'paint')
-        : td.dataset.timbre === curTimbre() ? 'erase' : 'paint';
-      applyTo(td);
+      beginStroke(td);
+    });
+    seqTable.addEventListener('pointermove', e => {
+      if (!touchStroke || e.pointerId !== touchStroke.id) return;
+      if (!painting) {
+        if (Math.hypot(e.clientX - touchStroke.x, e.clientY - touchStroke.y) > TOUCH_SLOP)
+          cancelTouchPending(); // スクロール開始とみなす（何も置かない）
+        else if (Math.hypot(e.clientX - touchStroke.anchorX, e.clientY - touchStroke.anchorY) > 4) {
+          touchStroke.anchorX = e.clientX; touchStroke.anchorY = e.clientY;
+          armHoldTimer(touchStroke); // 止まってから数え直す
+        }
+        return;
+      }
+      // 長押しで塗りモードに入った後：なぞったマスを塗る
+      const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      (pts.length ? pts : [e]).forEach(p => {
+        paintAlong(touchStroke.lastX, touchStroke.lastY, p.clientX, p.clientY);
+        touchStroke.lastX = p.clientX; touchStroke.lastY = p.clientY;
+      });
     });
     seqTable.addEventListener('pointerover', e => {
-      if (!painting) return;
+      if (!painting || touchStroke) return; // タッチの塗りは pointermove 側で受ける
       const td = e.target.closest('td.cell');
       if (td) applyTo(td);
     });
+    // 塗りモード中だけスクロールを止める（未確定の間は止めないので
+    // スワイプは通常どおりスクロールする）
+    seqTable.addEventListener('touchmove', e => {
+      if (painting && touchStroke) e.preventDefault();
+    }, { passive: false });
+    seqTable.addEventListener('contextmenu', e => {
+      if (e.target.closest('td.cell')) e.preventDefault(); // 長押しのメニューを出さない
+    });
   }
-  window.onpointerup = () => painting = null;
+  window.onpointerup = e => {
+    if (touchStroke) {
+      if (e.pointerId !== touchStroke.id) return;
+      const stroke = touchStroke;
+      if (!painting) {
+        // タップ確定：移動が小さければ1マスだけ置く／消す／塗り替える
+        clearTimeout(stroke.timer);
+        stroke.td.classList.remove('pending');
+        touchStroke = null;
+        if (!locked && stroke.td.isConnected !== false
+            && Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y) <= TOUCH_SLOP)
+          beginStroke(stroke.td);
+      }
+      endStroke();
+      return;
+    }
+    painting = null; strokeRedo = null; flushDraft();
+  };
+  window.onpointercancel = e => {
+    if (touchStroke) {
+      if (e.pointerId !== touchStroke.id) return;
+      if (painting) rollbackStroke(); // スクロール等に取られたら塗りかけを取り消す
+      else cancelTouchPending();      // スクロール開始：何も置かれていない
+      return;
+    }
+    painting = null; strokeRedo = null; flushDraft();
+  };
 }
 window.renderEditor = renderEditor;
 window.setTimbre = v => {
   if (edLocked()) return;
   ed.timbres[ed.tab] = v;
+  if (canonicalNotesStr(ed.notes) !== ed.baseNotesStr) scheduleDraftSave();
   document.querySelectorAll('[data-timbre-btn]').forEach(b => b.classList.toggle('on', b.dataset.timbreBtn === v));
   audio(); tone(ed.tab === 'bass' ? 43 : 72, AC.currentTime, 0.35, v); // 試聴
 };
 window.setDrumKit = v => {
   if (edLocked()) return;
   ed.drumKit = v;
+  if (canonicalNotesStr(ed.notes) !== ed.baseNotesStr) scheduleDraftSave();
   document.querySelectorAll('[data-kit-btn]').forEach(b => b.classList.toggle('on', b.dataset.kitBtn === v));
   audio(); // 試聴（6種を短く順に）
   ['kick','snare','hat','tomHi','tomLo','crash'].forEach((k, i) =>
@@ -3073,8 +3485,8 @@ window.playEditor = () => {
   });
 };
 const edLocked = () => !!ed.sec.done || !!ed.song.revealed;
-window.edUndo = () => { if (edLocked() || !ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); };
-window.edRedo = () => { if (edLocked() || !ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); };
+window.edUndo = () => { if (edLocked() || !ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); flushDraft(); };
+window.edRedo = () => { if (edLocked() || !ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); flushDraft(); };
 window.copyBar = () => {
   if (edLocked()) return;
   edSnapshot();
@@ -3085,7 +3497,7 @@ window.copyBar = () => {
       src.forEach(n => ed.notes[part].push({ ...n, step: n.step + bar * 8 }));
     }
   });
-  renderEditor();
+  renderEditor(); flushDraft();
 };
 window.drumPattern = () => {
   if (edLocked()) return;
@@ -3100,37 +3512,56 @@ window.drumPattern = () => {
     pat.forEach(([o,t]) => ed.notes.drums.push({ step: base + o, type: t, kit: ed.drumKit }));
     if (bar === 0) ed.notes.drums.push({ step: base, type: 'crash', kit: ed.drumKit });
   }
-  renderEditor();
+  renderEditor(); flushDraft();
 };
-window.clearTab = () => { if (edLocked()) return; edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); };
+window.clearTab = () => { if (edLocked()) return; edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); flushDraft(); };
 window.saveEditor = async () => {
   if (edLocked()) return alert('完成済みのセクションは編集できません。未完成に戻してから編集してください');
-  const msg = $('#save-msg');
-  if (msg) msg.textContent = '保存中…';
+  flushDraft(); // 保存に失敗しても下書きが残るように、先に書き切る
+  const snapshotStr = canonicalNotesStr(ed.notes);
+  setSaveStatus('保存中…');
   const done = markBusy(lastPressedButton, '保存中…');
   try {
     upsertSong(await api(`/api/songs/${ed.song.id}/save`, { sectionId: ed.sec.id, notes: ed.notes }));
     const s = songs.find(x => x.id === ed.song.id);
     ed.song = s; ed.sec = s.sections.find(x => x.id === ed.sec.id);
-    if (msg && msg.isConnected) msg.textContent = '保存しました ✅';
-  } catch(e){ if (msg && msg.isConnected) msg.textContent = ''; alert(e.message); }
+    // 保存済み内容を新しい基準にする。下書きは整理し、保存中にさらに
+    // 編集していた分だけ新しい下書きとして残す。
+    ed.baseNotes = normalizeNotes(ed.sec.notes || {}, ed.sec.bars);
+    ed.baseNotesStr = canonicalNotesStr(ed.baseNotes);
+    ed.draftRestored = false;
+    if (canonicalNotesStr(ed.notes) === snapshotStr
+        || canonicalNotesStr(ed.notes) === ed.baseNotesStr) {
+      removeDraft(ed.song.id, ed.sec.id);
+      setSaveStatus('保存しました ✅');
+    } else {
+      writeDraft();
+      setSaveStatus('保存しました ✅（その後の変更は下書きに自動保存中）');
+    }
+  } catch(e) {
+    flushDraft();
+    if (e.code === 'auth_required') viewAuth('login'); else alert(e.message);
+  }
   finally { done(); }
 };
 // エディタから完成にする：未保存の音符を先に保存してから完成にし、曲詳細へ自動で移動する
 // （戻るボタンを押さなくても進める。保存に失敗したら完成にはしない）
 window.completeFromEditor = async () => {
   if (edLocked()) return;
+  flushDraft();
   const sid = ed.song.id, secid = ed.sec.id;
   const doneBtn = markBusy(lastPressedButton, '完成中…');
   try {
     stopPlay();
     await api(`/api/songs/${sid}/save`, { sectionId: secid, notes: ed.notes });
     upsertSong(await api(`/api/songs/${sid}/done`, { sectionId: secid, done: true }));
+    removeDraft(sid, secid); // 完成したら下書きは整理する
     ed = null;
     const s = songs.find(x => x.id === sid);
     const allDone = s && s.sections.every(x => x.assigneeName && x.done);
     await openSong(sid, allDone ? { scrollTarget: '#song-actions' } : { focusSectionId: secid });
   } catch(e) {
+    if (ed) flushDraft();
     doneBtn();
     if (e.code === 'auth_required') viewAuth('login'); else alert(e.message);
   }
