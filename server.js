@@ -732,8 +732,15 @@ const SMTP = {
   from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
   secure: process.env.SMTP_SECURE === '1' || Number(process.env.SMTP_PORT) === 465,
 };
+// Gmailアドレスだけ設定された場合に備え、ホスト未指定ならGmailのSMTPを使う
+if (!SMTP.host && /@(gmail|googlemail)\.com$/i.test(SMTP.user)) SMTP.host = 'smtp.gmail.com';
 const APP_URL = (process.env.APP_URL || 'https://tsugihagi-song.com').replace(/\/+$/, '');
-const mailConfigured = () => !!(SMTP.host && SMTP.from);
+// ユーザー名があるのにパスワードが無い等、不完全な設定を「使える」と
+// 判定すると、送信失敗が隠れて再設定リンクが届かないままになる。
+// そのため必要なものが揃ったときだけ設定済みとする。
+const mailConfigured = () => !!(SMTP.host && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(SMTP.from)
+  && (!SMTP.user || SMTP.pass));
+const OPERATOR_CONTACT = 'tsugihagi.song@gmail.com';
 
 // 外部パッケージなしの最小SMTPクライアント（net/tls のみ）。
 // AUTH LOGIN / PLAIN、STARTTLS、暗黙TLS（465）に対応する。
@@ -744,17 +751,20 @@ function sendMail(to, subject, text) {
     let buffer = '';
     let step = 0;
     let settled = false;
-    const fail = e => { if (!settled) { settled = true; try { socket && socket.destroy(); } catch {} reject(e); } };
-    const done = () => { if (!settled) { settled = true; try { socket && socket.end(); } catch {} resolve(); } };
     const timer = setTimeout(() => fail(new Error('SMTP timeout')), timeoutMs);
-    const finish = fn => v => { clearTimeout(timer); fn(v); };
+    const fail = e => { if (!settled) { settled = true; clearTimeout(timer); try { socket && socket.destroy(); } catch {} reject(e); } };
+    const done = () => { if (!settled) { settled = true; clearTimeout(timer); try { socket && socket.end(); } catch {} resolve(); } };
 
     // 件名は日本語を含むので RFC2047 の encoded-word にする
     const encSubject = '=?UTF-8?B?' + Buffer.from(subject, 'utf8').toString('base64') + '?=';
+    let appHost = 'tsugihagi-song.com';
+    try { appHost = new URL(APP_URL).hostname || appHost; } catch {}
     const body = [
       `From: ${SMTP.from}`,
       `To: ${to}`,
       `Subject: ${encSubject}`,
+      `Date: ${new Date().toUTCString()}`,
+      `Message-ID: <${crypto.randomUUID()}@${appHost}>`,
       'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8',
       'Content-Transfer-Encoding: base64',
@@ -767,7 +777,7 @@ function sendMail(to, subject, text) {
     // 応答コードを見ながら1つずつコマンドを送る状態機械
     function send(line) { socket.write(line + '\r\n'); }
     function onResponse(code, lines) {
-      const ehloName = 'tsugihagi-song';
+      const ehloName = appHost; // EHLOはFQDNで名乗る（サーバーによっては拒否されるため）
       try {
         switch (step) {
           case 0: // 接続直後の挨拶
@@ -777,7 +787,7 @@ function sendMail(to, subject, text) {
             if (code !== 250) return fail(new Error('SMTP EHLO ' + code));
             if (!SMTP.secure && /STARTTLS/i.test(lines)) {
               step = 2; send('STARTTLS');
-            } else { step = 4; nextAuth(); }
+            } else { step = 4; nextAuth(lines); }
             break;
           case 2: // STARTTLS開始 → TLSにアップグレードして再度EHLO
             if (code !== 220) return fail(new Error('SMTP STARTTLS ' + code));
@@ -790,7 +800,7 @@ function sendMail(to, subject, text) {
             break;
           case 3:
             if (code !== 250) return fail(new Error('SMTP EHLO(TLS) ' + code));
-            step = 4; nextAuth(); break;
+            step = 4; nextAuth(lines); break;
           case 4: // AUTH LOGIN のユーザー名要求
             if (code === 235) { step = 7; send(`MAIL FROM:<${SMTP.from}>`); break; }
             if (code !== 334) return fail(new Error('SMTP AUTH ' + code));
@@ -814,13 +824,18 @@ function sendMail(to, subject, text) {
             if (code !== 250) return fail(new Error('SMTP send ' + code));
             step = 11; send('QUIT'); break;
           default:
-            finish(done)();
+            done();
         }
       } catch (e) { fail(e); }
     }
-    function nextAuth() {
-      if (SMTP.user) send('AUTH LOGIN');
-      else { step = 7; send(`MAIL FROM:<${SMTP.from}>`); }
+    function nextAuth(ehloLines) {
+      if (!SMTP.user) { step = 7; send(`MAIL FROM:<${SMTP.from}>`); return; }
+      // LOGINが無くPLAINだけのサーバーにも対応する
+      const authLine = String(ehloLines || '').split('\n').find(l => /AUTH/i.test(l)) || '';
+      if (authLine && !/LOGIN/i.test(authLine) && /PLAIN/i.test(authLine)) {
+        step = 6; // 応答235でMAIL FROMへ進む
+        send('AUTH PLAIN ' + Buffer.from('\0' + SMTP.user + '\0' + SMTP.pass, 'utf8').toString('base64'));
+      } else send('AUTH LOGIN');
     }
     function attach() {
       socket.setEncoding('utf8');
@@ -844,31 +859,43 @@ function sendMail(to, subject, text) {
     }
     const connectOpts = { host: SMTP.host, port: SMTP.port, servername: SMTP.host };
     socket = SMTP.secure ? tls.connect(connectOpts) : net.connect(connectOpts);
-    socket.on('error', e => { clearTimeout(timer); fail(e); });
+    socket.on('error', e => fail(e));
+    socket.on('close', () => { if (!settled && step < 11) fail(new Error('SMTP connection closed')); });
     attach();
   });
 }
 
-const RESET_TOKEN_HOURS = 1;
-async function requestPasswordReset(email) {
-  const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
-  if (!found) return; // 登録有無を漏らさないため、応答は呼び出し側で常に同じにする
+const RESET_TOKEN_HOURS = 24;
+// 再設定リンクを発行する（メール送信・管理者発行で共用）。
+// 以前は新しいリクエストのたびに古いリンクを無効化していたため、
+// メールが複数届くと先に開いたリンクが「無効」と言われて使えなかった。
+// 今は期限内のリンクはどれも使え、再設定が完了した時点で全て無効化する。
+function issueResetLink(userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
-  // 古いトークンは無効化してから新しいものを発行する
-  db.prepare('DELETE FROM password_resets WHERE user_id=? OR expires_at<=?').run(found.id, now);
+  db.prepare('DELETE FROM password_resets WHERE expires_at<=?').run(now);
   db.prepare('INSERT INTO password_resets VALUES (?,?,?,?)')
-    .run(sessionHash(token), found.id, now, now + RESET_TOKEN_HOURS * 3600e3);
-  const link = `${APP_URL}/?reset_token=${token}`;
-  await sendMail(found.email, 'つぎはぎソング パスワード再設定のお知らせ', [
-    'つぎはぎソングのパスワード再設定のリクエストを受け付けました。',
-    '',
-    '下のリンクを開いて、新しいパスワードを設定してください。',
-    link,
-    '',
-    `リンクの有効期限は${RESET_TOKEN_HOURS}時間で、1回だけ使えます。`,
-    '心当たりがない場合は、このメールを無視してください。パスワードは変更されません。',
-  ].join('\n'));
+    .run(sessionHash(token), userId, now, now + RESET_TOKEN_HOURS * 3600e3);
+  return { token, link: APP_URL + '/?reset_token=' + encodeURIComponent(token) };
+}
+async function requestPasswordReset(email) {
+  const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+  if (!found) return;
+  const issued = issueResetLink(found.id);
+  try {
+    await sendMail(found.email, 'つぎはぎソング パスワード再設定のお知らせ', [
+      'つぎはぎソングのパスワード再設定のリクエストを受け付けました。',
+      '',
+      '下のリンクを開いて、新しいパスワードを設定してください。',
+      issued.link,
+      '',
+      'リンクの有効期限は' + RESET_TOKEN_HOURS + '時間で、再設定が完了すると使えなくなります。',
+      '心当たりがない場合は、このメールを無視してください。パスワードは変更されません。',
+    ].join('\n'));
+  } catch (e) {
+    db.prepare('DELETE FROM password_resets WHERE token_hash=?').run(sessionHash(issued.token));
+    throw e;
+  }
 }
 
 // ログイン失敗のレート制限（メモリ内・簡易）。メール＋IPごとに15分で10回失敗したら止める
@@ -1183,7 +1210,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/auth/forgot-password' && req.method === 'POST') {
         if (!mailConfigured())
-          return send(res, 503, { error: 'パスワード再設定メールは現在使えません。運営まで連絡してください', code: 'mail_not_configured' });
+          return send(res, 503, { error: `パスワード再設定メールは現在使えません。登録したメールアドレスから運営（${OPERATOR_CONTACT}）へ連絡してください。再設定リンクをお渡しします`, code: 'mail_not_configured' });
         const email = normalizeEmail(body.email);
         if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'メールアドレスの形式が正しくありません' });
         // メール爆撃・列挙対策：メール＋IPごとに1時間で3回まで
@@ -1192,7 +1219,7 @@ const server = http.createServer(async (req, res) => {
         try { await requestPasswordReset(email); }
         catch (e) { console.error('password reset mail failed:', e.message); }
         // 登録の有無にかかわらず同じ応答にする
-        return send(res, 200, { ok: true, message: '登録済みのメールアドレスであれば、再設定リンクを送信しました' });
+        return send(res, 200, { ok: true, message: `登録済みのメールアドレスであれば、再設定リンクを送信しました。届かない場合は迷惑メールフォルダも確認してください（有効期限${RESET_TOKEN_HOURS}時間）。それでも届かない場合は登録したメールアドレスから運営（${OPERATOR_CONTACT}）へ連絡してください` });
       }
       if (url.pathname === '/api/auth/reset-password' && req.method === 'POST') {
         const token = esc(body.token, 200);
@@ -1458,6 +1485,32 @@ const server = http.createServer(async (req, res) => {
       // ----- 管理者（ADMIN_EMAILS のアカウントだけ） -----
       if (url.pathname.startsWith('/api/admin/')) {
         if (!isAdmin(user)) return send(res, 403, { error: '管理者だけが使えます' });
+        if (url.pathname === '/api/admin/mail-status' && req.method === 'GET') {
+          return send(res, 200, { configured: mailConfigured(), host: SMTP.host || null,
+            from: SMTP.from || null, contact: OPERATOR_CONTACT });
+        }
+        if (url.pathname === '/api/admin/test-mail' && req.method === 'POST') {
+          if (!mailConfigured())
+            return send(res, 503, { error: 'SMTPが未設定（または不完全）です。READMEの手順で設定してください', code: 'mail_not_configured' });
+          try {
+            await sendMail(user.email, 'つぎはぎソング テストメール',
+              'パスワード再設定メールの送信テストです。このメールが届いていればSMTP設定は使えます。');
+            return send(res, 200, { ok: true, message: `${user.email} へテストメールを送りました` });
+          } catch (e) {
+            console.error('test mail failed:', e.message);
+            return send(res, 502, { error: 'テストメールを送れませんでした: ' + e.message });
+          }
+        }
+        if (url.pathname === '/api/admin/reset-link' && req.method === 'POST') {
+          // SMTP未設定時・メールが届かない人向けに、管理者が再設定リンクを発行する。
+          // 本人確認は運営側で行うこと（登録メールアドレスからの連絡か等）。
+          const email = normalizeEmail(body.email);
+          const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+          if (!found) return send(res, 404, { error: 'そのメールアドレスのアカウントがありません' });
+          const { link } = issueResetLink(found.id);
+          console.log(`admin issued password reset link for ${email} by ${user.email}`);
+          return send(res, 200, { ok: true, link, expiresInHours: RESET_TOKEN_HOURS });
+        }
         if (url.pathname === '/api/admin/reports' && req.method === 'GET') {
           const rows = db.prepare(`
             SELECT r.song_id, r.reason, r.created_at, s.title, s.creator_name, s.published
