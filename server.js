@@ -1400,6 +1400,18 @@ const server = http.createServer(async (req, res) => {
         if (mode === 'tsugihagi' && secs.length < 2)
           return send(res, 400, { error: 'つぎはぎモードは2セクション以上必要です。セクションを追加してください', code: 'too_few_sections' });
         if (!secs.length) return send(res, 400, { error: 'sections required' });
+        // 部屋主が作成時に担当するセクション（ownerSectionIndex、0始まり）。
+        // 未指定・null は「まだ決めない」で従来どおり全セクション未担当。
+        // ソロモードでの指定・範囲外・整数でない指定は、曲を作らずに拒否する
+        // （ソロは従来どおり全セクションが作成者の担当）。
+        let ownerSectionIndex = null;
+        if (body.ownerSectionIndex !== undefined && body.ownerSectionIndex !== null) {
+          if (mode !== 'tsugihagi' || typeof body.ownerSectionIndex !== 'number'
+              || !Number.isInteger(body.ownerSectionIndex)
+              || body.ownerSectionIndex < 0 || body.ownerSectionIndex >= secs.length)
+            return send(res, 400, { error: '自分の担当セクションの指定が正しくありません。選び直してください', code: 'invalid_owner_section' });
+          ownerSectionIndex = body.ownerSectionIndex;
+        }
         // 募集公開は既定でON（つぎはぎモードのみ意味を持つ）。
         // 作成画面のチェックを外した場合だけ募集非公開で作る。
         const recruiting = mode === 'tsugihagi' && body.recruiting !== false ? 1 : 0;
@@ -1468,17 +1480,27 @@ const server = http.createServer(async (req, res) => {
           ? sectionPlans[0].presetName : null;
         const sid = id();
         const createdAt = Date.now();
-        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
-        const ins = db.prepare(`INSERT INTO sections
-          (id,song_id,name,ord,bars,chords,assignee_token,assignee_name,done,notes,progression_name)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
-        sectionPlans.forEach((plan, i) => {
-          const auto = mode === 'solo';
-          ins.run(id(), sid, plan.name, i, plan.bars,
-            JSON.stringify(plan.chords), auto ? token : null, auto ? name : null, 0, null,
-            plan.presetName);
-        });
+        // 曲とセクション（部屋主の担当割り当てを含む）を1つのトランザクションで
+        // 作り、「作成と同時に担当」が途中で崩れないようにする。担当が付いた
+        // セクションは既存の claim 判定（assignee_token あり）で他人に埋められない。
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
+          const ins = db.prepare(`INSERT INTO sections
+            (id,song_id,name,ord,bars,chords,assignee_token,assignee_name,done,notes,progression_name)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+          sectionPlans.forEach((plan, i) => {
+            const auto = mode === 'solo' || i === ownerSectionIndex;
+            ins.run(id(), sid, plan.name, i, plan.bars,
+              JSON.stringify(plan.chords), auto ? token : null, auto ? name : null, 0, null,
+              plan.presetName);
+          });
+          db.exec('COMMIT');
+        } catch (e) {
+          try { db.exec('ROLLBACK'); } catch {}
+          throw e;
+        }
         return send(res, 200, songView(getSong(sid), token));
       }
 
