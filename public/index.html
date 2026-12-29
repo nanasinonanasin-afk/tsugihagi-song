@@ -502,8 +502,10 @@ button.bar-chord-btn.is-playing-bar{
    文字に合わせて広がる。高さは全ボタン38pxで統一 */
 .editor-tab-btn{min-width:88px}
 .editor-tabs button:not(.editor-tab-btn){min-width:62px}
-/* 音名切替は「ドレミ／CDE」をひと組にし、折り返しで片方だけ
-   次の行に孤立しないようにする（狭い端末では2つ一緒に移る） */
+/* 音名切替と＃表示は「ドレミ／CDE／＃表示」の順でひと組にし、
+   折り返しでCDEや＃表示だけが次の行に孤立しないようにする
+   （狭い端末では3つ一緒に移る） */
+.notation-controls{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
 .notation-toggle{display:inline-flex;gap:4px;flex:0 0 auto}
 button.timbre-btn{border-width:2px;min-width:86px}
 .editor-playback button{min-width:96px}
@@ -651,8 +653,8 @@ footer{
   .bar-chord-name .bar-chord-sound{font-size:11px}
   /* 操作ボタンは共通ブロックより少し小さく。パート切替・＃表示・音名切替は
      390px幅では1行に収まる幅に詰め、狭い端末では折り返して全部見せる。
-     音名切替の「ドレミ／CDE」はひと組（.notation-toggle）なので、
-     折り返しても片方だけ次の行に孤立しない */
+     音名切替と＃表示は「ドレミ／CDE／＃表示」のひと組
+     （.notation-controls）なので、折り返してもCDEだけ孤立しない */
   .editor-tabs,.row.timbre-row,.editor-playback,.editor-actions{margin:4px 0}
   .editor-tabs{gap:5px 3px}
   .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
@@ -3536,9 +3538,8 @@ function renderEditor() {
   <div class="row editor-tabs">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
       `<button class="editor-tab-btn ${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
-    ${tab !== 'drums' ? `<label class="small" title="＃（黒鍵）の行を表示する"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃表示</label>
-    <span class="notation-toggle" role="group" aria-label="音名の表示">${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
-      `<button class="${notation()===v?'on':''}" aria-label="音名を${l}で表示" aria-pressed="${notation()===v}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}</span>` : ''}
+    ${tab !== 'drums' ? `<span class="notation-controls"><span class="notation-toggle" role="group" aria-label="音名の表示">${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
+      `<button class="${notation()===v?'on':''}" aria-label="音名を${l}で表示" aria-pressed="${notation()===v}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}</span><label class="small" title="＃（黒鍵）の行を表示する"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃表示</label></span>` : ''}
   </div>
   ${tab !== 'drums' ? `<div class="row timbre-row" role="group" aria-label="音色">
     ${TIMBRES.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
