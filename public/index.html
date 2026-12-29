@@ -504,9 +504,15 @@ button.bar-chord-btn.is-playing-bar{
 .editor-tabs button:not(.editor-tab-btn){min-width:62px}
 /* 音名切替と＃表示は「ドレミ／CDE／＃表示」の順でひと組にし、
    折り返しでCDEや＃表示だけが次の行に孤立しないようにする
-   （狭い端末では3つ一緒に移る） */
+   （狭い端末では3つ一緒に移る）。
+   PC（641px以上）ではこの組を「メロディ／ベース／ドラム」タブ行の
+   下の段に置く。スマホ（640px以下）は従来どおりタブと同じ行に
+   並べ、390pxで1行に収まる寸法を変えない */
 .notation-controls{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
 .notation-toggle{display:inline-flex;gap:4px;flex:0 0 auto}
+@media (min-width:641px){
+  .editor-tabs .notation-controls{flex-basis:100%}
+}
 button.timbre-btn{border-width:2px;min-width:86px}
 .editor-playback button{min-width:96px}
 .editor-actions button{min-width:92px}
