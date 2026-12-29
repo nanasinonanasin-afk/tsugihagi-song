@@ -264,7 +264,7 @@ function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEa
 
 // 再生エンジン：sections=[{bars,chords,notes}]
 // opts={guide,metronome,loop,onStep,onEnd,startSectionIndex,endSectionIndex,
-//       startStep,loopStartStep,getSections}
+//       startStep,loopStartStep,loopEndStep,getSections}
 // getSections を渡すと、再生中でも最新のセクション（音符）を読み直す。
 // 作曲画面のループ再生で、打ち込んだ音符が次の小節／次のループから鳴るようにするため。
 // guide / metronome は真偽値のほか、毎回評価する関数でもよい。
@@ -275,6 +275,8 @@ function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEa
 // （作曲画面でループ再生中に小節ボタンを押し、その小節の頭へ飛ぶ用）。
 // ループの戻り先は loopStartStep で別に指定でき、省略時は開始位置に戻る。
 // 飛んだ先から始めても、ループ自体は先頭へ戻して続けたいときに使う。
+// loopEndStep（排他的）を指定すると、その手前で loopStartStep へ戻る
+// （作曲画面で「この小節だけループ」するときに使う）。
 let playTimer = null;
 let playToken = 0;
 function stopPlay() {
@@ -310,6 +312,8 @@ function playSections(sections, bpm, opts = {}) {
     ? Math.max(rangeStart, Math.min(endStep - 1, v)) : fallback;
   const startStep = clampStep(opts.startStep, rangeStart);
   const loopStartStep = clampStep(opts.loopStartStep, startStep);
+  const loopEndStep = opts.loop && Number.isInteger(opts.loopEndStep)
+    ? Math.max(loopStartStep + 1, Math.min(endStep, opts.loopEndStep)) : endStep;
   // 音符をステップごとに振り分ける。getSections がある場合（作曲画面のループ再生）は
   // 予約のたびに最新の音符で作り直し、打ち込んだ音が次の小節／次のループから鳴るようにする。
   // 既に予約済みの音はそのままなので、二重に鳴ることはない。
@@ -335,7 +339,7 @@ function playSections(sections, bpm, opts = {}) {
   const tick = () => {
     if (typeof opts.getSections === 'function') rebuildByStep();
     while (nextAt < AC.currentTime + lookahead) {
-      if (step >= endStep) {
+      if (step >= (opts.loop ? loopEndStep : endStep)) {
         if (opts.loop) { step = loopStartStep; }
         else {
           if (ended) return;
