@@ -847,7 +847,8 @@ function renderAuthArea() {
     area.innerHTML = `<label>表示名 <input id="myname" size="10" maxlength="30" value="" aria-describedby="myname-error"></label>
       <span class="small" id="myname-count" title="表示名は30文字までです"></span>
       <span class="small field-error" id="myname-error" role="alert" style="display:none"></span>
-      <span>${escHtml(me.email)}</span>
+      <button type="button" id="toggle-my-email" aria-expanded="false" aria-controls="my-email">アドレス確認</button>
+      <span id="my-email" hidden></span>
       <button onclick="viewHiddenUsers()">🙈 非表示中<span id="hidden-count"></span></button>
       <button id="notif-button" onclick="viewNotifications()" aria-label="通知" title="通知（未読があるときだけ赤い数字が出て、開くと消えます）">🔔 通知<span id="notif-badge" aria-hidden="true"></span></button>
       ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
@@ -855,6 +856,17 @@ function renderAuthArea() {
     const input = document.getElementById('myname');
     const count = document.getElementById('myname-count');
     const nameErr = document.getElementById('myname-error');
+    const emailEl = document.getElementById('my-email');
+    const emailToggle = document.getElementById('toggle-my-email');
+    // 実況・スクリーンショットで映らないよう、登録アドレスは初期表示では隠す。
+    // 確認ボタンで表示／非表示を切り替え、隠すときは画面上の文字列も消す。
+    emailToggle.onclick = () => {
+      const show = emailEl.hidden;
+      emailEl.textContent = show ? me.email : '';
+      emailEl.hidden = !show;
+      emailToggle.textContent = show ? 'アドレスを隠す' : 'アドレス確認';
+      emailToggle.setAttribute('aria-expanded', String(show));
+    };
     const updateCount = () => { count.textContent = input.value.trim().length + '/30文字'; };
     input.value = me.displayName;
     updateCount();
