@@ -348,10 +348,15 @@ main{padding-top:16px}
 }
 .section-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px;margin:0}
 .section-move button{flex:0 0 auto;white-space:nowrap;word-break:keep-all}
-.section-chords{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-height:34px;margin:0}
+/* セクションカードのコード列は最大4列の等幅グリッド。
+   8小節でも横に見切れず、4列×2行に折り返す（6小節は3列×2行） */
+.section-chords{
+  display:grid;grid-template-columns:repeat(var(--chord-cols,4),minmax(0,64px));
+  gap:6px;align-items:center;min-height:34px;margin:0;
+}
 .section-chords .chord{
-  flex:0 0 auto;min-width:44px;margin:0;padding:3px 10px;
-  font-size:15px;line-height:1.25;text-align:center;
+  min-width:0;margin:0;padding:3px 6px;
+  font-size:15px;line-height:1.25;text-align:center;white-space:nowrap;
 }
 /* セクション操作ボタンは横長を保つ。1行に押し込むと細く潰れて
    「担当から外れる」等の文字が縦に割れるため、入らない分は次の行へ折り返す */
@@ -2862,7 +2867,7 @@ window.openSong = async (id, opts = {}) => {
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
     </div>` : ''}
     <div class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}</div>
-    <div class="section-chords">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
+    <div class="section-chords" style="--chord-cols:${sec.chords.length <= 4 ? sec.chords.length : (sec.chords.length === 6 ? 3 : 4)}">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
     <div class="section-actions">
       ${!sec.assigneeName ? (me
         ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>`
