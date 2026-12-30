@@ -260,14 +260,17 @@ function drum(kind, at, kit = 'standard') {
 // ガイドコードの構成音。全12音のメジャー／マイナーに対応する
 // （キー選択で移調したコードも鳴らせるようにするため）。
 const CHORD_TONES = (() => {
-  const names = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
   const tones = {};
   names.forEach((name, i) => {
     tones[name] = [60 + i, 64 + i, 67 + i];
     tones[name + 'm'] = [60 + i, 63 + i, 67 + i];
   });
-  // 旧表記（移調前からある曲のガイドコード用）
-  tones['G#m'] = tones['Abm'];
+  // 旧フラット表記（既存曲のガイドコード用）
+  tones['Db'] = tones['C#']; tones['Eb'] = tones['D#']; tones['Gb'] = tones['F#'];
+  tones['Ab'] = tones['G#']; tones['Bb'] = tones['A#'];
+  tones['Dbm'] = tones['C#m']; tones['Ebm'] = tones['D#m']; tones['Gbm'] = tones['F#m'];
+  tones['Abm'] = tones['G#m']; tones['Bbm'] = tones['A#m'];
   return tones;
 })();
 function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }

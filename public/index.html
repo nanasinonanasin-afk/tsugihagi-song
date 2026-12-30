@@ -236,6 +236,8 @@ button.copy-share{min-height:48px}
 .new-section-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .new-section-name{flex:0 1 140px;width:140px;min-width:0}
 .choice-group-bars{flex:1 1 320px;max-width:420px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.choice-group-key{flex:1 1 100%;grid-template-columns:repeat(12,minmax(0,1fr))}
+.choice-group-key button.choice-btn{min-height:48px;padding-inline:2px;border-radius:16px}
 .choice-group-bars button.choice-btn{min-height:48px;padding:6px 8px 8px}
 /* 小節ごとのコード：ラベルと同じ行にボタンを流し込むと、端末幅によって
    1小節目だけラベルの右に残って残りが次の行へ回り、丸いボタンが
@@ -289,6 +291,7 @@ button.choice-btn.on .choice-sub{color:#6b4a12}
   .choice-group-bars{order:3;flex:1 1 100%;max-width:none}
   .choice-group-bars button.choice-btn{min-height:50px;padding-inline:4px}
   .choice-group-chords{grid-template-columns:repeat(var(--chord-cols-mobile,4),minmax(0,1fr));gap:6px}
+  .choice-group-key{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
   button.choice-btn{min-height:58px;padding-inline:8px}
   .choice-main{font-size:15px}
   .choice-sub{font-size:12px}
@@ -1578,18 +1581,15 @@ const LEGACY_PRESETS = {
 };
 const SECTION_NAMES = ['Aメロ', 'Bメロ', 'サビ'];
 // キー選択：プリセットはC／Am基準で、キーを選ぶとコード全体を移調する。
-// 選べるキーは白鍵の7つ（C D E F G A B）。移調後のコード名は
-// シャープ・フラット混じりの表記（C# Eb F# Ab Bb）でそろえる。
-const CHORD_ROOT_NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
-const KEY_OPTIONS = [
-  { name: 'C', shift: 0 }, { name: 'D', shift: 2 }, { name: 'E', shift: 4 },
-  { name: 'F', shift: 5 }, { name: 'G', shift: 7 }, { name: 'A', shift: 9 },
-  { name: 'B', shift: 11 },
-];
+// 選べるキーはシャープ・フラット含む全12音。移調後のコード名は
+// 表記はシャープに統一する（作曲画面の#表示とそろえる）。
+const CHORD_ROOT_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const KEY_OPTIONS = CHORD_ROOT_NAMES.map((name, shift) => ({ name, shift }));
 function transposeChord(chord, shift) {
   const m = /^([A-G][#b]?)(m?)$/.exec(chord || '');
   if (!m) return chord;
-  const root = CHORD_ROOT_NAMES.indexOf(m[1]);
+  const flatAlias = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+  const root = CHORD_ROOT_NAMES.indexOf(flatAlias[m[1]] || m[1]);
   if (root < 0) return chord;
   return CHORD_ROOT_NAMES[(root + shift % 12 + 12) % 12] + m[2];
 }
@@ -1844,7 +1844,7 @@ function renderHome(opts = {}) {
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
     <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）</span></div>
     <div class="row"><span class="small">キー</span>
-    <span class="choice-group" role="group" aria-label="${escHtml(sec.name||'セクション')}のキー">${KEY_OPTIONS.map(k => `<button type="button" class="choice-btn${(sec.keyShift || 0) === k.shift ? ' on' : ''}" data-new-key-section="${idx}" data-new-key="${k.shift}" aria-pressed="${(sec.keyShift || 0) === k.shift}" onclick="selectNewKey(${idx},${k.shift})"><span class="choice-main">${k.name}</span></button>`).join('')}</span></div>
+    <span class="choice-group choice-group-key" role="group" aria-label="${escHtml(sec.name||'セクション')}のキー">${KEY_OPTIONS.map(k => `<button type="button" class="choice-btn${(sec.keyShift || 0) === k.shift ? ' on' : ''}" data-new-key-section="${idx}" data-new-key="${k.shift}" aria-pressed="${(sec.keyShift || 0) === k.shift}" onclick="selectNewKey(${idx},${k.shift})"><span class="choice-main">${k.name}</span></button>`).join('')}</span></div>
     <div class="new-chords"><span class="small new-chords-label">小節ごとのコード（押すと変えられます）</span>
     <span class="choice-group choice-group-chords" role="group" aria-label="${escHtml(sec.name||'セクション')}の小節ごとのコード" style="--chord-cols:${sec.chords.length};--chord-cols-mobile:${sec.chords.length === 6 ? 3 : Math.min(sec.chords.length, 4)}">${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</span></div></div>`).join('')}
     ${newSongSections.length<6?`<div class="row"><button type="button" onclick="addNewSection()">＋ セクションを追加</button><span class="small">最大6セクションまで。↑↓で順番を入れ替えられます。</span></div>`:''}
