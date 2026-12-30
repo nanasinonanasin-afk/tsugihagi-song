@@ -670,19 +670,16 @@ footer{
   input,select,textarea{max-width:100%}
   footer{margin-inline:10px}
   button.playback-section{min-height:56px;padding:7px 7px 9px}
-  .playback-section-label{font-size:13px;gap:4px}
-  .playback-section-by{font-size:11px}
-  /* セクションが多いときは名前が「A…」と見切れるので、
-     先頭1文字（A／B／サ／間）だけ表示して担当者名は隠す */
-  .playback-section-row[data-count="4"] .playback-section-name,
-  .playback-section-row[data-count="5"] .playback-section-name,
-  .playback-section-row[data-count="6"] .playback-section-name,
+  .playback-section-label{font-size:13px;gap:4px;flex-wrap:wrap}
+  .playback-section-by{font-size:11px;flex-basis:100%;padding-left:14px}
+  /* スマホでは名前が「A…」と見切れるので、
+     先頭1文字（A／B／サ／間）だけ表示する。
+     担当者名は2行目、セクション4つ以上では隠す */
+  .playback-section-name{display:none}
+  .playback-section-short{display:inline}
   .playback-section-row[data-count="4"] .playback-section-by,
   .playback-section-row[data-count="5"] .playback-section-by,
   .playback-section-row[data-count="6"] .playback-section-by{display:none}
-  .playback-section-row[data-count="4"] .playback-section-short,
-  .playback-section-row[data-count="5"] .playback-section-short,
-  .playback-section-row[data-count="6"] .playback-section-short{display:inline}
   .playback-section-row[data-count="5"] button.playback-section,
   .playback-section-row[data-count="6"] button.playback-section{padding-inline:4px}
   .playback-section-row[data-count="5"] .playback-section-label,
