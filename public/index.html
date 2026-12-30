@@ -1732,6 +1732,8 @@ window.updateNewSectionName=(idx,value)=>{
   const sec=newSongSections[idx]; if(!sec) return;
   sec.name=value;
   // 名前入力中は再描画しない（フォーカスを保つ）ため、担当選択の表示だけ追従させる
+  const progressionName=document.getElementById('new-section-progression-name-'+idx);
+  if(progressionName) progressionName.textContent=value.trim()||'セクション';
   const btn=document.querySelector(`[data-new-owner-section="${sec.key}"]`);
   if(btn){
     const label=value.trim()||'セクション';
@@ -1873,7 +1875,7 @@ function renderHome(opts = {}) {
     <div class="new-section-head"><input class="new-section-name" id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)">
     <span class="choice-group choice-group-bars" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
     ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
-    <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
+    <div class="row"><span class="small"><strong id="new-section-progression-name-${idx}">${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${transposeChords(PRESETS[name], sec.keyShift || 0).join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
     <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）</span></div>
     <div class="row"><span class="small">キー</span>
