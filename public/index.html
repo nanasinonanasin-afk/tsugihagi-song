@@ -471,6 +471,7 @@ button.playback-section{
 .playback-section-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:var(--section-color);border:2px solid rgba(58,46,42,.45)}
 .playback-section-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .playback-section-by{min-width:0;overflow:hidden;text-overflow:ellipsis;color:#7a5c42;font-size:12px;font-weight:700}
+.playback-section-short{display:none}
 .playback-track{display:block;height:9px;border-radius:var(--radius-pill);background:rgba(138,90,51,.18);box-shadow:inset 0 2px 3px rgba(107,63,34,.22);overflow:hidden}
 .playback-fill{display:block;height:100%;width:0;border-radius:var(--radius-pill);background:var(--section-color);transition:width .12s linear}
 button.playback-section.is-playing{
@@ -671,6 +672,17 @@ footer{
   button.playback-section{min-height:56px;padding:7px 7px 9px}
   .playback-section-label{font-size:13px;gap:4px}
   .playback-section-by{font-size:11px}
+  /* セクションが多いときは名前が「A…」と見切れるので、
+     先頭1文字（A／B／サ／間）だけ表示して担当者名は隠す */
+  .playback-section-row[data-count="4"] .playback-section-name,
+  .playback-section-row[data-count="5"] .playback-section-name,
+  .playback-section-row[data-count="6"] .playback-section-name,
+  .playback-section-row[data-count="4"] .playback-section-by,
+  .playback-section-row[data-count="5"] .playback-section-by,
+  .playback-section-row[data-count="6"] .playback-section-by{display:none}
+  .playback-section-row[data-count="4"] .playback-section-short,
+  .playback-section-row[data-count="5"] .playback-section-short,
+  .playback-section-row[data-count="6"] .playback-section-short{display:inline}
   /* ===== スマホの作曲画面：操作パネルを詰めて音符グリッドを広げる =====
      固定ヘッダーも低くし、ボタン・余白・説明文をコンパクトにして、
      グリッドの見える範囲（縦の行数）を増やす。1小節表示・小節コード
@@ -1201,12 +1213,12 @@ function startSectionPlayback(key, sections, bpm, startIndex = 0, endIndex) {
 // バーは小節数に応じた幅で、押すとそのセクションの頭から再生する。
 function playbackSectionsHtml(key, sections, onClickForIndex, byLabel) {
   return `<div class="playback-sections" data-playback-root="${escHtml(key)}">
-    <div class="playback-section-row">${sections.map((sec, i) => {
+    <div class="playback-section-row" data-count="${sections.length}">${sections.map((sec, i) => {
       const by = byLabel ? byLabel(sec) : '';
       return `<button type="button" class="playback-section" data-playback-section="${i}" aria-current="false"
         style="--section-color:${SECTION_COLORS[i % SECTION_COLORS.length]};--section-flex:${Math.max(1, sec.bars || 1)}"
         onclick="${onClickForIndex(i)}" aria-label="${escHtml(sec.name)}の頭から再生">
-        <span class="playback-section-label"><span class="playback-section-dot" aria-hidden="true"></span><span class="playback-section-name">${escHtml(sec.name)}</span>${by ? `<span class="playback-section-by">${escHtml(by)}</span>` : ''}</span>
+        <span class="playback-section-label"><span class="playback-section-dot" aria-hidden="true"></span><span class="playback-section-name">${escHtml(sec.name)}</span><span class="playback-section-short" aria-hidden="true">${escHtml([...String(sec.name || '')][0] || '')}</span>${by ? `<span class="playback-section-by">${escHtml(by)}</span>` : ''}</span>
         <span class="playback-track" aria-hidden="true"><span class="playback-fill"></span></span>
       </button>`;
     }).join('')}</div>
