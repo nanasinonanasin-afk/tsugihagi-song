@@ -227,12 +227,28 @@ button.copy-share{min-height:48px}
 .choice-group{display:grid;gap:8px;align-items:stretch}
 .choice-group-mode{flex:2 1 340px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .choice-group-preset{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+/* 部屋主の担当セクション選択：セクション名は20文字まで入るため、
+   名前だけ折り返してボタンからはみ出さないようにする */
+.choice-group-owner{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+.choice-group-owner .choice-main{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
 /* セクション作成カードの見出し行：名前・小節数（横並び）・移動／削除。
    小節数に列指定がないと縦積みになって見にくいため、4列固定にする */
 .new-section-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .new-section-name{flex:0 1 140px;width:140px;min-width:0}
 .choice-group-bars{flex:1 1 320px;max-width:420px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .choice-group-bars button.choice-btn{min-height:48px;padding:6px 8px 8px}
+/* 小節ごとのコード：ラベルと同じ行にボタンを流し込むと、端末幅によって
+   1小節目だけラベルの右に残って残りが次の行へ回り、丸いボタンが
+   不揃いに孤立して見える。ラベルは独立した行にし、ボタンは小節数に
+   合わせた等幅グリッド（PCは小節数ぶん1行、スマホは最大4列で
+   6小節は3列×2行・8小節は4列×2行）にそろえる。
+   狭い列でも丸く潰れないよう角丸は16pxに抑え、高さもそろえる */
+.new-chords{margin:8px 0}
+.new-chords-label{display:block;margin:0 0 6px}
+.choice-group-chords{grid-template-columns:repeat(var(--chord-cols,4),minmax(0,1fr))}
+.choice-group-chords button.choice-btn{border-radius:16px;padding-inline:4px}
+/* コードボタンに選択状態はないので、チェック分の空きを付けず中央にそろえる */
+.choice-group-chords .choice-main::before{content:none}
 .new-section-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
 .new-section-actions button{min-height:48px;white-space:nowrap}
 button.choice-btn{
@@ -251,12 +267,14 @@ button.choice-btn.on .choice-sub{color:#6b4a12}
 @media (max-width:640px){
   .choice-group-mode{flex-basis:100%}
   .choice-group-preset{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .choice-group-owner{grid-template-columns:repeat(2,minmax(0,1fr))}
   /* スマホでは名前と移動／削除を1行目、小節数4つを横並びで2行目に置く */
   .new-section-name{flex:1 1 110px}
   .new-section-actions{margin-left:0}
   .new-section-actions button{padding-inline:11px}
   .choice-group-bars{order:3;flex:1 1 100%;max-width:none}
   .choice-group-bars button.choice-btn{min-height:50px;padding-inline:4px}
+  .choice-group-chords{grid-template-columns:repeat(var(--chord-cols-mobile,4),minmax(0,1fr));gap:6px}
   button.choice-btn{min-height:58px;padding-inline:8px}
   .choice-main{font-size:15px}
   .choice-sub{font-size:12px}
@@ -330,10 +348,15 @@ main{padding-top:16px}
 }
 .section-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px;margin:0}
 .section-move button{flex:0 0 auto;white-space:nowrap;word-break:keep-all}
-.section-chords{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-height:34px;margin:0}
+/* セクションカードのコード列は最大4列の等幅グリッド。
+   8小節でも横に見切れず、4列×2行に折り返す（6小節は3列×2行） */
+.section-chords{
+  display:grid;grid-template-columns:repeat(var(--chord-cols,4),minmax(0,64px));
+  gap:6px;align-items:center;min-height:34px;margin:0;
+}
 .section-chords .chord{
-  flex:0 0 auto;min-width:44px;margin:0;padding:3px 10px;
-  font-size:15px;line-height:1.25;text-align:center;
+  min-width:0;margin:0;padding:3px 6px;
+  font-size:15px;line-height:1.25;text-align:center;white-space:nowrap;
 }
 /* セクション操作ボタンは横長を保つ。1行に押し込むと細く潰れて
    「担当から外れる」等の文字が縦に割れるため、入らない分は次の行へ折り返す */
@@ -502,6 +525,17 @@ button.bar-chord-btn.is-playing-bar{
    文字に合わせて広がる。高さは全ボタン38pxで統一 */
 .editor-tab-btn{min-width:88px}
 .editor-tabs button:not(.editor-tab-btn){min-width:62px}
+/* 音名切替と＃表示は「ドレミ／CDE／＃表示」の順でひと組にし、
+   折り返しでCDEや＃表示だけが次の行に孤立しないようにする
+   （狭い端末では3つ一緒に移る）。
+   PC（641px以上）ではこの組を「メロディ／ベース／ドラム」タブ行の
+   下の段に置く。スマホ（640px以下）は従来どおりタブと同じ行に
+   並べ、390pxで1行に収まる寸法を変えない */
+.notation-controls{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
+.notation-toggle{display:inline-flex;gap:4px;flex:0 0 auto}
+@media (min-width:641px){
+  .editor-tabs .notation-controls{flex-basis:100%}
+}
 button.timbre-btn{border-width:2px;min-width:86px}
 .editor-playback button{min-width:96px}
 .editor-actions button{min-width:92px}
@@ -647,12 +681,17 @@ footer{
   .bar-chord-name{font-size:17px;line-height:1.25}
   .bar-chord-name .bar-chord-sound{font-size:11px}
   /* 操作ボタンは共通ブロックより少し小さく。パート切替・＃表示・音名切替は
-     390px幅では1行に収まり、狭い端末では折り返して全部見せる */
+     390px幅では1行に収まる幅に詰め、狭い端末では折り返して全部見せる。
+     音名切替と＃表示は「ドレミ／CDE／＃表示」のひと組
+     （.notation-controls）なので、折り返してもCDEだけ孤立しない */
   .editor-tabs,.row.timbre-row,.editor-playback,.editor-actions{margin:4px 0}
+  .editor-tabs{gap:5px 3px}
   .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
     height:38px;min-height:38px;padding:4px 8px;font-size:12.5px}
-  .editor-tab-btn{min-width:72px}
-  .editor-tabs button:not(.editor-tab-btn){min-width:52px;padding-inline:6px}
+  .editor-tabs button{font-size:12px}
+  .editor-tab-btn{min-width:62px;padding-inline:3px}
+  .editor-tabs .notation-toggle button{min-width:44px;padding-inline:3px}
+  .editor-tabs label{gap:2px;font-size:12px}
   button.timbre-btn{min-width:76px}
   .editor-playback button{min-width:88px}
   .editor-actions button{min-width:84px}
@@ -719,7 +758,9 @@ footer{
 </header>
 <main id="app"></main>
 <footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
-このアプリはAIを活用して開発しました。<br>
+デモ曲とイラストは、依頼したクリエイターが制作したものです。アプリの開発にはAIを活用しています。<br>
+アプリ © 2026 すん<br>
+<a href="https://x.com/tsugihagi_song" target="_blank" rel="noopener noreferrer">公式X @tsugihagi_song</a><br>
 <a href="#" id="foot-terms">利用規約・著作権</a></footer>
 <script src="/audio.js"></script>
 <script>
@@ -783,14 +824,15 @@ function fastScrollTo(top) {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = window.scrollY;
   const dist = top - from;
-  if (reduce || Math.abs(dist) < 2) { window.scrollTo(0, top); return; }
+  // 縦だけ動かし、横位置は変えない（0へ戻すと画面が横へ飛んで見えるため）
+  if (reduce || Math.abs(dist) < 2) { window.scrollTo(window.scrollX, top); return; }
   if (scrollAnim) cancelAnimationFrame(scrollAnim);
   const dur = Math.min(320, Math.max(140, Math.abs(dist) * 0.12));
   const t0 = performance.now();
   const step = t => {
     const p = Math.min(1, (t - t0) / dur);
     const e = 1 - Math.pow(1 - p, 3);
-    window.scrollTo(0, from + dist * e);
+    window.scrollTo(window.scrollX, from + dist * e);
     scrollAnim = p < 1 ? requestAnimationFrame(step) : null;
   };
   scrollAnim = requestAnimationFrame(step);
@@ -830,7 +872,6 @@ function renderAuthArea() {
     area.innerHTML = `<label>表示名 <input id="myname" size="10" maxlength="30" value="" aria-describedby="myname-error"></label>
       <span class="small" id="myname-count" title="表示名は30文字までです"></span>
       <span class="small field-error" id="myname-error" role="alert" style="display:none"></span>
-      <span>${escHtml(me.email)}</span>
       <button onclick="viewHiddenUsers()">🙈 非表示中<span id="hidden-count"></span></button>
       <button id="notif-button" onclick="viewNotifications()" aria-label="通知" title="通知（未読があるときだけ赤い数字が出て、開くと消えます）">🔔 通知<span id="notif-badge" aria-hidden="true"></span></button>
       ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
@@ -1275,7 +1316,7 @@ function songCard(s, inGallery, rank, rankLabel) {
   const mine = isMySong(s);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
-    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">${creditsText(s, s.revealed)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
     ${inGallery ? '' : creatorRoomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
@@ -1369,6 +1410,29 @@ function assigneeLabel(sec, showActualName = false) {
   // 非表示で名前を伏せるのは、募集中など作曲中の自分の画面だけ。
   return !showActualName && (sec.assigneeHidden || isUserHidden(sec.assigneeUserId)) && !sec.mine
     ? '非表示中の人' : sec.assigneeName;
+}
+// 作成者と協力者（担当参加者）のクレジット表示。
+// セクションの再生ボタン内の名前は小さい画面で省略されてしまうため、
+// 曲カード・曲詳細・公式デモカードに名前を全部出す。
+// 答え合わせ前は非表示中の人の名前を伏せ、答え合わせ後は実名を出す。
+function collaboratorNames(s, showActualName) {
+  if (!s || s.roomLocked || !Array.isArray(s.sections)) return [];
+  const seen = new Set(); const names = [];
+  for (const sec of s.sections) {
+    if (!sec.assigneeName) continue;
+    if (s.creatorUserId && sec.assigneeUserId === s.creatorUserId) continue;
+    if (!s.creatorUserId && sec.assigneeName === s.creatorName) continue;
+    const key = sec.assigneeUserId || sec.assigneeName;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(assigneeLabel(sec, showActualName));
+  }
+  return names;
+}
+function creditsText(s, showActualName) {
+  const collaborators = collaboratorNames(s, showActualName);
+  return `作成：${escHtml(s.creatorName)}`
+    + (collaborators.length ? ` ／ 協力：${collaborators.map(escHtml).join('・')}` : '');
 }
 function updateHiddenCount() {
   const b = document.getElementById('hidden-count');
@@ -1496,10 +1560,18 @@ const BAR_OPTIONS = [2,4,6,8];
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 function inferPresetName(list) {
   if (!list || !list.length) return 'カスタム進行';
+  // 推定はプリセットの1周ぶん（カノン進行なら8コード）が丸ごと
+  // そろっているときだけ。手で組み替えた列がカノン進行の前半
+  // （例：4小節で C G Am Em）と偶然同じでも「カノン進行」とは
+  // 表示せず、カスタム進行にする。プリセットボタンで選んだ場合は
+  // sec.preset に名前が残るので、4小節で選んだカノン進行は
+  // そのままカノン進行と表示される。
   for (const [name, preset] of Object.entries(PRESETS))
-    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+    if (list.length % preset.length === 0
+      && list.every((chord, i) => chord === preset[i % preset.length])) return name;
   for (const [name, preset] of Object.entries(LEGACY_PRESETS))
-    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+    if (list.length % preset.length === 0
+      && list.every((chord, i) => chord === preset[i % preset.length])) return name;
   return 'カスタム進行';
 }
 // セクション1つの進行名。サーバーが返す sec.progressionName を優先する。
@@ -1523,17 +1595,32 @@ let newSongMode = 'tsugihagi';
 // セクションごとの進行選択（既定はスペース版と同じ A=小室／B=切ない／サビ=王道）
 // セクション構成（スペース版と同じ：ソロ1〜6／つぎはぎ2〜6セクション、各2/4/6/8小節、
 // 名前は20文字まで自由入力、追加既定は「間奏」4小節・シンプル進行）
-let newSongSections = SECTION_NAMES.map((name,i)=>({name,bars:4,preset:DEFAULT_SECTION_PRESETS[i],chords:[...PRESETS[DEFAULT_SECTION_PRESETS[i]]]}));
+// 各セクションに作成フォーム内だけの安定した key を付け、部屋主の担当選択が
+// 追加・削除・名前変更・並び替えで別のセクションへずれないようにする。
+let newSectionKeySeq = 0;
+const makeNewSection = (name, bars, preset) => ({ key: ++newSectionKeySeq, name, bars, preset, chords: [...PRESETS[preset]] });
+let newSongSections = SECTION_NAMES.map((name,i)=>makeNewSection(name, 4, DEFAULT_SECTION_PRESETS[i]));
+// 部屋主が作成時に担当するセクションの key。null は「まだ決めない」（既定）。
+let newSongOwnerSectionKey = null;
+const newSongOwnerSectionIndex = () => newSongMode === 'tsugihagi'
+  ? newSongSections.findIndex(sec => sec.key === newSongOwnerSectionKey) : -1;
+window.selectNewOwnerSection = key => {
+  newSongOwnerSectionKey = (key === null || newSongSections.some(sec => sec.key === key)) ? key : null;
+  rerenderNewSongForm();
+  const btn = document.querySelector(`[data-new-owner-section="${key === null ? 'none' : key}"]`);
+  if (btn) btn.focus({ preventScroll: true });
+};
 let chordPickerTarget = null; // {section, bar} コード選択シートの対象
+let chordPickerReturnScroll = null; // シートを開く直前のスクロール位置 {x, y}
 const minNewSections = () => newSongMode === 'tsugihagi' ? 2 : 1;
 window.selectNewMode = mode => {
   newSongMode = mode;
   // モードで最小セクション数と理由表示が変わるため、入力を保って描き直す
   rerenderNewSongForm();
 };
-function refreshNewSectionChords(sectionIdx) {
+function refreshNewSectionChords(sectionIdx, explicitPreset) {
   const sec = newSongSections[sectionIdx]; if(!sec) return;
-  const presetName = inferPresetName(sec.chords);
+  const presetName = explicitPreset || inferPresetName(sec.chords);
   sec.preset = PRESETS[presetName] ? presetName : null;
   document.querySelectorAll(`[data-new-preset-section="${sectionIdx}"]`).forEach(b => {
     const on = b.dataset.newPreset === sec.preset;
@@ -1560,11 +1647,25 @@ function rerenderNewSongForm(focusId) {
   document.querySelectorAll('.new-room-tag').forEach(x=>x.checked=keep.tags.includes(x.value));
   if(focusId) scrollToOptimal('#'+focusId);
 }
-window.updateNewSectionName=(idx,value)=>{ if(newSongSections[idx]) newSongSections[idx].name=value; };
+window.updateNewSectionName=(idx,value)=>{
+  const sec=newSongSections[idx]; if(!sec) return;
+  sec.name=value;
+  // 名前入力中は再描画しない（フォーカスを保つ）ため、担当選択の表示だけ追従させる
+  const btn=document.querySelector(`[data-new-owner-section="${sec.key}"]`);
+  if(btn){
+    const label=value.trim()||'セクション';
+    const main=btn.querySelector('.choice-main');
+    if(main) main.textContent=label;
+    btn.setAttribute('aria-label',`自分の担当：${label}（${sec.bars}小節）`);
+  }
+};
 window.addNewSection=()=>{ if(newSongSections.length>=6)return;
-  newSongSections.push({name:'間奏',bars:4,preset:'シンプル',chords:[...PRESETS['シンプル']]});
+  newSongSections.push(makeNewSection('間奏',4,'シンプル'));
   rerenderNewSongForm('new-section-'+(newSongSections.length-1)); };
-window.removeNewSection=idx=>{ if(newSongSections.length<=minNewSections())return; newSongSections.splice(idx,1); rerenderNewSongForm('new-song-form'); };
+window.removeNewSection=idx=>{ if(newSongSections.length<=minNewSections())return;
+  // 選択中のセクションを消したら「まだ決めない」に戻す（別のセクションへずらさない）
+  if(newSongSections[idx] && newSongSections[idx].key===newSongOwnerSectionKey) newSongOwnerSectionKey=null;
+  newSongSections.splice(idx,1); rerenderNewSongForm('new-song-form'); };
 window.moveNewSection=(idx,dir)=>{ const j=idx+dir; if(j<0||j>=newSongSections.length)return;
   [newSongSections[idx],newSongSections[j]]=[newSongSections[j],newSongSections[idx]]; rerenderNewSongForm('new-section-'+j); };
 window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR_OPTIONS.includes(bars))return;
@@ -1577,30 +1678,48 @@ window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR
   const isPreset=preset&&sec.chords.every((chord,i)=>chord===preset[i%preset.length]);
   const source=isPreset?preset:sec.chords;
   sec.chords=Array.from({length:bars},(_,i)=>source[i%source.length]); sec.bars=bars;
+  if(!isPreset){ const inferred=inferPresetName(sec.chords); sec.preset=PRESETS[inferred]?inferred:null; }
   rerenderNewSongForm('new-section-'+idx); };
 window.selectNewPreset = (sectionIdx, name) => {
   const sec=newSongSections[sectionIdx]; if (!PRESETS[name] || !sec) return;
   sec.chords = Array.from({length:sec.bars},(_,i)=>PRESETS[name][i % PRESETS[name].length]);
-  closeChordPicker(); refreshNewSectionChords(sectionIdx);
+  closeChordPicker(); refreshNewSectionChords(sectionIdx, name);
 };
 window.openChordPicker = (sectionIdx, bar) => {
-  chordPickerTarget = { section: sectionIdx, bar };
   const sheet = document.getElementById('chord-picker'); if (!sheet) return;
+  chordPickerTarget = { section: sectionIdx, bar };
+  // シートはフォームの下の方にあるため開くとそこまでスクロールする。
+  // 選んだ／閉じたあとに元の場所へ戻れるよう、開く直前の位置を覚えておく
+  chordPickerReturnScroll = { x: window.scrollX, y: window.scrollY };
   const sec=newSongSections[sectionIdx]; const current = sec.chords[bar];
   sheet.innerHTML = `<div class="row"><strong>${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード</strong>
-    <button type="button" onclick="closeChordPicker()">閉じる</button></div>
+    <button type="button" onclick="closeChordPicker(true)">閉じる</button></div>
     <div class="row">${CHORD_LIST.map(chord =>
       `<button type="button" class="choice-btn${chord === current ? ' on' : ''}" aria-pressed="${chord === current}" onclick="pickChord('${chord}')"><span class="choice-main">${chord}</span></button>`).join('')}</div>`;
   sheet.style.display = ''; scrollToOptimal('#chord-picker');
 };
-window.closeChordPicker = () => { chordPickerTarget = null;
-  const sheet = document.getElementById('chord-picker'); if (sheet) sheet.style.display = 'none'; };
+// restoreScroll=true（コード選択・「閉じる」）のときは、シートを開く前の
+// スクロール位置（横位置も含む）へそのまま戻し、フォーカスも元の
+// 小節コードボタンへ戻す。プリセット選択など、その場で結果が見える
+// 操作から閉じるときは位置を動かさない。
+window.closeChordPicker = (restoreScroll = false) => {
+  const target = chordPickerTarget; chordPickerTarget = null;
+  const back = chordPickerReturnScroll; chordPickerReturnScroll = null;
+  // シートへ向かう途中のスクロールアニメーションが残っていると、
+  // 閉じたあとも画面が下へ飛び続けるため、必ず止める
+  if (scrollAnim) { cancelAnimationFrame(scrollAnim); scrollAnim = null; }
+  const sheet = document.getElementById('chord-picker'); if (sheet) sheet.style.display = 'none';
+  if (!restoreScroll || !back) return;
+  window.scrollTo(back.x, back.y);
+  const btn = target && document.getElementById(`new-chord-${target.section}-${target.bar}`);
+  if (btn) btn.focus({ preventScroll: true });
+};
 window.pickChord = chord => {
   if (!chordPickerTarget || !CHORD_LIST.includes(chord)) return;
   const { section, bar } = chordPickerTarget;
   newSongSections[section].chords[bar] = chord;
-  closeChordPicker(); refreshNewSectionChords(section);
-  scrollToOptimal(`#new-chord-${section}-${bar}`);
+  refreshNewSectionChords(section);
+  closeChordPicker(true);
 };
 const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
 
@@ -1636,6 +1755,7 @@ function renderHome(opts = {}) {
   const pastCount = myPastSongs().length;
   // 部屋の乱立防止：答え合わせ前で進行中のつぎはぎ部屋（自分が部屋主）は3部屋まで
   const activeRoomCount = songs.filter(s => s.isCreator && s.mode === 'tsugihagi' && !s.revealed).length;
+  const newOwnerIdx = newSongOwnerSectionIndex();
   app.innerHTML = `
   ${demo ? `<div class="card" id="home-demo"><strong>🎧 公式デモ「${escHtml(demo.title)}」</strong>
     <span class="small">作曲：${escHtml(demo.creatorName)} ／ コード進行：${escHtml(progressionNameOf(demo))}。こんな曲も作れちゃいます。</span>
@@ -1665,9 +1785,12 @@ function renderHome(opts = {}) {
     <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}</span>
     <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}（${sec.chords.join(' ')}）</span></div>
-    <div class="row"><span class="small">小節ごとのコード（押すと変えられます）</span>
-    ${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</div></div>`).join('')}
+    <div class="new-chords"><span class="small new-chords-label">小節ごとのコード（押すと変えられます）</span>
+    <span class="choice-group choice-group-chords" role="group" aria-label="${escHtml(sec.name||'セクション')}の小節ごとのコード" style="--chord-cols:${sec.chords.length};--chord-cols-mobile:${sec.chords.length === 6 ? 3 : Math.min(sec.chords.length, 4)}">${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</span></div></div>`).join('')}
     ${newSongSections.length<6?`<div class="row"><button type="button" onclick="addNewSection()">＋ セクションを追加</button><span class="small">最大6セクションまで。↑↓で順番を入れ替えられます。</span></div>`:''}
+    ${newSongMode === 'tsugihagi' ? `<div class="row" id="new-owner-section"><span class="small"><strong>自分の担当セクション</strong>（任意・1つまで。選ぶと作成と同時にあなたの担当になり、他の人は担当できません）</span>
+    <span class="choice-group choice-group-owner" role="group" aria-label="自分の担当セクション"><button type="button" class="choice-btn${newOwnerIdx < 0 ? ' on' : ''}" data-new-owner-section="none" aria-pressed="${newOwnerIdx < 0}" onclick="selectNewOwnerSection(null)"><span class="choice-main">まだ決めない</span><span class="choice-sub">作成後に担当できます</span></button>${newSongSections.map((sec, idx) => `<button type="button" class="choice-btn${idx === newOwnerIdx ? ' on' : ''}" data-new-owner-section="${sec.key}" aria-pressed="${idx === newOwnerIdx}" aria-label="自分の担当：${escHtml(sec.name.trim() || 'セクション')}（${sec.bars}小節）" onclick="selectNewOwnerSection(${sec.key})"><span class="choice-main">${escHtml(sec.name.trim() || 'セクション')}</span><span class="choice-sub">${idx + 1}番目・${sec.bars}小節</span></button>`).join('')}</span>
+    <span class="small" role="status">${newOwnerIdx >= 0 ? `作成と同時に「${escHtml(newSongSections[newOwnerIdx].name.trim() || 'セクション')}」を担当します。未担当は残り${newSongSections.length - 1}セクションです。` : '作成時はどのセクションも未担当です。作成後に自分で担当することもできます。'}</span></div>` : ''}
     <div class="card" id="chord-picker" style="display:none" role="group" aria-label="コード選択"></div>
     <div class="row" id="new-recruiting-row"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}><label class="small"><input id="new-recruiting" type="checkbox" checked>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
@@ -1687,10 +1810,10 @@ function renderHome(opts = {}) {
     <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
     <button onclick="viewAuth('login')">ログイン</button></div></div>`}
   ${me ? `<h2 id="current-songs">今作ってる曲（${current.length}曲）</h2>
-  <p class="small">答え合わせ前の、作りかけの曲だけをここに出します。答え合わせ済みの過去の曲はギャラリーに収めました。参加中の部屋は ${participatingRoomCount()}／3 部屋です。なかなか完成しない部屋は、カードの「この部屋から抜ける」で抜けると参加枠が空いて、新しい部屋に参加できます。</p>
-  <div class="row"><button onclick="viewGallery('mine','likes')">⭐ ギャラリーで過去の曲を見る（${pastCount}曲）</button></div>
   ${current.length ? current.map(s => songCard(s, false)).join('')
-    : '<p class="small">今作ってる曲はありません。新しい曲を作るか、「募集中」から担当に入ってみよう。</p>'}`
+    : '<p class="small">今作ってる曲はありません。新しい曲を作るか、「募集中」から担当に入ってみよう。</p>'}
+  <p class="small">答え合わせ前の、作りかけの曲だけをここに出します。答え合わせ済みの過去の曲はギャラリーに収めました。参加中の部屋は ${participatingRoomCount()}／3 部屋です。なかなか完成しない部屋は、カードの「この部屋から抜ける」で抜けると参加枠が空いて、新しい部屋に参加できます。</p>
+  <div class="row"><button onclick="viewGallery('mine','likes')">⭐ ギャラリーで過去の曲を見る（${pastCount}曲）</button></div>`
   : `<h2>みんなの完成曲</h2>
   <p class="small">答え合わせ済みの公開曲はギャラリーで聞けます。いいねランキング・新着順・ランダムピックアップから探してみてね。</p>
   <div class="row"><button onclick="viewGallery('all','likes')">ギャラリーを見る</button></div>`}`;
@@ -1791,6 +1914,9 @@ window.createSong = async () => {
     const s = await api('/api/songs', {
       title, mode: newSongMode, bpm: Number($('#new-bpm').value),
       recruiting: newSongMode === 'tsugihagi' && $('#new-recruiting').checked,
+      // 部屋主の担当は並び順の番号で送る（選択は key で保持しているため、
+      // 並び替え・削除後も選んだセクション自体の番号になる）。ソロ／未選択は null。
+      ownerSectionIndex: newSongOwnerSectionIndex() >= 0 ? newSongOwnerSectionIndex() : null,
       roomTags, roomNote: $('#new-room-note').value, roomPassword,
       sections: newSongSections.map(sec => ({
         name: sec.name.trim(), bars: sec.bars,
@@ -1801,6 +1927,8 @@ window.createSong = async () => {
     // 作成できたことに気づけるよう、作成した曲の詳細画面へ移動して
     // 曲名あたり（画面上部）が見える位置にする（ソロ／つぎはぎ共通）。
     songListReturn = 'home';
+    // 次の曲作成に担当選択を持ち越さない（既定の「まだ決めない」に戻す）
+    newSongOwnerSectionKey = null;
     upsertSong(s);
     await openSong(s.id, { scrollTop: true });
   } catch(e){
@@ -1812,6 +1940,7 @@ window.createSong = async () => {
       if (err) { err.textContent = e.message; err.style.display = ''; scrollToOptimal('#new-section-count-error'); }
       else alert(e.message);
     }
+    else if (e.code === 'invalid_owner_section') { alert(e.message); scrollToOptimal('#new-owner-section'); }
     else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('new', e.message);
     else alert(e.message);
   } finally {
@@ -1834,7 +1963,7 @@ function recruitingCard(s) {
   const alreadyMine = s.sections.some(x => x.mine);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
-    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">${creditsText(s, false)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
     ${roomNoteHtml(s)}
     ${s.roomLocked
       ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション（${s.sections.map(x => escHtml(x.name)).join('・')}）。</div>`
@@ -2036,7 +2165,7 @@ window.playSongSectionOnly = (id, j) => {
 // 作った人の名前をクレジットとして出し、ダウンロードボタンは出さない。
 function officialDemoCard(s) {
   return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
-    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
+    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)}${collaboratorNames(s, true).length ? ` ／ 協力：${collaboratorNames(s, true).map(escHtml).join('・')}` : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
     ${playbackSectionsHtml(`song:${s.id}`, s.sections, j => `playSongById('${s.id}', ${j})`,
       x => x.assigneeName ? `：${escHtml(x.assigneeName)}` : '')}
     <div class="row"><button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button>
@@ -2100,7 +2229,7 @@ function viewTerms(opts = {}) {
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・「非表示」は、自分の画面の募集中一覧などでその人の募集が見えにくくなるだけの個人設定です。ギャラリーとランキングは全員共通で表示されます。非表示にされた人が募集や担当から外れることはなく、相手に非表示にしたことも伝わりません。問題のある曲は通報ボタンから知らせてください。</p>
   <p>・運営が公式デモに指定した曲は、作曲者名とともにデモ一覧に表示されます。公式デモ指定中は、作成者が曲を削除したりギャラリーから下げたり構成やテンポを変更したりできません（解除は運営のみ）。公式デモは試聴専用で、作成者・担当参加者以外はダウンロードできません。</p>
-  <p>・このアプリはAIを活用して開発しました。曲は、作った人たちがアプリ内のシーケンサーで打ち込んだものです。</p>
+  <p>・デモ曲とイラストは、依頼したクリエイターが制作したものです。アプリの開発にはAIを活用しています。曲は、作った人たちがアプリ内のシーケンサーで打ち込んだものです。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
   if (!opts.preserveScroll) scrollToOptimal('#terms-card');
 }
@@ -2373,7 +2502,7 @@ function viewTutorial(opts = {}) {
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。作成画面で自分の担当セクションも選べます（選ぶと作成と同時にあなたの担当になり、他の人はそのセクションを担当できません。「まだ決めない」なら作成後に担当できます）。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
     ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。グリッドは1小節だけ表示され、「1小節目 Am」などの小節コードボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示され、ループ再生中に小節コードボタンを押すとその小節の頭から再生し直して、そのまま追従が続きます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。'],
     ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節コードボタンを押すと、その小節へ移動してコードだけ試聴もできます（ループ再生中に押すと、その小節の頭から再生し直します）。'],
@@ -2463,7 +2592,8 @@ window.submitAuth = async mode => {
 function viewForgot(opts = {}) {
   stopPlay(); currentView = 'auth'; setActiveNav(null);
   app.innerHTML = `<div class="card" id="forgot-card"><h2>パスワード再設定</h2>
-  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります。</p>
+  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります（有効期限24時間）。届かない場合は迷惑メールフォルダも確認してください。</p>
+  <p class="small">メールが届かない・リンクが使えない場合は、登録したメールアドレスから運営（<a href="mailto:tsugihagi.song@gmail.com">tsugihagi.song@gmail.com</a>）へ連絡してください。再設定リンクをお渡しします。</p>
   <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
   <p class="small" id="forgot-msg"></p>
   <div class="row"><button class="primary" onclick="submitForgot()">再設定リンクを送る</button>
@@ -2522,9 +2652,29 @@ window.reportSong = async id => {
 async function viewAdmin(opts = {}) {
   stopPlay(); currentView = 'admin'; setActiveNav(null);
   let reports = [];
-  try { reports = await api('/api/admin/reports'); }
+  let mailStatus = null;
+  try {
+    [reports, mailStatus] = await Promise.all([
+      api('/api/admin/reports'),
+      api('/api/admin/mail-status').catch(() => null),
+    ]);
+  }
   catch(e) { alert(e.message); return viewHome(); }
-  app.innerHTML = `<h2 id="admin-heading">管理：通報一覧</h2>
+  app.innerHTML = `<h2 id="admin-heading">管理</h2>
+  <div class="card"><strong>パスワード再設定</strong>
+    <p class="small">${mailStatus && mailStatus.configured
+      ? '再設定メール：SMTP設定あり（' + escHtml(mailStatus.host || '') + '）'
+      : '再設定メール：SMTP未設定のためメール送信は使えません。下の欄から再設定リンクを発行して本人に渡してください（本人確認は登録メールアドレスからの連絡か等で行ってください）。'}</p>
+    <div class="row"><label class="small">対象の登録メールアドレス <input id="admin-reset-email" type="email" size="28"></label>
+    <button onclick="adminIssueResetLink()">再設定リンクを発行</button>
+    ${mailStatus && mailStatus.configured ? '<button onclick="adminTestMail()">テストメールを自分に送る</button>' : ''}</div>
+    <p class="small" id="admin-reset-msg"></p>
+    <div class="row" id="admin-reset-link-row" style="display:none">
+      <input id="admin-reset-link" readonly size="48" onclick="this.select()">
+      <button onclick="adminCopyResetLink()">コピー</button>
+    </div>
+  </div>
+  <h2>管理：通報一覧</h2>
   ${reports.length ? reports.map(r => `<div class="card">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(削除済み)')}</strong>
     <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'} ／ 通報 ${r.count}件</span></div>
@@ -2538,6 +2688,31 @@ async function viewAdmin(opts = {}) {
   if (!opts.preserveScroll) scrollToOptimal('#admin-heading');
 }
 window.viewAdmin = viewAdmin;
+window.adminIssueResetLink = async () => {
+  const email = document.getElementById('admin-reset-email').value.trim();
+  const msg = document.getElementById('admin-reset-msg');
+  const row = document.getElementById('admin-reset-link-row');
+  try {
+    const r = await api('/api/admin/reset-link', { email });
+    document.getElementById('admin-reset-link').value = r.link;
+    row.style.display = '';
+    msg.style.color = '#2e7d32';
+    msg.textContent = '再設定リンクを発行しました（' + r.expiresInHours + '時間有効）。本人に渡してください。';
+  } catch(e) { row.style.display = 'none'; msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
+window.adminCopyResetLink = async () => {
+  const input = document.getElementById('admin-reset-link');
+  const msg = document.getElementById('admin-reset-msg');
+  try { await navigator.clipboard.writeText(input.value); msg.textContent = 'コピーしました。本人に渡してください。'; }
+  catch(e) { input.select(); msg.textContent = 'コピーできませんでした。リンクを選択して手動でコピーしてください。'; }
+};
+window.adminTestMail = async () => {
+  const msg = document.getElementById('admin-reset-msg');
+  try {
+    const r = await api('/api/admin/test-mail', {});
+    msg.style.color = '#2e7d32'; msg.textContent = r.message;
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
 window.adminAct = async (songId, action) => {
   if (action === 'delete' && !confirm('この曲を削除しますか？元に戻せません。')) return;
   const done = markBusy(lastPressedButton, '処理中…');
@@ -2648,7 +2823,7 @@ window.openSong = async (id, opts = {}) => {
   const canChangeBpm = s.isCreator && !s.revealed && !s.published && !s.officialDemo;
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
-  <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
+  <p class="small">${creditsText(s, s.revealed)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
   ${!s.revealed ? `<div class="card" id="song-progress">
@@ -2724,7 +2899,7 @@ window.openSong = async (id, opts = {}) => {
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
     </div>` : ''}
     <div class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}</div>
-    <div class="section-chords">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
+    <div class="section-chords" style="--chord-cols:${sec.chords.length <= 4 ? sec.chords.length : (sec.chords.length === 6 ? 3 : 4)}">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
     <div class="section-actions">
       ${!sec.assigneeName ? (me
         ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>`
@@ -3287,9 +3462,10 @@ window.openEditor = (sid, secid) => {
          bar: 0, barPinned: false, loopPlaying: false, playBar: null };
   // bar=表示中の小節、playBar=再生中の小節（停止中は null）、
   // loopPlaying=作曲画面のループ再生中かどうか。
-  // 表示は原則として再生に追従し、barPinned（「📌 この小節に固定」）の
-  // ときだけ表示を止める。再生中に小節コードボタンを押すと、その小節の
-  // 頭から再生し直して追従に戻る（固定も解ける）
+  // 表示は原則として再生に追従し、barPinned（「📌 この小節だけループ」）の
+  // ときは表示も再生もその小節だけに固定する。全体ループ中に小節コード
+  // ボタンを押すとその小節頭から全体ループを続け、1小節ループ中に押すと
+  // 固定を解かず、押した小節だけのループへ移る
   renderEditor();
   scrollToOptimal('#editor-head');
 };
@@ -3308,11 +3484,11 @@ function updateCopyBarButton() {
   btn.title = `今表示している${n}小節目の音符を、他のすべての小節にコピーします（コピー先は置き換わります）`;
   btn.setAttribute('aria-label', `${n}小節目（今表示している小節）のメロディ・ベース・ドラムを、他のすべての小節にコピーします`);
 }
-// 追従／固定の状態表示と切り替えボタン（再生ボタンの横）。
-// 状態は2つだけ：再生に追従中／「固定」で表示を止めている間。
-// （再生中に小節を選ぶとその小節の頭から再生し直して追従するので、
-// 「選んだ小節で待つ」中間状態はない）。編集しながらループ全体を
-// 聞きたいときのために固定だけ残し、状態文とボタンをセットで出す
+// セクション全体ループ／1小節だけループの状態表示と切り替えボタン。
+// 状態は2つだけ：セクション全体をループして表示が追従する間／
+// 「この小節だけループ」で表示も再生も1小節に固定している間。
+// 全体ループ中に小節コードボタンを押すとその小節頭から全体ループを続け、
+// 1小節ループ中に押すと固定したまま押した小節だけのループへ移る
 function barFollowSig() {
   if (!ed || !ed.loopPlaying || ed.playBar == null) return 'off';
   return ed.barPinned ? 'pin-' + ed.bar : 'follow';
@@ -3320,11 +3496,11 @@ function barFollowSig() {
 function barFollowControlsHtml() {
   const sig = barFollowSig();
   if (sig === 'off')
-    return `<button type="button" disabled title="ループ再生中は、表示する小節を再生に追従させるか、この小節に固定するかを切り替えられます">▶ 再生に追従</button>`;
+    return `<button type="button" disabled title="ループ再生中は、今表示している小節だけを繰り返し再生できます">📌 この小節だけループ</button>`;
   if (sig === 'follow')
-    return `<button type="button" onclick="pinEditorBar()" title="今表示している小節に固定して、再生が進んでも表示を変えません（編集しながらループを聞く用）">📌 この小節に固定</button><span class="bar-follow-status" role="status">再生に追従中</span>`;
-  return `<button type="button" onclick="resumeBarFollow()" title="再生している小節の表示に戻して、追従を再開します">▶ 再生に追従する</button>`
-    + `<span class="bar-follow-status" role="status">📌 ${ed.bar + 1}小節目に固定中</span>`;
+    return `<button type="button" onclick="pinEditorBar()" title="今表示している小節の頭から再生し直し、その小節だけを繰り返します">📌 この小節だけループ</button><span class="bar-follow-status" role="status">セクション全体をループ中</span>`;
+  return `<button type="button" onclick="resumeBarFollow()" title="この小節の頭から再生し直し、そのまま次の小節へ進んでセクション全体のループに戻ります">▶ セクション全体に戻る</button>`
+    + `<span class="bar-follow-status" role="status">📌 ${ed.bar + 1}小節目だけループ中</span>`;
 }
 function updateBarFollowUi() {
   const box = document.querySelector('#bar-follow-controls');
@@ -3357,18 +3533,18 @@ window.clearEditorPlaybackUi = () => {
   ed.playBar = null;
   applyEditorBar();
 };
-// 明示的に固定する：再生が進んでも表示を変えない（編集しながら聞く用）
+// 明示的に固定する：表示中の小節の頭から再生し直し、その小節だけを
+// 繰り返す。再生し直すことで、先読みで予約済みの他小節の音も止まる。
+// 編集中の音符は getSections 経由で次の繰り返しから反映される
 window.pinEditorBar = () => {
   if (!ed || !ed.loopPlaying || ed.playBar == null) return;
-  ed.barPinned = true;
-  applyEditorBar();
+  playEditor(ed.bar, { pinBar: ed.bar });
 };
-// 追従に戻る：再生中の小節へ表示を移して、そのまま追い続ける
+// セクション全体に戻る：固定していた小節の頭から再生し直し、そのまま
+// 次の小節へ進んで、セクション先頭へ戻る全体ループを続ける
 window.resumeBarFollow = () => {
   if (!ed || !ed.loopPlaying || ed.playBar == null) return;
-  ed.barPinned = false;
-  ed.bar = ed.playBar;
-  applyEditorBar();
+  playEditor(ed.bar);
 };
 // 再生ステップ通知（小節単位の処理）。再生中の小節を記録して枠を移し、
 // 固定中でなければ表示もその小節へ追従させる
@@ -3388,15 +3564,19 @@ window.setEditorBar = i => {
 };
 // 小節コードボタン：「n小節目 コード」ボタン自体が小節移動を兼ねる。
 // 非再生時はその小節へ移動してコードを試聴する。ループ再生中は
-// その小節の頭から再生し直し、そのまま追従してループが続く
-// （固定中でもジャンプが優先され、固定は解ける）。再生し直しは
+// その小節の頭から再生し直し、そのまま追従して全体ループが続く。
+// 1小節ループ中は固定を解かず、押した小節だけのループへ移る。再生し直しは
 // playSections 内の stopPlay が予約済みの音・タイマーを止めてから
 // 始めるので、既に予約済みの音符が二重に鳴ることはない。
 // ガイドコードは再生側で小節頭に鳴るため、別途試聴は重ねない
 window.tapBarChord = (i, chord) => {
   if (!ed) return;
   const bar = Math.max(0, Math.min(ed.sec.bars - 1, i));
-  if (ed.loopPlaying) { playEditor(bar); return; }
+  if (ed.loopPlaying) {
+    if (ed.barPinned) playEditor(bar, { pinBar: bar });
+    else playEditor(bar);
+    return;
+  }
   setEditorBar(bar);
   previewChord(chord);
 };
@@ -3463,9 +3643,8 @@ function renderEditor() {
   <div class="row editor-tabs">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
       `<button class="editor-tab-btn ${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
-    ${tab !== 'drums' ? `<label class="small" title="＃（黒鍵）の行を表示する"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃表示</label>
-    ${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
-      `<button class="${notation()===v?'on':''}" aria-label="音名を${l}で表示" aria-pressed="${notation()===v}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}` : ''}
+    ${tab !== 'drums' ? `<span class="notation-controls"><span class="notation-toggle" role="group" aria-label="音名の表示">${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
+      `<button class="${notation()===v?'on':''}" aria-label="音名を${l}で表示" aria-pressed="${notation()===v}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}</span><label class="small" title="＃（黒鍵）の行を表示する"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃表示</label></span>` : ''}
   </div>
   ${tab !== 'drums' ? `<div class="row timbre-row" role="group" aria-label="音色">
     ${TIMBRES.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
@@ -3497,7 +3676,7 @@ function renderEditor() {
   </div>
   <div class="save-msg-row"><span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span></div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
-  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます。再生中は再生している小節が自動で表示され、再生中の小節のボタンにはオレンジの枠が付きます。ループ再生中に小節コードボタンを押すと、その小節の頭から再生し直して、そのまま次の小節へ追従しながらループが続きます（ガイドコードがONなら小節頭でコードも鳴ります）。編集しながらループ全体を聞きたいときは、再生ボタンの横の「📌 この小節に固定」で表示を止められます。固定中は「▶ 再生に追従する」で戻れます（固定中に小節コードボタンを押すと、その小節の頭から再生し直して追従に戻ります）。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
+  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます。再生中は再生している小節が自動で表示され、再生中の小節のボタンにはオレンジの枠が付きます。ループ再生中に小節コードボタンを押すと、その小節の頭から再生し直して、そのまま次の小節へ追従しながらループが続きます（ガイドコードがONなら小節頭でコードも鳴ります）。1つの小節に集中したいときは、再生ボタンの横の「📌 この小節だけループ」で表示も再生もその小節だけに固定できます。編集中の音符も次の繰り返しから鳴ります。「▶ セクション全体に戻る」で全体ループに戻れます（1小節ループ中に別の小節コードボタンを押すと、固定したままその小節だけのループへ移ります）。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
   const helpBox = $('#editor-help');
   if (helpBox && window.innerWidth > 640) helpBox.open = true;
@@ -3715,15 +3894,18 @@ window.setDrumKit = v => {
 };
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
 // startBar を指定すると、その小節の頭からループ再生を始める
-// （ループ再生中の小節ジャンプ用）。ループの戻り先は常に1小節目なので、
-// 3小節目へ飛んでも 3→4→1→2… とそのまま続く。再生し直しの際は
+// （ループ再生中の小節ジャンプ用）。通常はループの戻り先が1小節目なので、
+// 3小節目へ飛んでも 3→4→1→2… とそのまま続く。opts.pinBar を指定した
+// ときだけ、その小節の頭へ戻り続けて1小節だけを繰り返す。再生し直しの際は
 // playSections が stopPlay で予約済みの音・タイマーを止めてから始める
-window.playEditor = (startBar = 0) => {
+window.playEditor = (startBar = 0, opts = {}) => {
   const bar = Number.isInteger(startBar)
     ? Math.max(0, Math.min(ed.sec.bars - 1, startBar)) : 0;
-  // 再生開始（小節ジャンプ含む）は必ず追従から始める。固定も解ける
-  ed.barPinned = false;
-  ed.bar = bar;
+  const pinBar = Number.isInteger(opts.pinBar)
+    ? Math.max(0, Math.min(ed.sec.bars - 1, opts.pinBar)) : null;
+  // 通常の再生開始・小節ジャンプはセクション全体ループ。pinBar 指定時だけ固定
+  ed.barPinned = pinBar != null;
+  ed.bar = pinBar != null ? pinBar : bar;
   // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）。
   // タブ切り替えや元に戻す等で描き直されたら、集め直してハイライトを続ける。
   let cellsByStep = new Map();
@@ -3739,8 +3921,9 @@ window.playEditor = (startBar = 0) => {
   let highlighted = [];
   playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
     loop: true,
-    startStep: bar * 8,
-    loopStartStep: 0,
+    startStep: ed.bar * 8,
+    loopStartStep: pinBar != null ? pinBar * 8 : 0,
+    loopEndStep: pinBar != null ? (pinBar + 1) * 8 : undefined,
     // 再生中に打ち込んだ音符（追加・削除・音色変更・元に戻す等）が
     // 次の小節／次のループから鳴るよう、最新の音符を渡し続ける
     getSections: () => [{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }],
@@ -3748,8 +3931,8 @@ window.playEditor = (startBar = 0) => {
     metronome: () => { const m = $('#metro'); return !!(m && m.checked); },
     onStep: (cur, si, local) => {
       // 1小節表示では、再生中の小節へ自動で切り替える（小節コード
-      // ボタンの選択表示・再生中枠・追従／固定の表示もここで更新。
-      // 固定中だけ表示は動かさない）
+      // ボタンの選択表示・再生中枠・ループ状態の表示もここで更新。
+      // 1小節ループ中は表示もその小節に固定される）
       onEditorPlayStepBar(local);
       const sample = cellsByStep.get(local);
       if (!sample || (sample[0] && !sample[0].isConnected)) collectCells();
@@ -3762,7 +3945,7 @@ window.playEditor = (startBar = 0) => {
   // 実際に再生が始まっていればここで立て直す（最初のステップ通知を
   // 待たず、押した小節の表示・オレンジ枠・追従表示をすぐ出す）
   ed.loopPlaying = !!playTimer;
-  ed.playBar = playTimer ? bar : null;
+  ed.playBar = playTimer ? ed.bar : null;
   applyEditorBar();
 };
 const edLocked = () => !!ed.sec.done || !!ed.song.revealed;
