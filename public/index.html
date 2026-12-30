@@ -1605,11 +1605,15 @@ function inferPresetName(list) {
   // 表示せず、カスタム進行にする。プリセットボタンで選んだ場合は
   // sec.preset に名前が残るので、4小節で選んだカノン進行は
   // そのままカノン進行と表示される。
-  // キーを変えて移調したプリセットも、その進行名で表示する
-  for (const [name, preset] of Object.entries(PRESETS))
-    if (list.length % preset.length === 0
-      && KEY_OPTIONS.some(k => list.every((chord, i) =>
-        chord === transposeChord(preset[i % preset.length], k.shift)))) return name;
+  // キーを変えて移調したプリセットも、その進行名で表示する。
+  // キーがC以外なら「小室進行・キーD」のようにキーも付ける
+  // （聴いた人が「小室進行と違う」と思わないように）。
+  for (const [name, preset] of Object.entries(PRESETS)) {
+    if (list.length % preset.length !== 0) continue;
+    const key = KEY_OPTIONS.find(k => list.every((chord, i) =>
+      chord === transposeChord(preset[i % preset.length], k.shift)));
+    if (key) return key.shift === 0 ? name : `${name}・キー${key.name}`;
+  }
   for (const [name, preset] of Object.entries(LEGACY_PRESETS))
     if (list.length % preset.length === 0
       && list.every((chord, i) => chord === preset[i % preset.length])) return name;
