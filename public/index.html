@@ -2746,10 +2746,12 @@ async function viewAdmin(opts = {}) {
   stopPlay(); currentView = 'admin'; setActiveNav(null);
   let reports = [];
   let mailStatus = null;
+  let adminSongs = [];
   try {
-    [reports, mailStatus] = await Promise.all([
+    [reports, mailStatus, adminSongs] = await Promise.all([
       api('/api/admin/reports'),
       api('/api/admin/mail-status').catch(() => null),
+      api('/api/admin/songs').catch(() => []),
     ]);
   }
   catch(e) { alert(e.message); return viewHome(); }
@@ -2773,11 +2775,23 @@ async function viewAdmin(opts = {}) {
     <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'} ／ 通報 ${r.count}件</span></div>
     ${r.reasons.length ? `<div class="small">${r.reasons.map(x => '・' + escHtml(x)).join('<br>')}</div>` : ''}
     <div class="row">
-      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>` : ''}
+      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>`
+        : `<button onclick="adminAct('${r.songId}','republish')">公開に戻す</button>`}
       <button onclick="adminAct('${r.songId}','delete')">曲を削除</button>
       <button onclick="adminAct('${r.songId}','dismiss-reports')">問題なし（通報を消す）</button>
     </div></div>`).join('')
-    : '<p class="small">通報はありません。</p>'}`;
+    : '<p class="small">通報はありません。</p>'}
+  <h2>管理：完成済みの曲</h2>
+  <p class="small">テスト曲の削除や、非公開にした曲を公開に戻す（ロールバック）ときに使います。削除は元に戻せません。</p>
+  ${adminSongs.length ? adminSongs.map(r => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(無題)')}</strong>
+    <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'}${r.officialDemo ? ' ／ 公式デモ' : ''}</span></div>
+    <div class="row">
+      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>`
+        : `<button onclick="adminAct('${r.songId}','republish')">公開に戻す</button>`}
+      <button onclick="adminAct('${r.songId}','delete')">曲を削除</button>
+    </div></div>`).join('')
+    : '<p class="small">完成済みの曲はありません。</p>'}`;
   if (!opts.preserveScroll) scrollToOptimal('#admin-heading');
 }
 window.viewAdmin = viewAdmin;
