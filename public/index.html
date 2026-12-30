@@ -4350,11 +4350,8 @@ window.downloadSong = async (id, format) => {
   else if (inviteRoomId && /^[\w-]+$/.test(inviteRoomId)) {
     // 招待リンク（?room=曲ID）から来たら、その部屋の詳細を開く
     songListReturn = 'recruiting';
-    try {
-      const fetched = await api(`/api/songs/${inviteRoomId}`);
-      if (fetched) { upsertSong(fetched); openSong(inviteRoomId, { scrollToHeading: true }); }
-      else viewHome({ preserveScroll: true });
-    } catch(e) { viewHome({ preserveScroll: true }); }
+    // 鍵付き部屋は詳細取得が403になるが、openSong側でパスワード入力画面を出す
+    openSong(inviteRoomId, { scrollToHeading: true });
   }
   else if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial({ preserveScroll: true });
   else viewHome({ preserveScroll: true });
