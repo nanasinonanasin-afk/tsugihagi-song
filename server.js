@@ -309,20 +309,34 @@ const ALLOWED_CHORDS = new Set(['C','D','E','F','G','A','B','Am','Bm','Cm','Dm',
 function chordsMatchPreset(list, preset) {
   return list.length > 0 && list.every((chord, i) => chord === preset[i % preset.length]);
 }
+// 推定用：プリセットの1周ぶんが丸ごとそろっているときだけ一致とみなす。
+// 手で組み替えた列がカノン進行（8コード）の前半と偶然同じでも
+// 「カノン進行」と表示せず、カスタム進行にするため。
+function chordsMatchPresetFull(list, preset) {
+  return list.length > 0 && list.length % preset.length === 0 && chordsMatchPreset(list, preset);
+}
 function inferSectionProgressionName(sec, song) {
-  if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name])
+  let list = [];
+  try { list = JSON.parse(sec.chords); } catch { list = []; }
+  // 保存済みの進行名は、コード列がそのプリセットの並びと合っている
+  // ときだけ使う（プリセットボタンで4小節のカノン進行を選んだ曲は
+  // 名前が保存されているので、そのままカノン進行と表示される）。
+  if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name]
+    && chordsMatchPreset(list, PROGRESSION_PRESETS[sec.progression_name]))
     return sec.progression_name;
   // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
   if (song && song.progression_name) {
-    if (PROGRESSION_PRESETS[song.progression_name]) return song.progression_name;
-    if (song.progression_name === '切ない') return '切ない進行';
+    if (PROGRESSION_PRESETS[song.progression_name]
+      && chordsMatchPreset(list, PROGRESSION_PRESETS[song.progression_name]))
+      return song.progression_name;
+    if (song.progression_name === '切ない'
+      && chordsMatchPreset(list, LEGACY_PROGRESSION_PRESETS['切ない']))
+      return '切ない進行';
   }
-  let list = [];
-  try { list = JSON.parse(sec.chords); } catch { list = []; }
   for (const [name, preset] of Object.entries(PROGRESSION_PRESETS))
-    if (chordsMatchPreset(list, preset)) return name;
+    if (chordsMatchPresetFull(list, preset)) return name;
   for (const [name, preset] of Object.entries(LEGACY_PROGRESSION_PRESETS))
-    if (chordsMatchPreset(list, preset)) return name === '切ない' ? '切ない進行' : name;
+    if (chordsMatchPresetFull(list, preset)) return name === '切ない' ? '切ない進行' : name;
   return 'カスタム進行';
 }
 // 曲全体の表示名。全セクション同じならその名前、違えば「A／B／サビ」の順に並べる。
@@ -1453,7 +1467,8 @@ const server = http.createServer(async (req, res) => {
         const sectionPlans = secs.map((s, i) => {
           const bars = Number(s.bars);
           let presetName = PROGRESSION_PRESETS[s.progressionName] ? s.progressionName
-            : (s.progressionName === '切ない' ? '切ない進行' : legacyProgressionName);
+            : (s.progressionName === '切ない' ? '切ない進行'
+              : (s.progressionName === undefined ? legacyProgressionName : null));
           const manual = Array.isArray(s.chords) && s.chords.length
             ? Array.from({ length: bars }, (_, b) => s.chords[b % s.chords.length]) : null;
           // 進行もコード列も指定がなければ、スペース版と同じ既定をセクション順に当てる
@@ -1465,9 +1480,16 @@ const server = http.createServer(async (req, res) => {
           let chords;
           if (manual) {
             chords = manual;
-            const matched = Object.entries(PROGRESSION_PRESETS)
-              .find(([, preset]) => chordsMatchPreset(chords, preset));
-            presetName = matched ? matched[0] : null;
+            // プリセットボタンで選んだ名前が送られ、コード列がその並びと
+            // 合っていればその名前で保存する（4小節のカノン進行など）。
+            // 名前が無い手組みの列は、プリセット1周ぶんが丸ごと
+            // そろっているときだけその名前になり、それ以外は
+            // カスタム進行（名前なし）で保存する。
+            if (!(presetName && chordsMatchPreset(chords, PROGRESSION_PRESETS[presetName]))) {
+              const matched = Object.entries(PROGRESSION_PRESETS)
+                .find(([, preset]) => chordsMatchPresetFull(chords, preset));
+              presetName = matched ? matched[0] : null;
+            }
           } else {
             chords = Array.from({ length: bars }, (_, b) =>
               PROGRESSION_PRESETS[presetName][b % PROGRESSION_PRESETS[presetName].length]);
