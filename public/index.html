@@ -1223,9 +1223,15 @@ function shareTextPart(value, max) {
 }
 function xShareText(s) {
   const title = shareTextPart(s.title, 40) || '無題の曲';
-  let creator = shareTextPart(s.creatorName, 20) || 'だれか';
-  if (!creator.endsWith('さん')) creator += 'さん';
-  return `🎵「${title}」\n作成：${creator}\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
+  const withSan = name => name.endsWith('さん') ? name : name + 'さん';
+  const creator = withSan(shareTextPart(s.creatorName, 20) || 'だれか');
+  // 協力者（作成者を除く担当参加者）も名前を出す。Xの文字数に
+  // 収まるよう、協力者名は少し短めに切る。
+  const collaborators = collaboratorNames(s, true)
+    .map(name => withSan(shareTextPart(name, 12))).filter(Boolean);
+  return `🎵「${title}」\n作成：${creator}`
+    + (collaborators.length ? `\n協力：${collaborators.join('・')}` : '')
+    + `\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
 }
 function songShareUrl(s) {
   return `${APP_PUBLIC_URL}?song=${encodeURIComponent(s.id)}`;
@@ -1316,7 +1322,7 @@ function songCard(s, inGallery, rank, rankLabel) {
   const mine = isMySong(s);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
-    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">${creditsText(s, s.revealed)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
     ${inGallery ? '' : creatorRoomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
@@ -1410,6 +1416,29 @@ function assigneeLabel(sec, showActualName = false) {
   // 非表示で名前を伏せるのは、募集中など作曲中の自分の画面だけ。
   return !showActualName && (sec.assigneeHidden || isUserHidden(sec.assigneeUserId)) && !sec.mine
     ? '非表示中の人' : sec.assigneeName;
+}
+// 作成者と協力者（担当参加者）のクレジット表示。
+// セクションの再生ボタン内の名前は小さい画面で省略されてしまうため、
+// 曲カード・曲詳細・公式デモカードに名前を全部出す。
+// 答え合わせ前は非表示中の人の名前を伏せ、答え合わせ後は実名を出す。
+function collaboratorNames(s, showActualName) {
+  if (!s || s.roomLocked || !Array.isArray(s.sections)) return [];
+  const seen = new Set(); const names = [];
+  for (const sec of s.sections) {
+    if (!sec.assigneeName) continue;
+    if (s.creatorUserId && sec.assigneeUserId === s.creatorUserId) continue;
+    if (!s.creatorUserId && sec.assigneeName === s.creatorName) continue;
+    const key = sec.assigneeUserId || sec.assigneeName;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(assigneeLabel(sec, showActualName));
+  }
+  return names;
+}
+function creditsText(s, showActualName) {
+  const collaborators = collaboratorNames(s, showActualName);
+  return `作成：${escHtml(s.creatorName)}`
+    + (collaborators.length ? ` ／ 協力：${collaborators.map(escHtml).join('・')}` : '');
 }
 function updateHiddenCount() {
   const b = document.getElementById('hidden-count');
@@ -1537,10 +1566,18 @@ const BAR_OPTIONS = [2,4,6,8];
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 function inferPresetName(list) {
   if (!list || !list.length) return 'カスタム進行';
+  // 推定はプリセットの1周ぶん（カノン進行なら8コード）が丸ごと
+  // そろっているときだけ。手で組み替えた列がカノン進行の前半
+  // （例：4小節で C G Am Em）と偶然同じでも「カノン進行」とは
+  // 表示せず、カスタム進行にする。プリセットボタンで選んだ場合は
+  // sec.preset に名前が残るので、4小節で選んだカノン進行は
+  // そのままカノン進行と表示される。
   for (const [name, preset] of Object.entries(PRESETS))
-    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+    if (list.length % preset.length === 0
+      && list.every((chord, i) => chord === preset[i % preset.length])) return name;
   for (const [name, preset] of Object.entries(LEGACY_PRESETS))
-    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+    if (list.length % preset.length === 0
+      && list.every((chord, i) => chord === preset[i % preset.length])) return name;
   return 'カスタム進行';
 }
 // セクション1つの進行名。サーバーが返す sec.progressionName を優先する。
@@ -1587,9 +1624,9 @@ window.selectNewMode = mode => {
   // モードで最小セクション数と理由表示が変わるため、入力を保って描き直す
   rerenderNewSongForm();
 };
-function refreshNewSectionChords(sectionIdx) {
+function refreshNewSectionChords(sectionIdx, explicitPreset) {
   const sec = newSongSections[sectionIdx]; if(!sec) return;
-  const presetName = inferPresetName(sec.chords);
+  const presetName = explicitPreset || inferPresetName(sec.chords);
   sec.preset = PRESETS[presetName] ? presetName : null;
   document.querySelectorAll(`[data-new-preset-section="${sectionIdx}"]`).forEach(b => {
     const on = b.dataset.newPreset === sec.preset;
@@ -1647,11 +1684,12 @@ window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR
   const isPreset=preset&&sec.chords.every((chord,i)=>chord===preset[i%preset.length]);
   const source=isPreset?preset:sec.chords;
   sec.chords=Array.from({length:bars},(_,i)=>source[i%source.length]); sec.bars=bars;
+  if(!isPreset){ const inferred=inferPresetName(sec.chords); sec.preset=PRESETS[inferred]?inferred:null; }
   rerenderNewSongForm('new-section-'+idx); };
 window.selectNewPreset = (sectionIdx, name) => {
   const sec=newSongSections[sectionIdx]; if (!PRESETS[name] || !sec) return;
   sec.chords = Array.from({length:sec.bars},(_,i)=>PRESETS[name][i % PRESETS[name].length]);
-  closeChordPicker(); refreshNewSectionChords(sectionIdx);
+  closeChordPicker(); refreshNewSectionChords(sectionIdx, name);
 };
 window.openChordPicker = (sectionIdx, bar) => {
   const sheet = document.getElementById('chord-picker'); if (!sheet) return;
@@ -1931,7 +1969,7 @@ function recruitingCard(s) {
   const alreadyMine = s.sections.some(x => x.mine);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
-    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">${creditsText(s, false)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
     ${roomNoteHtml(s)}
     ${s.roomLocked
       ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション（${s.sections.map(x => escHtml(x.name)).join('・')}）。</div>`
@@ -2133,7 +2171,7 @@ window.playSongSectionOnly = (id, j) => {
 // 作った人の名前をクレジットとして出し、ダウンロードボタンは出さない。
 function officialDemoCard(s) {
   return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
-    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
+    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)}${collaboratorNames(s, true).length ? ` ／ 協力：${collaboratorNames(s, true).map(escHtml).join('・')}` : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
     ${playbackSectionsHtml(`song:${s.id}`, s.sections, j => `playSongById('${s.id}', ${j})`,
       x => x.assigneeName ? `：${escHtml(x.assigneeName)}` : '')}
     <div class="row"><button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button>
@@ -2791,7 +2829,7 @@ window.openSong = async (id, opts = {}) => {
   const canChangeBpm = s.isCreator && !s.revealed && !s.published && !s.officialDemo;
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
-  <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
+  <p class="small">${creditsText(s, s.revealed)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
   ${!s.revealed ? `<div class="card" id="song-progress">
