@@ -1666,6 +1666,9 @@ function refreshNewSectionChords(sectionIdx, explicitPreset) {
   document.querySelectorAll(`[data-new-preset-section="${sectionIdx}"]`).forEach(b => {
     const on = b.dataset.newPreset === sec.preset;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    const sub = b.querySelector('.choice-sub');
+    if (sub && PRESETS[b.dataset.newPreset])
+      sub.textContent = transposeChords(PRESETS[b.dataset.newPreset], sec.keyShift || 0).join(' ');
   });
   const customIndicator = document.getElementById('new-custom-' + sectionIdx);
   if (customIndicator) customIndicator.classList.toggle('on', !sec.preset);
@@ -1841,7 +1844,7 @@ function renderHome(opts = {}) {
     <span class="choice-group choice-group-bars" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
     ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
     <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
-    <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
+    <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${transposeChords(PRESETS[name], sec.keyShift || 0).join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
     <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）</span></div>
     <div class="row"><span class="small">キー</span>
     <span class="choice-group choice-group-key" role="group" aria-label="${escHtml(sec.name||'セクション')}のキー">${KEY_OPTIONS.map(k => `<button type="button" class="choice-btn${(sec.keyShift || 0) === k.shift ? ' on' : ''}" data-new-key-section="${idx}" data-new-key="${k.shift}" aria-pressed="${(sec.keyShift || 0) === k.shift}" onclick="selectNewKey(${idx},${k.shift})"><span class="choice-main">${k.name}</span></button>`).join('')}</span></div>
