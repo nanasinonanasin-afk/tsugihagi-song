@@ -416,8 +416,8 @@ nav button.on .nav-count{color:#7a2d08;background:rgba(255,253,248,.92);border-c
    茶色の枠とステッチだけにする。豪華さは順位バッジ自体で出し、
    1〜3位は王冠付きの金・銀・銅、4位以下は王冠なしの中立色にする。
    「金賞」「銀賞」「銅賞」の文字やリボンは付けず、順位の数字と色で示し、
-   王冠は傾けずまっすぐ表示する。王冠の大きさは2位を基準に
-   1〜3位すべて16pxで統一し、バッジの表示箇所によっても変えない */
+   王冠は傾けずまっすぐ表示する。王冠はバッジの頭に置き、大きさは文字より下に飛び出さないよう
+   1〜3位すべて14pxで統一し、少し上に寄せて文字と高さをそろえる */
 .rank-badge{
   display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
   margin-right:8px;padding:3px 12px;white-space:nowrap;
@@ -427,7 +427,7 @@ nav button.on .nav-count{color:#7a2d08;background:rgba(255,253,248,.92);border-c
   box-shadow:0 2px 0 rgba(107,63,34,.28),inset 0 1px 0 #fff;
   background-clip:padding-box;
 }
-.rank-badge .rank-crown{display:inline-flex;align-items:center;justify-content:center;flex:0 0 16px;width:16px;height:16px;transform:none;font-size:16px;line-height:1;filter:drop-shadow(0 1px 0 rgba(92,56,0,.35))}
+.rank-badge .rank-crown{display:inline-flex;align-items:center;justify-content:center;flex:0 0 14px;width:14px;height:14px;transform:translateY(-1px);font-size:14px;line-height:1;filter:drop-shadow(0 1px 0 rgba(92,56,0,.35))}
 .rank-badge.rank-1{
   color:#5c3800;background:linear-gradient(180deg,#fff3a6 0%,#ffd94d 45%,#f0a500 100%);
   border-color:#9a6200;
@@ -1081,7 +1081,9 @@ function rankBadgeHtml(rank, small, label) {
   const medal = n <= 3 ? ` rank-${n}` : '';
   const crown = n <= 3 ? '<span class="rank-crown" aria-hidden="true">👑</span>' : '';
   const prefix = label ? `${escHtml(label)} ` : '';
-  return `<span class="rank-badge${medal}${small ? ' rank-badge-small' : ''}" aria-label="${prefix}${n}位">${prefix}${crown}${n}位</span>`;
+  // 王冠はバッジの頭（「全体」の前）に置く。文字の間に挟むと
+  // 「全体👑1位」と読みにくく、頭の方が順位バッジらしく見える。
+  return `<span class="rank-badge${medal}${small ? ' rank-badge-small' : ''}" aria-label="${prefix}${n}位">${crown}${prefix}${n}位</span>`;
 }
 // 過去に作った曲（答え合わせ済み）の補足表示。ギャラリー側で自分の曲にだけ出す。
 // 公開中の順位はタイトル横のバッジ1か所だけにし、いいね数は下の操作行だけに出すため、
