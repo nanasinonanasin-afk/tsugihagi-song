@@ -1941,7 +1941,7 @@ function renderHome(opts = {}) {
   // 「つぎはぎソング」（タイトル）／「ホーム」を押したときの飛び先：
   // 作っている曲があれば「今作ってる曲」が見える位置へ、
   // なければ新しい曲を作るフォーム（未ログイン時は登録・ログイン案内）が見える位置へ。
-  if (opts.keepSearchFocus) {
+  if (opts.keepSearchFocus || searchWasFocused) {
     const input = document.getElementById('gallery-search');
     if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length); }
   }
@@ -2192,6 +2192,7 @@ window.claimFromRecruiting = async (sid, secid) => {
 // 自分の過去曲。未公開分も含むが、サーバーが参加者にしか返さないので他人には見えない）。
 let galleryFilter = 'all', gallerySort = 'likes', galleryRandomIds = null, galleryQuery = '';
 function viewGallery(filter, sort, reshuffle, opts = {}) {
+  const searchWasFocused = document.activeElement && document.activeElement.id === 'gallery-search';
   stopPlay(); currentView = 'gallery'; songListReturn = 'gallery'; setActiveNav('gallery');
   if (filter) { if (filter !== galleryFilter) galleryRandomIds = null; galleryFilter = filter; }
   if (sort) { if (sort !== gallerySort) galleryRandomIds = null; gallerySort = sort; }
@@ -2283,7 +2284,10 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
     if (!songsLoadedAt) loadSongs().then(() => {
       if (currentView === 'gallery') viewGallery(null, null, false, { preserveScroll: true });
     }).catch(() => {});
-    else refreshSongsInBackground('gallery', () => viewGallery(null, null, false, { preserveScroll: true }));
+    else refreshSongsInBackground('gallery', () => {
+      if (document.activeElement && document.activeElement.id === 'gallery-search') return;
+      viewGallery(null, null, false, { preserveScroll: true });
+    });
   }
 }
 window.viewGallery = viewGallery;
