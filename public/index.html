@@ -1577,6 +1577,23 @@ const LEGACY_PRESETS = {
   '切ない進行': ['Am','Em','F','G'],
 };
 const SECTION_NAMES = ['Aメロ', 'Bメロ', 'サビ'];
+// キー選択：プリセットはC／Am基準で、キーを選ぶとコード全体を移調する。
+// 選べるキーは白鍵の7つ（C D E F G A B）。移調後のコード名は
+// シャープ・フラット混じりの表記（C# Eb F# Ab Bb）でそろえる。
+const CHORD_ROOT_NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const KEY_OPTIONS = [
+  { name: 'C', shift: 0 }, { name: 'D', shift: 2 }, { name: 'E', shift: 4 },
+  { name: 'F', shift: 5 }, { name: 'G', shift: 7 }, { name: 'A', shift: 9 },
+  { name: 'B', shift: 11 },
+];
+function transposeChord(chord, shift) {
+  const m = /^([A-G][#b]?)(m?)$/.exec(chord || '');
+  if (!m) return chord;
+  const root = CHORD_ROOT_NAMES.indexOf(m[1]);
+  if (root < 0) return chord;
+  return CHORD_ROOT_NAMES[(root + shift % 12 + 12) % 12] + m[2];
+}
+const transposeChords = (list, shift) => list.map(c => transposeChord(c, shift));
 const PRESET_ORDER = ['王道進行','小室進行','カノン進行','シンプル','切ない進行'];
 const BAR_OPTIONS = [2,4,6,8];
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
@@ -1588,9 +1605,11 @@ function inferPresetName(list) {
   // 表示せず、カスタム進行にする。プリセットボタンで選んだ場合は
   // sec.preset に名前が残るので、4小節で選んだカノン進行は
   // そのままカノン進行と表示される。
+  // キーを変えて移調したプリセットも、その進行名で表示する
   for (const [name, preset] of Object.entries(PRESETS))
     if (list.length % preset.length === 0
-      && list.every((chord, i) => chord === preset[i % preset.length])) return name;
+      && KEY_OPTIONS.some(k => list.every((chord, i) =>
+        chord === transposeChord(preset[i % preset.length], k.shift)))) return name;
   for (const [name, preset] of Object.entries(LEGACY_PRESETS))
     if (list.length % preset.length === 0
       && list.every((chord, i) => chord === preset[i % preset.length])) return name;
@@ -1620,7 +1639,7 @@ let newSongMode = 'tsugihagi';
 // 各セクションに作成フォーム内だけの安定した key を付け、部屋主の担当選択が
 // 追加・削除・名前変更・並び替えで別のセクションへずれないようにする。
 let newSectionKeySeq = 0;
-const makeNewSection = (name, bars, preset) => ({ key: ++newSectionKeySeq, name, bars, preset, chords: [...PRESETS[preset]] });
+const makeNewSection = (name, bars, preset) => ({ key: ++newSectionKeySeq, name, bars, preset, keyShift: 0, chords: [...PRESETS[preset]] });
 let newSongSections = SECTION_NAMES.map((name,i)=>makeNewSection(name, 4, DEFAULT_SECTION_PRESETS[i]));
 // 部屋主が作成時に担当するセクションの key。null は「まだ決めない」（既定）。
 let newSongOwnerSectionKey = null;
@@ -1654,8 +1673,13 @@ function refreshNewSectionChords(sectionIdx, explicitPreset) {
     const btn = document.getElementById(`new-chord-${sectionIdx}-${bar}`);
     if (btn) btn.innerHTML = `<span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span>`;
   });
+  document.querySelectorAll(`[data-new-key-section="${sectionIdx}"]`).forEach(b => {
+    const on = Number(b.dataset.newKey) === (sec.keyShift || 0);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  });
+  const keyName = (KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name;
   const label = document.getElementById('new-preset-label-' + sectionIdx);
-  if (label) label.textContent = `選択中：${presetName}（${sec.chords.join(' ')}）`;
+  if (label) label.textContent = `選択中：${presetName}・キー${keyName}（${sec.chords.join(' ')}）`;
 }
 function rerenderNewSongForm(focusId) {
   const title=$('#new-title'), bpm=$('#new-bpm'), note=$('#new-room-note'), pw=$('#new-room-password');
@@ -1698,7 +1722,7 @@ window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR
   // 2小節で選んでから8小節にしても C G C G… にならず
   // C G Am Em F C F G になる）。マニュアルで組んだ列は従来どおり
   // 現在の列を循環／切り捨てする。
-  const preset=sec.preset&&PRESETS[sec.preset];
+  const preset=sec.preset&&transposeChords(PRESETS[sec.preset], sec.keyShift || 0);
   const isPreset=preset&&sec.chords.every((chord,i)=>chord===preset[i%preset.length]);
   const source=isPreset?preset:sec.chords;
   sec.chords=Array.from({length:bars},(_,i)=>source[i%source.length]); sec.bars=bars;
@@ -1706,8 +1730,18 @@ window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR
   rerenderNewSongForm('new-section-'+idx); };
 window.selectNewPreset = (sectionIdx, name) => {
   const sec=newSongSections[sectionIdx]; if (!PRESETS[name] || !sec) return;
-  sec.chords = Array.from({length:sec.bars},(_,i)=>PRESETS[name][i % PRESETS[name].length]);
+  const preset = transposeChords(PRESETS[name], sec.keyShift || 0);
+  sec.chords = Array.from({length:sec.bars},(_,i)=>preset[i % preset.length]);
   closeChordPicker(); refreshNewSectionChords(sectionIdx, name);
+};
+window.selectNewKey = (sectionIdx, shift) => {
+  const sec=newSongSections[sectionIdx];
+  if (!sec || !KEY_OPTIONS.some(k => k.shift === shift)) return;
+  const delta = shift - (sec.keyShift || 0);
+  sec.keyShift = shift;
+  sec.chords = transposeChords(sec.chords, delta);
+  closeChordPicker();
+  refreshNewSectionChords(sectionIdx, sec.preset || undefined);
 };
 window.openChordPicker = (sectionIdx, bar) => {
   const sheet = document.getElementById('chord-picker'); if (!sheet) return;
@@ -1745,7 +1779,7 @@ window.pickChord = chord => {
   refreshNewSectionChords(section);
   closeChordPicker(true);
 };
-const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
+const CHORD_LIST = [...CHORD_ROOT_NAMES, ...CHORD_ROOT_NAMES.map(n => n + 'm')];
 
 // ---------- ホーム／ギャラリーの曲の分け方 ----------
 // ホームは「今作ってる曲」（自分が作成者か担当参加者で、答え合わせ前）だけにしてすっきりさせる。
@@ -1808,7 +1842,9 @@ function renderHome(opts = {}) {
     ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
     <div class="row"><span class="small"><strong>${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${PRESETS[name].join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
-    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}（${sec.chords.join(' ')}）</span></div>
+    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）</span></div>
+    <div class="row"><span class="small">キー</span>
+    <span class="choice-group" role="group" aria-label="${escHtml(sec.name||'セクション')}のキー">${KEY_OPTIONS.map(k => `<button type="button" class="choice-btn${(sec.keyShift || 0) === k.shift ? ' on' : ''}" data-new-key-section="${idx}" data-new-key="${k.shift}" aria-pressed="${(sec.keyShift || 0) === k.shift}" onclick="selectNewKey(${idx},${k.shift})"><span class="choice-main">${k.name}</span></button>`).join('')}</span></div>
     <div class="new-chords"><span class="small new-chords-label">小節ごとのコード（押すと変えられます）</span>
     <span class="choice-group choice-group-chords" role="group" aria-label="${escHtml(sec.name||'セクション')}の小節ごとのコード" style="--chord-cols:${sec.chords.length};--chord-cols-mobile:${sec.chords.length === 6 ? 3 : Math.min(sec.chords.length, 4)}">${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</span></div></div>`).join('')}
     ${newSongSections.length<6?`<div class="row"><button type="button" onclick="addNewSection()">＋ セクションを追加</button><span class="small">最大6セクションまで。↑↓で順番を入れ替えられます。</span></div>`:''}

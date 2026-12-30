@@ -257,9 +257,19 @@ function drum(kind, at, kit = 'standard') {
     else noiseHit(0.04, 0.15, 'highpass', 7000); // hat
   }
 }
-const CHORD_TONES = { C:[60,64,67], D:[62,66,69], E:[64,68,71], F:[65,69,72], G:[67,71,74], A:[69,73,76], B:[71,75,78],
-  Am:[57,60,64], Bm:[59,62,66], Cm:[60,63,67], Dm:[62,65,69], Em:[64,67,71], Fm:[65,68,72], Gm:[67,70,74],
-  'C#m':[61,64,68], 'F#m':[66,69,73], 'G#m':[68,71,75], Bb:[70,74,77], Eb:[63,67,70], Ab:[68,72,75] };
+// ガイドコードの構成音。全12音のメジャー／マイナーに対応する
+// （キー選択で移調したコードも鳴らせるようにするため）。
+const CHORD_TONES = (() => {
+  const names = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  const tones = {};
+  names.forEach((name, i) => {
+    tones[name] = [60 + i, 64 + i, 67 + i];
+    tones[name + 'm'] = [60 + i, 63 + i, 67 + i];
+  });
+  // 旧表記（移調前からある曲のガイドコード用）
+  tones['G#m'] = tones['Abm'];
+  return tones;
+})();
 function playChord(chord, at, dur) { (CHORD_TONES[chord] || CHORD_TONES.C).forEach(m => tone(m - 12, at, dur, 'piano', 0.10)); }
 
 // 再生エンジン：sections=[{bars,chords,notes}]
