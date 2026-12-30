@@ -2962,7 +2962,7 @@ window.openSong = async (id, opts = {}) => {
       if (e.code === 'auth_required') return viewAuth('login');
       if (e.code === 'room_password_required')
         return renderRoomPassword(e.data && e.data.song || { id }, opts);
-      alert(e.message); return viewHome();
+      alert(e.message === 'not found' ? 'この部屋は解散済みか、見つかりませんでした。' : e.message); return viewHome();
     }
     done();
   }
@@ -4362,6 +4362,8 @@ window.downloadSong = async (id, format) => {
   const resetToken = params.get('reset_token');
   const sharedSongId = params.get('song');
   const inviteRoomId = params.get('room');
+  // 招待・共有リンクのパラメータは読み取ったらURLから消す（解散済み部屋のURLが残らないように）
+  if (sharedSongId || inviteRoomId) history.replaceState(null, '', location.pathname);
   if (resetToken) viewResetPassword(resetToken, { preserveScroll: true });
   else if (sharedSongId && /^[\w-]+$/.test(sharedSongId)) {
     // Xの宣伝リンク（?song=曲ID）から来たら、その曲の詳細を開く。
