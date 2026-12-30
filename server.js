@@ -172,6 +172,13 @@ const EMPTY_ROOM_AUTO_CLOSE_MS = 30 * 24 * 60 * 60e3;
 if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'display_name_norm')) {
   db.exec('ALTER TABLE users ADD COLUMN display_name_norm TEXT');
 }
+// 管理者なりすまし対策：新規登録だけではメールアドレスの所有が確認できないため、
+// 管理者権限はメール確認済み（再設定リンク経由で本人確認できた）アカウントだけに与える。
+// 既存アカウントは移行時に確認済みとして扱う（運用中の管理者を締め出さないため）。
+if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE users SET email_verified=1');
+}
 {
   const updNorm = db.prepare('UPDATE users SET display_name_norm=? WHERE id=?');
   for (const u of db.prepare('SELECT id, display_name, display_name_norm FROM users').all()) {
@@ -960,7 +967,7 @@ const publicUser = user => user ? { id: user.id, email: user.email, displayName:
 // 管理者は環境変数 ADMIN_EMAILS（カンマ区切り）で指定したメールアドレスのアカウント
 const ADMIN_EMAILS = new Set(String(process.env.ADMIN_EMAILS || '')
   .split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-function isAdmin(user) { return !!user && ADMIN_EMAILS.has(user.email); }
+function isAdmin(user) { return !!user && ADMIN_EMAILS.has(user.email) && !!user.email_verified; }
 
 // 簡易NGワード（表示名・曲名）。完全な対策ではないが、露骨なものは弾く。
 // 運用で増やしたい場合は環境変数 NG_WORDS（カンマ区切り）で追加できる。
@@ -1213,7 +1220,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 409, { error: 'このメールアドレスはすでに登録されています。ログインしてください' });
         if (displayNameTaken(displayName, null))
           return send(res, 409, { error: DISPLAY_NAME_TAKEN_ERROR, code: 'display_name_taken' });
-        const newUser = { id: id(), email, display_name: displayName };
+        const newUser = { id: id(), email, display_name: displayName, email_verified: 0 };
         try {
           db.prepare(`INSERT INTO users (id, email, password_hash, display_name, created_at, display_name_norm)
             VALUES (?,?,?,?,?,?)`)
@@ -1274,7 +1281,7 @@ const server = http.createServer(async (req, res) => {
         if (!row) return send(res, 400, { error: '再設定リンクが無効か、期限切れです。もう一度リクエストしてください' });
         db.exec('BEGIN');
         try {
-          db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(password), row.user_id);
+          db.prepare('UPDATE users SET password_hash=?, email_verified=1 WHERE id=?').run(hashPassword(password), row.user_id);
           db.prepare('DELETE FROM password_resets WHERE user_id=?').run(row.user_id); // 一度きり
           db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id); // 既存ログインを全て切る
           db.exec('COMMIT');
