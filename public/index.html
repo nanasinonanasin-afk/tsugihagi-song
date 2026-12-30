@@ -471,6 +471,7 @@ button.playback-section{
 .playback-section-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:var(--section-color);border:2px solid rgba(58,46,42,.45)}
 .playback-section-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .playback-section-by{min-width:0;overflow:hidden;text-overflow:ellipsis;color:#7a5c42;font-size:12px;font-weight:700}
+.playback-section-by::before{content:'：'}
 .playback-section-short{display:none}
 .playback-track{display:block;height:9px;border-radius:var(--radius-pill);background:rgba(138,90,51,.18);box-shadow:inset 0 2px 3px rgba(107,63,34,.22);overflow:hidden}
 .playback-fill{display:block;height:100%;width:0;border-radius:var(--radius-pill);background:var(--section-color);transition:width .12s linear}
@@ -671,7 +672,8 @@ footer{
   footer{margin-inline:10px}
   button.playback-section{min-height:56px;padding:7px 7px 9px}
   .playback-section-label{font-size:13px;gap:4px;flex-wrap:wrap}
-  .playback-section-by{font-size:11px;flex-basis:100%;padding-left:14px}
+  .playback-section-by{font-size:11px;flex-basis:100%;padding-left:0}
+  .playback-section-by::before{content:''}
   /* スマホでは名前が「A…」と見切れるので、
      先頭1文字（A／B／サ／間）だけ表示する。
      担当者名は2行目、セクション4つ以上では隠す */
@@ -1364,7 +1366,7 @@ function songCard(s, inGallery, rank, rankLabel) {
       : s.revealed
       ? playbackSectionsHtml(`song:${s.id}`, s.sections,
           i => `playSongById('${s.id}', ${i})`,
-          x => x.assigneeName ? `：${assigneeLabel(x, true)}` : '')
+          x => x.assigneeName ? assigneeLabel(x, true) : '')
       : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(assigneeLabel(x)) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>`}
     <div class="row">
       <button onclick="openSong('${s.id}', { scrollToHeading: true })">${s.roomLocked ? '🔒 パスワードを入れて入る' : '開く'}</button>
@@ -2248,7 +2250,7 @@ function officialDemoCard(s) {
   return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
     ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)}${collaboratorNames(s, true).length ? ` ／ 協力：${collaboratorNames(s, true).map(escHtml).join('・')}` : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
     ${playbackSectionsHtml(`song:${s.id}`, s.sections, j => `playSongById('${s.id}', ${j})`,
-      x => x.assigneeName ? `：${escHtml(x.assigneeName)}` : '')}
+      x => x.assigneeName ? escHtml(x.assigneeName) : '')}
     <div class="row"><button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button>
     <button onclick="stopPlay()">■ 止める</button>
     ${me && me.isAdmin ? `<button onclick="setOfficialDemo('${s.id}',false,'demo')">公式デモ指定を解除</button>` : ''}</div>
@@ -2926,7 +2928,7 @@ window.openSong = async (id, opts = {}) => {
   </div>` : ''}
   ${s.revealed ? playbackSectionsHtml(`song:${s.id}`, s.sections,
       i => `playSongById('${s.id}', ${i})`,
-      x => x.assigneeName ? `：${assigneeLabel(x, true)}` : '') : ''}
+      x => x.assigneeName ? assigneeLabel(x, true) : '') : ''}
   ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card" id="room-settings">
     <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : (s.recruitingAutoClosedAt ? '自動で閉じました' : '非公開')}</strong>
     <p class="small">${s.recruiting
