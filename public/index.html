@@ -2287,7 +2287,7 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
     `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}',false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
   <div class="row">${filterButtons.map(([v,l]) =>
     `<button class="${galleryFilter===v?'on':''}" onclick="viewGallery('${v}',null,false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
-  <div class="row"><input id="gallery-search" type="search" placeholder="🔍 曲名・作成者・協力者で検索" value="${escHtml(galleryQuery)}" aria-label="ギャラリー検索" oncompositionstart="gallerySearchComposing=true" oncompositionend="gallerySearchComposing=false; const el=this; setTimeout(()=>{ galleryQuery=el.value; updateGalleryResults(); },0)" oninput="galleryQuery=this.value; if (!gallerySearchComposing && !event.isComposing) updateGalleryResults()"></div>
+  <div class="row"><input id="gallery-search" type="search" placeholder="🔍 曲名・作成者・協力者で検索" value="${escHtml(galleryQuery)}" aria-label="ギャラリー検索" oncompositionstart="gallerySearchComposing=true" oncompositionend="gallerySearchComposing=false; const el=this; setTimeout(()=>{ galleryQuery=el.value; updateGalleryResults(); },0)" oninput="galleryQuery=this.value; updateGalleryResults()"></div>
   <div id="gallery-results">${html}</div>`;
   // 検索欄にフォーカスしたまま画面全体を描き替えたときは入力へ戻す
   if (searchWasFocused) {
