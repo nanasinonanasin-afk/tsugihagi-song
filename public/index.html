@@ -1257,16 +1257,26 @@ function shareTextPart(value, max) {
   return chars.length > max ? chars.slice(0, Math.max(1, max - 1)).join('') + '…' : text;
 }
 function xShareText(s) {
-  const title = shareTextPart(s.title, 40) || '無題の曲';
   const withSan = name => name.endsWith('さん') ? name : name + 'さん';
-  const creator = withSan(shareTextPart(s.creatorName, 20) || 'だれか');
-  // 協力者（作成者を除く担当参加者）も名前を出す。Xの文字数に
-  // 収まるよう、協力者名は少し短めに切る。
-  const collaborators = collaboratorNames(s, true)
-    .map(name => withSan(shareTextPart(name, 12))).filter(Boolean);
-  return `🎵「${title}」\n作成：${creator}`
-    + (collaborators.length ? `\n協力：${collaborators.join('・')}` : '')
-    + `\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
+  const allCollaborators = collaboratorNames(s, true);
+  // Xの上限（URL分を除いて約255）に収まるよう、協力者名・曲名・
+  // 作成者名の順に少しずつ短くする。6セクション全員が最大文字数でも収まる。
+  const weighted = text => [...text].reduce((n, ch) => n + (ch.codePointAt(0) > 0x1100 ? 2 : 1), 0);
+  for (const [titleMax, creatorMax, collabMax, collabCount] of [
+    [40, 20, 12, 5], [32, 16, 10, 5], [26, 12, 8, 5], [20, 10, 6, 5],
+    [16, 8, 5, 4], [12, 8, 4, 3], [10, 6, 4, 2],
+  ]) {
+    const title = shareTextPart(s.title, titleMax) || '無題の曲';
+    const creator = withSan(shareTextPart(s.creatorName, creatorMax) || 'だれか');
+    const shown = allCollaborators.slice(0, collabCount)
+      .map(name => withSan(shareTextPart(name, collabMax))).filter(Boolean);
+    if (allCollaborators.length > collabCount) shown.push('ほか');
+    const text = `🎵「${title}」\n作成：${creator}`
+      + (shown.length ? `\n協力：${shown.join('・')}` : '')
+      + `\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
+    if (weighted(text) <= 255) return text;
+  }
+  return '🎵つぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング';
 }
 function songShareUrl(s) {
   return `${APP_PUBLIC_URL}?song=${encodeURIComponent(s.id)}`;
