@@ -1600,7 +1600,16 @@ const server = http.createServer(async (req, res) => {
           }
           return send(res, 200, [...bySong.values()]);
         }
-        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|delete|dismiss-reports|official-demo)$/);
+        if (url.pathname === '/api/admin/songs' && req.method === 'GET') {
+          const rows = db.prepare(`
+            SELECT id, title, creator_name, published, published_at, official_demo
+            FROM songs WHERE revealed=1 ORDER BY published DESC, published_at DESC, created_at DESC LIMIT 200`).all();
+          return send(res, 200, rows.map(r => ({
+            songId: r.id, title: r.title, creatorName: r.creator_name,
+            published: !!r.published, officialDemo: !!r.official_demo,
+          })));
+        }
+        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|republish|delete|dismiss-reports|official-demo)$/);
         if (am && req.method === 'POST') {
           const song = getSong(am[1]);
           if (!song && am[2] !== 'dismiss-reports') return send(res, 404, { error: 'not found' });
@@ -1620,6 +1629,17 @@ const server = http.createServer(async (req, res) => {
               db.prepare('UPDATE songs SET official_demo=0, official_demo_at=NULL WHERE id=?').run(song.id);
               notify([song.creator_token], 'official_demo', song.id,
                 `「${song.title}」の公式デモ指定が解除されました`, token);
+            }
+          } else if (am[2] === 'republish') {
+            // 通報で非公開にした曲が問題なかった場合のロールバック。
+            // 完成・答え合わせ済みの曲だけ公開に戻せる。
+            const secs = db.prepare('SELECT assignee_token, done FROM sections WHERE song_id=?').all(song.id);
+            if (!song.revealed || !secs.length || !secs.every(x => x.assignee_token && x.done))
+              return send(res, 409, { error: '完成・答え合わせ済みの曲だけ公開に戻せます' });
+            if (!song.published) {
+              db.prepare('UPDATE songs SET published=1, published_at=? WHERE id=?').run(Date.now(), song.id);
+              notify([song.creator_token], 'republished', song.id,
+                `「${song.title}」がギャラリーに公開に戻りました`, token);
             }
           } else if (am[2] === 'unpublish' || am[2] === 'delete') {
             // 公式デモ指定中は、管理者でも先に指定を解除しないと消せない
