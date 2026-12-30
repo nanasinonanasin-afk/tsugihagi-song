@@ -305,13 +305,14 @@ const LEGACY_PROGRESSION_PRESETS = {
 };
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 // マニュアルで選べるコード（作成画面の選択肢・ガイドコード音源とそろえる）
-const NOTE_NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
-const KEY_SHIFTS = [0, 2, 4, 5, 7, 9, 11];
-const ALLOWED_CHORDS = new Set([...NOTE_NAMES, ...NOTE_NAMES.map(n => n + 'm'), 'G#m']);
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const KEY_SHIFTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const ALLOWED_CHORDS = new Set([...NOTE_NAMES, ...NOTE_NAMES.map(n => n + 'm'), 'Db','Eb','Gb','Ab','Bb','Dbm','Ebm','Gbm','Abm','Bbm']);
 function transposeChord(chord, shift) {
   const m = /^([A-G][#b]?)(m?)$/.exec(chord || '');
   if (!m) return chord;
-  const root = NOTE_NAMES.indexOf(m[1]);
+  const flatAlias = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+  const root = NOTE_NAMES.indexOf(flatAlias[m[1]] || m[1]);
   if (root < 0) return chord;
   return NOTE_NAMES[(root + shift % 12 + 12) % 12] + m[2];
 }
