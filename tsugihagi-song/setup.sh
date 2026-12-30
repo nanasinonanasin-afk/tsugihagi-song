@@ -226,10 +226,19 @@ done
   echo "NG_WORDS=${NG_WORDS:-}"
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
-if [ -n "${SMTP_HOST:-}" ]; then
-  log "パスワード再設定メール: SMTP設定あり（$SMTP_HOST）"
+# Gmailアドレスだけの場合はサーバー側で smtp.gmail.com を補う
+EFFECTIVE_SMTP_HOST="${SMTP_HOST:-}"
+if [ -z "$EFFECTIVE_SMTP_HOST" ]; then
+  case "${SMTP_USER:-}" in *@gmail.com|*@googlemail.com) EFFECTIVE_SMTP_HOST="smtp.gmail.com" ;; esac
+fi
+EFFECTIVE_MAIL_FROM="${MAIL_FROM:-${SMTP_USER:-}}"
+if [ -n "$EFFECTIVE_SMTP_HOST" ] && [ -n "$EFFECTIVE_MAIL_FROM" ] && { [ -z "${SMTP_USER:-}" ] || [ -n "${SMTP_PASS:-}" ]; }; then
+  log "パスワード再設定メール: SMTP設定あり（$EFFECTIVE_SMTP_HOST）"
 else
-  log "パスワード再設定メール: SMTP未設定のため無効（設定方法はREADME参照）"
+  log "パスワード再設定メール: SMTP未設定（または不完全）のため無効。管理画面・reset-link.js で再設定リンクを発行できます（設定方法はREADME参照）"
+fi
+if [ -z "${ADMIN_EMAILS:-}" ]; then
+  log "注意: ADMIN_EMAILS が未設定です。管理画面（通報対応・再設定リンク発行）が使えません。ADMIN_EMAILS=<管理者アカウントのメール> を付けて再実行してください"
 fi
 
 # ---------------------------------------------------------------- systemd サービス

@@ -5,7 +5,7 @@
 <meta name="description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="つぎはぎソング">
 <meta property="og:title" content="つぎはぎソング">
@@ -20,6 +20,10 @@
 <meta name="twitter:description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
 <meta name="twitter:image" content="https://tsugihagi-song.com/ogp.png">
 <meta name="theme-color" content="#ff9e7d">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="つぎはぎ">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:#3a2e2a;
 background:
@@ -227,6 +231,32 @@ button.copy-share{min-height:48px}
 .choice-group{display:grid;gap:8px;align-items:stretch}
 .choice-group-mode{flex:2 1 340px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .choice-group-preset{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+/* 部屋主の担当セクション選択：セクション名は20文字まで入るため、
+   名前だけ折り返してボタンからはみ出さないようにする */
+.choice-group-owner{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+.choice-group-owner .choice-main{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+/* セクション作成カードの見出し行：名前・小節数（横並び）・移動／削除。
+   小節数に列指定がないと縦積みになって見にくいため、4列固定にする */
+.new-section-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.new-section-name{flex:0 1 140px;width:140px;min-width:0}
+.choice-group-bars{flex:1 1 320px;max-width:420px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.choice-group-key{flex:1 1 100%;grid-template-columns:repeat(12,minmax(0,1fr))}
+.choice-group-key button.choice-btn{min-height:48px;padding-inline:2px;border-radius:16px}
+.choice-group-bars button.choice-btn{min-height:48px;padding:6px 8px 8px}
+/* 小節ごとのコード：ラベルと同じ行にボタンを流し込むと、端末幅によって
+   1小節目だけラベルの右に残って残りが次の行へ回り、丸いボタンが
+   不揃いに孤立して見える。ラベルは独立した行にし、ボタンは小節数に
+   合わせた等幅グリッド（PCは小節数ぶん1行、スマホは最大4列で
+   6小節は3列×2行・8小節は4列×2行）にそろえる。
+   狭い列でも丸く潰れないよう角丸は16pxに抑え、高さもそろえる */
+.new-chords{margin:8px 0}
+.new-chords-label{display:block;margin:0 0 6px}
+.choice-group-chords{grid-template-columns:repeat(var(--chord-cols,4),minmax(0,1fr))}
+.choice-group-chords button.choice-btn{border-radius:16px;padding-inline:4px}
+/* コードボタンに選択状態はないので、チェック分の空きを付けず中央にそろえる */
+.choice-group-chords .choice-main::before{content:none}
+.new-section-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.new-section-actions button{min-height:48px;white-space:nowrap}
 button.choice-btn{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   min-width:0;min-height:56px;padding:7px 12px 9px;line-height:1.25;text-align:center;
@@ -239,15 +269,39 @@ button.choice-btn{
 button.choice-btn.on .choice-main::before{visibility:visible}
 .choice-sub{font-size:12.5px;font-weight:700;color:#7a5c42}
 button.choice-btn.on{color:var(--ink);background:linear-gradient(180deg,#ffe9a8,var(--yellow));border-color:#b97d10}
+/* 手で組み替えたときの「カスタム進行」表示。押すボタンではなく、
+   選択状態がプリセットから移ったことが分かるための表示枠 */
+.choice-custom{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-width:0;min-height:56px;padding:7px 12px 9px;line-height:1.25;text-align:center;
+  white-space:nowrap;border:2px dashed #c98a5e;border-radius:var(--radius-pill);
+  background:#fff8ef;color:#7a5c42;
+}
+.choice-custom.on{
+  color:var(--ink);background:linear-gradient(180deg,#ffe9a8,var(--yellow));
+  border:2px solid #b97d10;
+}
+.choice-custom .choice-main::before{content:"✓ ";visibility:hidden}
+.choice-custom.on .choice-main::before{visibility:visible}
 button.choice-btn.on .choice-sub{color:#6b4a12}
 @media (max-width:640px){
   .choice-group-mode{flex-basis:100%}
   .choice-group-preset{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .choice-group-owner{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* スマホでは名前と移動／削除を1行目、小節数4つを横並びで2行目に置く */
+  .new-section-name{flex:1 1 110px}
+  .new-section-actions{margin-left:0}
+  .new-section-actions button{padding-inline:11px}
+  .choice-group-bars{order:3;flex:1 1 100%;max-width:none}
+  .choice-group-bars button.choice-btn{min-height:50px;padding-inline:4px}
+  .choice-group-chords{grid-template-columns:repeat(var(--chord-cols-mobile,4),minmax(0,1fr));gap:6px}
+  .choice-group-key{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
   button.choice-btn{min-height:58px;padding-inline:8px}
   .choice-main{font-size:15px}
   .choice-sub{font-size:12px}
 }
 @media (max-width:380px){
+  .new-section-actions button{padding-inline:8px;font-size:14px}
   button.choice-btn{padding-inline:6px}
   .choice-main{font-size:13.5px}
   .choice-sub{font-size:11px;letter-spacing:-.02em}
@@ -256,8 +310,9 @@ button.choice-btn.on .choice-sub{color:#6b4a12}
   /* ごく狭い画面ではコード進行を1列にして、コード列まで1行に収める */
   .choice-group-preset{grid-template-columns:minmax(0,1fr)}
 }
-/* 曲カードの操作行は高さをそろえる（ハート数だけ小さく見えないように） */
-.card .row>button,.card .row>a.x-share{min-height:48px}
+/* 曲カードの操作行は高さをそろえる（ハート数だけ小さく見えないように）。
+   ボタンは横長を保ち、文字が縦に割れないよう1行表示にする */
+.card .row>button,.card .row>a.x-share{min-height:48px;white-space:nowrap;word-break:keep-all;max-width:100%}
 .like-count{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 17px;color:var(--ink);background:linear-gradient(180deg,#fffdf8,#ffe9d2);border:3px solid var(--brown);border-radius:var(--radius-pill);box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--brown),0 7px 12px rgba(107,63,34,.16);font-weight:700;line-height:1.25;white-space:nowrap}
 button.like-count{white-space:nowrap}
 /* 自分の曲のハートは押せない表示。高さは他ボタンとそろえ、色と影を落として押せないことが分かるようにする */
@@ -312,17 +367,25 @@ main{padding-top:16px}
   min-width:0;font-size:13px;line-height:1.35;text-align:right;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.section-move{display:flex;gap:8px;align-items:center;min-height:44px;margin:0}
-.section-move button{flex:0 0 auto}
-.section-chords{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-height:34px;margin:0}
-.section-chords .chord{
-  flex:0 0 auto;min-width:44px;margin:0;padding:3px 10px;
-  font-size:15px;line-height:1.25;text-align:center;
+.section-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px;margin:0}
+.section-move button{flex:0 0 auto;white-space:nowrap;word-break:keep-all}
+/* セクションカードのコード列は最大4列の等幅グリッド。
+   8小節でも横に見切れず、4列×2行に折り返す（6小節は3列×2行） */
+.section-chords{
+  display:grid;grid-template-columns:repeat(var(--chord-cols,4),minmax(0,64px));
+  gap:6px;align-items:center;min-height:34px;margin:0;
 }
-.section-actions{display:flex;flex-wrap:nowrap;gap:8px;align-items:stretch;min-height:46px;margin:0}
+.section-chords .chord{
+  min-width:0;margin:0;padding:3px 6px;
+  font-size:15px;line-height:1.25;text-align:center;white-space:nowrap;
+}
+/* セクション操作ボタンは横長を保つ。1行に押し込むと細く潰れて
+   「担当から外れる」等の文字が縦に割れるため、入らない分は次の行へ折り返す */
+.section-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;min-height:48px;margin:0}
 .section-actions button{
-  flex:1 1 0;min-width:0;min-height:46px;padding-inline:10px;
-  font-size:15px;line-height:1.25;overflow-wrap:anywhere;
+  flex:1 1 170px;min-height:48px;padding-inline:14px;
+  font-size:15px;line-height:1.25;white-space:nowrap;overflow-wrap:normal;word-break:keep-all;
+  -webkit-appearance:none;appearance:none;
 }
 .section-actions button:only-child{flex:0 1 260px}
 .card>*{position:relative;z-index:1}
@@ -360,8 +423,8 @@ nav button.on .nav-count{color:#7a2d08;background:rgba(255,253,248,.92);border-c
    茶色の枠とステッチだけにする。豪華さは順位バッジ自体で出し、
    1〜3位は王冠付きの金・銀・銅、4位以下は王冠なしの中立色にする。
    「金賞」「銀賞」「銅賞」の文字やリボンは付けず、順位の数字と色で示し、
-   王冠は傾けずまっすぐ表示する。王冠の大きさは2位を基準に
-   1〜3位すべて16pxで統一し、バッジの表示箇所によっても変えない */
+   王冠は傾けずまっすぐ表示する。王冠はバッジの頭に置き、大きさは文字より下に飛び出さないよう
+   1〜3位すべて14pxで統一し、少し上に寄せて文字と高さをそろえる */
 .rank-badge{
   display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
   margin-right:8px;padding:3px 12px;white-space:nowrap;
@@ -371,7 +434,7 @@ nav button.on .nav-count{color:#7a2d08;background:rgba(255,253,248,.92);border-c
   box-shadow:0 2px 0 rgba(107,63,34,.28),inset 0 1px 0 #fff;
   background-clip:padding-box;
 }
-.rank-badge .rank-crown{display:inline-flex;align-items:center;justify-content:center;flex:0 0 16px;width:16px;height:16px;transform:none;font-size:16px;line-height:1;filter:drop-shadow(0 1px 0 rgba(92,56,0,.35))}
+.rank-badge .rank-crown{display:inline-flex;align-items:center;justify-content:center;flex:0 0 14px;width:14px;height:14px;transform:translateY(-1px);font-size:14px;line-height:1;filter:drop-shadow(0 1px 0 rgba(92,56,0,.35))}
 .rank-badge.rank-1{
   color:#5c3800;background:linear-gradient(180deg,#fff3a6 0%,#ffd94d 45%,#f0a500 100%);
   border-color:#9a6200;
@@ -412,6 +475,8 @@ button.playback-section{
 .playback-section-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:var(--section-color);border:2px solid rgba(58,46,42,.45)}
 .playback-section-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .playback-section-by{min-width:0;overflow:hidden;text-overflow:ellipsis;color:#7a5c42;font-size:12px;font-weight:700}
+.playback-section-by::before{content:'：'}
+.playback-section-short{display:none}
 .playback-track{display:block;height:9px;border-radius:var(--radius-pill);background:rgba(138,90,51,.18);box-shadow:inset 0 2px 3px rgba(107,63,34,.22);overflow:hidden}
 .playback-fill{display:block;height:100%;width:0;border-radius:var(--radius-pill);background:var(--section-color);transition:width .12s linear}
 button.playback-section.is-playing{
@@ -427,22 +492,96 @@ input[type="checkbox"]{min-height:auto;width:19px;height:19px;padding:0;border-r
   padding:3px 12px;box-shadow:inset 0 2px 0 #fff,0 3px 0 #d9a066;
   overflow:hidden;background-clip:padding-box;
 }
-/* 作曲画面の小節コードチップ（「1小節目／F」）。専用クラスで角丸を固定し、
-   背景と下側の立体影が四角くはみ出さず、丸い角に沿うようにする。
-   スマホで文字が折り返して形が崩れないよう、2行固定のグリッドに並べる */
+/* 作曲画面の小節コードボタン（「1小節目 F 🔊」）。PC・スマホ共通で
+   小節移動を兼ねる（専用の小節番号ナビは置かない）。表示中の小節は
+   .on（黄色）で分かる。端末やフォントの違いで丸く潰れたり文字が
+   切れたりしないよう横長ボタンに1行で収め、角丸は高さに対して
+   大きすぎない14pxに固定し、ブラウザ標準のボタン見た目（appearance）も
+   切って端末差をなくす。列数は小節数に合わせ（--bar-cols）、
+   PCの広い画面でも間延びしないよう1つあたり最大160pxに抑える。
+   スマホでは最大4列（--bar-cols-mobile）で「n小節目／コード」の2段表示 */
 .bar-chords{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
-  max-width:640px;margin:10px 0;
+  display:grid;grid-template-columns:repeat(var(--bar-cols,4),minmax(0,1fr));gap:6px;
+  max-width:calc(var(--bar-cols,4)*160px);margin:8px 0 6px;
 }
 button.bar-chord-btn{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
-  min-width:0;min-height:60px;padding:7px 8px 9px;
-  border-radius:var(--radius-chip);overflow:hidden;background-clip:padding-box;
-  line-height:1.2;text-align:center;
+  -webkit-appearance:none;appearance:none;
+  display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;
+  min-width:0;min-height:44px;padding:5px 10px 7px;
+  border-radius:14px;overflow:hidden;background-clip:padding-box;
+  line-height:1.2;text-align:center;white-space:nowrap;
 }
-.bar-chord-bar{font-size:12px;font-weight:700;color:#8a6a4a;white-space:nowrap}
-.bar-chord-name{font-size:19px;font-weight:900;white-space:nowrap}
+button.bar-chord-btn.on{border-color:#b97d10}
+button.bar-chord-btn.on .bar-chord-bar{color:#6b4a12}
+/* 再生中の小節はオレンジの枠で示す（表示中の黄色とは別）。
+   「固定」中で表示とずれている間も、再生がどこまで進んだか分かる */
+button.bar-chord-btn.is-playing-bar{
+  border-color:var(--orange-dark);
+  box-shadow:0 0 0 3px var(--orange-dark),inset 0 2px 0 rgba(255,255,255,.9),0 4px 0 var(--brown),0 7px 12px rgba(107,63,34,.16);
+}
+/* 追従／固定の切り替え（再生ボタンの横）。状態が変わったときだけ中身を作り直す */
+#bar-follow-controls{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px 4px}
+#bar-follow-controls button{min-width:0}
+.bar-follow-status{font-size:12px;font-weight:700;color:#7a5c42;white-space:nowrap}
+.bar-chord-bar{flex:0 0 auto;font-size:12px;font-weight:700;color:#8a6a4a;white-space:nowrap}
+.bar-chord-name{flex:0 0 auto;font-size:19px;font-weight:900;white-space:nowrap}
 .bar-chord-name .bar-chord-sound{font-size:13px;vertical-align:2px}
+/* 6・8小節ではPCでも1つが狭くなるため、「n小節目／コード 🔊」の2段表示にする */
+.bar-chords-many button.bar-chord-btn{flex-direction:column;gap:0;min-height:50px;padding:4px 4px 6px}
+.bar-chords-many .bar-chord-bar{font-size:11px;line-height:1.25}
+.bar-chords-many .bar-chord-name{font-size:17px;line-height:1.25}
+.bar-chords-many .bar-chord-name .bar-chord-sound{font-size:11px}
+/* ===== 作曲画面の操作まわり（PC・スマホ共通でコンパクトに） =====
+   タブ・音色・再生・編集ボタンは小さめにして折り返し全部見せ、
+   グリッドの作業スペースを広げる。音色・ドラムキットのボタンは
+   グループ名の文字を挟まず、ボタンだけを1つの折り返しフローに並べる */
+.editor-head{margin:4px 0 6px;gap:8px}
+.editor-head h2{margin:0;font-size:19px;padding:6px 14px 7px}
+.editor-head button{min-height:38px;padding:5px 14px;font-size:14px;flex:0 0 auto}
+.editor-tabs,.row.timbre-row,.editor-playback,.editor-actions{
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:5px 0}
+.editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
+  height:38px;min-height:38px;padding:4px 10px;font-size:13.5px;flex:0 0 auto;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1.15}
+/* ボタンの大きさをある程度そろえる：タブは同幅、音色・キットは最小幅を
+   統一し、長い名前（ストリングス・ウッドベース・8bitノイズ等）だけ
+   文字に合わせて広がる。高さは全ボタン38pxで統一 */
+.editor-tab-btn{min-width:88px}
+.editor-tabs button:not(.editor-tab-btn){min-width:62px}
+/* 音名切替と＃表示は「ドレミ／CDE／＃表示」の順でひと組にし、
+   折り返しでCDEや＃表示だけが次の行に孤立しないようにする
+   （狭い端末では3つ一緒に移る）。
+   PC（641px以上）ではこの組を「メロディ／ベース／ドラム」タブ行の
+   下の段に置く。スマホ（640px以下）は従来どおりタブと同じ行に
+   並べ、390pxで1行に収まる寸法を変えない */
+.notation-controls{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
+.notation-toggle{display:inline-flex;gap:4px;flex:0 0 auto}
+@media (min-width:641px){
+  .editor-tabs .notation-controls{flex-basis:100%}
+}
+button.timbre-btn{border-width:2px;min-width:86px}
+.editor-playback button{min-width:96px}
+.editor-actions button{min-width:92px}
+.editor-actions button.complete-btn{min-width:0}
+.editor-tabs .small,.editor-playback .small,.editor-actions .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
+.editor-tabs label,.editor-playback label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12.5px}
+.drum-legend{gap:4px 8px;margin:4px 0;font-size:11.5px;line-height:1.45}
+/* グリッドはPC・スマホ共通で表示中の1小節（8ステップ）だけ出す。
+   横スクロールはなくし、縦スクロール（音の高さ方向）だけにする。
+   table-layout:fixed にして、音名ラベル列は固定幅・残り8列は等分に
+   固定する（auto レイアウトだと空セルの列幅の配分が端末任せになり、
+   最初の列だけ横長に崩れることがあるため）。PCでは表の最大幅を
+   720pxに抑えて中央に置き、マスが間延びしないようにする */
+.grid-wrap{overflow-x:hidden;overflow-y:auto;max-height:76vh;overscroll-behavior:contain}
+.grid-wrap[class*="show-bar-"] td.cell{display:none}
+.grid-wrap.show-bar-0 td.cell.in-bar-0,.grid-wrap.show-bar-1 td.cell.in-bar-1,
+.grid-wrap.show-bar-2 td.cell.in-bar-2,.grid-wrap.show-bar-3 td.cell.in-bar-3,
+.grid-wrap.show-bar-4 td.cell.in-bar-4,.grid-wrap.show-bar-5 td.cell.in-bar-5,
+.grid-wrap.show-bar-6 td.cell.in-bar-6,.grid-wrap.show-bar-7 td.cell.in-bar-7{display:table-cell}
+table.seq{table-layout:fixed;width:100%;max-width:720px;margin-inline:auto;border-spacing:3px}
+table.seq td.cell{width:auto;min-width:0;height:26px}
+table.seq td.lbl{height:26px;line-height:26px;overflow:hidden}
+table.seq td.lbl .lbl-inner{height:26px}
 .legend i{overflow:hidden;background-clip:padding-box}
 .grid-wrap{
   background:rgba(255,252,246,.72);border:3px solid rgba(138,90,51,.65);border-radius:var(--radius-panel);
@@ -453,6 +592,11 @@ table.seq td.cell.note{box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -3
 /* 選択・再生中の枠は outline だと環境によって四角く見えるため、
    角丸に沿う box-shadow のリングで付ける */
 table.seq td.cell.playing{box-shadow:0 0 0 3px var(--orange-dark),0 0 12px rgba(244,123,76,.75),inset 0 2px 0 rgba(255,255,255,.55)}
+/* スマホのタッチ操作：長押しの吹き出し・文字選択を出さない。
+   指を置いた直後（タップかスクロールか未確定）のマスは枠で示し、
+   離す／長押しが確定するまで音符自体は変えない */
+table.seq td.cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+table.seq td.cell.pending{box-shadow:0 0 0 3px var(--orange-dark),inset 0 0 0 2px rgba(255,255,255,.75)}
 .timbre-btn.on{box-shadow:0 0 0 3px var(--ink),inset 0 3px 7px rgba(146,94,0,.25),0 2px 0 #b97d10,0 4px 8px rgba(146,94,0,.18)}
 /* 選択中のボタンは、無効化・処理中と重なっても透けさせない。
    タブ／モード・絞り込み／トラック／音名／音色／ドラムキットなど、
@@ -469,6 +613,34 @@ nav button.on,button.primary.on{color:#fff;-webkit-text-fill-color:#fff}
 .timbre-btn[data-kit-btn="electronic"].on,.timbre-btn[data-kit-btn="taiko"].on{
   color:#fff;-webkit-text-fill-color:#fff;
 }
+/* 下書き復元のお知らせと保存状態。作曲中に落としても消えないよう、
+   編集のたびにこの端末へ下書きを自動保存し、開き直したら復元して知らせる */
+.draft-banner{margin:8px 0;padding:12px 14px}
+.draft-banner p{margin:4px 0}
+.draft-banner-title{font-size:17px}
+/* 「続ける」を大きく目立つ主ボタンとして先に置き、「捨てる」は小さく
+   目立たない副ボタンにして離す。押し間違えで下書きが消えないようにする */
+.draft-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px}
+.draft-banner button.draft-continue-btn{min-height:54px;padding:12px 28px;font-size:16px;font-weight:900}
+.draft-banner button.draft-discard-btn{
+  min-height:38px;margin-left:auto;padding:6px 12px;font-size:13px;font-weight:400;
+  color:#8a6a4f;background:transparent;border:2px solid rgba(138,90,51,.35);box-shadow:none;
+}
+.draft-banner button.draft-discard-btn:hover{background:rgba(255,233,210,.6);box-shadow:none}
+.draft-confirm{
+  margin-top:10px;padding:12px 14px;background:#fff3e8;
+  border:2px solid rgba(217,93,40,.55);border-radius:var(--radius-panel-inner);
+}
+.draft-confirm p{margin:4px 0}
+.draft-banner button.draft-danger-btn{color:#b3261e;border-color:rgba(179,38,30,.45)}
+/* 保存・コピー完了などのメッセージは、ボタン列の「下」に固定高さの
+   領域を確保して出す。ボタンの間に割り込むと、メッセージが出た瞬間に
+   完成ボタン等が移動して押し間違えるため。高さは最長文（コピー完了
+   メッセージ＋下書き自動保存の失敗警告）が収まる分（PCは2行、
+   スマホは3行）を常に確保し、メッセージの有無・長さでボタンも
+   下の説明も動かない */
+.save-msg-row{display:flex;align-items:center;min-height:38px;margin:2px 2px 4px}
+#save-msg{font-weight:700;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
 .editor-help{margin:8px 0}
 .editor-help summary{font-size:13px;font-weight:700;color:#7a5c42;cursor:pointer}
 .editor-help p{margin:6px 0}
@@ -490,27 +662,40 @@ footer{
   main{padding:10px 10px 48px}
   .card{padding:14px 13px;border-radius:var(--radius-panel)}
   .card.section-card{padding:14px 16px}
-  /* スマホでもボタン数で高さが変わらないよう、2行分の操作欄を全カードで確保する */
-  .section-actions{min-height:58px}
-  .section-actions button{min-height:58px;padding-inline:7px;font-size:14px}
+  /* スマホでは横長ボタンを基本2列にし、入りきらない分は次の行へ。
+     1行に3〜4個押し込むと細く縦長になって文字が割れるため */
+  .section-actions{min-height:50px}
+  .section-actions button{flex:1 1 150px;min-height:50px;padding-inline:12px;font-size:14.5px}
   .section-actions button:only-child{flex-basis:100%}
   button{min-height:44px;padding-inline:14px}
   a.x-share{min-height:50px;padding-inline:16px}
   button.copy-share{min-height:50px;padding-inline:16px}
   .card .row>button,.card .row>a.x-share{min-height:50px}
   .like-count{min-height:50px;padding-inline:16px}
-  .bar-chords{gap:6px}
-  button.bar-chord-btn{min-height:58px;padding:6px 3px 8px}
-  .bar-chord-name{font-size:18px}
   input,select,textarea{max-width:100%}
   footer{margin-inline:10px}
   button.playback-section{min-height:56px;padding:7px 7px 9px}
-  .playback-section-label{font-size:13px;gap:4px}
-  .playback-section-by{font-size:11px}
+  .playback-section-label{font-size:13px;gap:4px;flex-wrap:wrap}
+  .playback-section-by{font-size:11px;flex-basis:100%;padding-left:0}
+  .playback-section-by::before{content:''}
+  /* スマホでは名前が「A…」と見切れるので、
+     先頭1文字（A／B／サ／間）だけ表示する。
+     担当者名は2行目、セクション4つ以上では隠す */
+  .playback-section-name{display:none}
+  .playback-section-short{display:inline}
+  .playback-section-row[data-count="4"] .playback-section-by,
+  .playback-section-row[data-count="5"] .playback-section-by,
+  .playback-section-row[data-count="6"] .playback-section-by{display:none}
+  .playback-section-row[data-count="5"] button.playback-section,
+  .playback-section-row[data-count="6"] button.playback-section{padding-inline:4px}
+  .playback-section-row[data-count="5"] .playback-section-label,
+  .playback-section-row[data-count="6"] .playback-section-label{gap:3px;justify-content:center}
+  .playback-section-row[data-count="6"] .playback-section-dot{width:8px;height:8px}
   /* ===== スマホの作曲画面：操作パネルを詰めて音符グリッドを広げる =====
      固定ヘッダーも低くし、ボタン・余白・説明文をコンパクトにして、
-     グリッドの見える範囲（縦の行数・横のステップ数）を増やす。
-     操作自体は消さず、音色ボタンは横スクロール1行に収める */
+     グリッドの見える範囲（縦の行数）を増やす。1小節表示・小節コード
+     ボタンでの移動・音色の整理はPCと共通（上の共通ブロック）で、
+     ここではスマホ向けの寸法だけを上書きする */
   header{padding:8px 10px;gap:6px}
   h1{font-size:20px}
   nav{gap:5px}
@@ -523,29 +708,73 @@ footer{
   .editor-head{margin:2px 0 4px;gap:6px;flex-wrap:nowrap}
   .editor-head button{min-height:36px;padding:4px 12px;font-size:13px;flex:0 0 auto}
   .editor-head h2{font-size:16px;padding:5px 12px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .bar-chords{gap:5px;margin:4px 0}
-  button.bar-chord-btn{min-height:44px;padding:4px 2px 5px}
-  .bar-chord-bar{font-size:10px}
-  .bar-chord-name{font-size:16px}
-  .editor-tabs,.timbre-row,.editor-playback,.editor-actions{
-    gap:5px;margin:4px 0;flex-wrap:nowrap;overflow-x:auto;
-    padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-  .editor-tabs::-webkit-scrollbar,.timbre-row::-webkit-scrollbar,
-  .editor-playback::-webkit-scrollbar,.editor-actions::-webkit-scrollbar{display:none}
+  /* 小節コードボタンは最大4列で1行に収め（4小節なら1行、8小節なら2行）、
+     「n小節目／コード 🔊」の2段表示にして狭い幅でも文字が切れないようにする。
+     2小節のときだけ間延びしないよう最大幅も列数に合わせる */
+  .bar-chords{grid-template-columns:repeat(var(--bar-cols-mobile,4),minmax(0,1fr));
+    gap:5px;max-width:calc(var(--bar-cols-mobile,4)*150px);margin:4px 0}
+  button.bar-chord-btn{flex-direction:column;gap:0;min-height:50px;padding:4px 4px 6px}
+  .bar-chord-bar{font-size:11px;line-height:1.25}
+  .bar-chord-name{font-size:17px;line-height:1.25}
+  .bar-chord-name .bar-chord-sound{font-size:11px}
+  /* 操作ボタンは共通ブロックより少し小さく。パート切替・＃表示・音名切替は
+     390px幅では1行に収まる幅に詰め、狭い端末では折り返して全部見せる。
+     音名切替と＃表示は「ドレミ／CDE／＃表示」のひと組
+     （.notation-controls）なので、折り返してもCDEだけ孤立しない */
+  .editor-tabs,.row.timbre-row,.editor-playback,.editor-actions{margin:4px 0}
+  .editor-tabs{gap:5px 3px}
   .editor-tabs button,.timbre-row button,.editor-playback button,.editor-actions button{
-    min-height:38px;padding:5px 11px;font-size:13px;flex:0 0 auto;white-space:nowrap}
-  .editor-tabs .small,.timbre-row .small,.editor-playback .small{flex:0 0 auto;white-space:nowrap;font-size:12px}
-  .editor-playback label{display:inline-flex;align-items:center;gap:4px}
-  .drum-legend{gap:4px 8px;margin:4px 0;font-size:11px;line-height:1.45}
-  .grid-wrap{padding:4px;max-height:66dvh;border-radius:18px}
-  table.seq{border-spacing:2px}
-  table.seq td.cell{width:22px;min-width:22px;height:22px}
-  table.seq td.lbl{width:52px;min-width:52px;max-width:52px;height:22px;padding:0 5px;font-size:10px;line-height:22px}
-  table.seq td.lbl .lbl-inner{height:22px}
+    height:38px;min-height:38px;padding:4px 8px;font-size:12.5px}
+  .editor-tabs button{font-size:12px}
+  .editor-tab-btn{min-width:62px;padding-inline:3px}
+  .editor-tabs .notation-toggle button{min-width:44px;padding-inline:3px}
+  .editor-tabs label{gap:2px;font-size:12px}
+  button.timbre-btn{min-width:76px}
+  .editor-playback button{min-width:88px}
+  .editor-actions button{min-width:84px}
+  .editor-actions button.complete-btn{min-width:0}
+  /* 保存状態はボタン列の下の固定高さ領域（.save-msg-row）に出す。
+     スマホでは最長文が3行になるため3行分を確保し、長文でも画面から
+     はみ出さず、その領域の中で折り返す（ボタンも下の説明も動かない） */
+  .save-msg-row{min-height:55px}
+  /* 完成ボタンは最後の行の残り幅いっぱいに広げて押しやすくする */
+  .editor-actions button.complete-btn{flex:1 1 200px}
+  .drum-legend{font-size:11px}
+  /* グリッドは表示中の1小節だけ（共通ブロック）。マスは残り幅を等分するので
+     390pxでは約36px、360pxで約32px、320pxで約27px。狭い端末でもはみ出さない */
+  .grid-wrap{padding:4px;max-height:74dvh;border-radius:18px}
+  /* 作曲画面ではヘッダーをタイトルだけの細いバーに畳む。
+     ナビ6ボタン・表示名・通知等が画面上半分を占めてグリッドが数行しか
+     見えなくなるのを防ぐ。戻る操作は作曲画面内の「← 戻る」がある。
+     作曲画面を離れると通常のヘッダーに戻る */
+  body.editor-view header{padding:4px 10px;gap:0}
+  body.editor-view h1{font-size:15px;line-height:1.3}
+  body.editor-view nav,body.editor-view #auth-area{display:none}
+  body.editor-view main{padding-top:4px}
+  body.editor-view footer{display:none}
+  /* コード進行の補足文は小節コードチップで分かるので、スマホ作曲画面では畳む */
+  .editor-head .small{display:none}
+  table.seq{border-spacing:2px;max-width:none}
+  table.seq td.cell{height:34px}
+  table.seq td.lbl{width:52px;min-width:52px;max-width:52px;height:34px;padding:0 5px;font-size:11px;line-height:34px}
+  table.seq td.lbl .lbl-inner{height:34px}
   table.seq td.lbl .pitch-name{min-width:28px}
   .editor-help{margin:6px 0}
   .editor-help summary{font-size:12px;font-weight:700;color:#7a5c42;cursor:pointer;padding:4px 2px}
   .editor-help p{margin:4px 0;font-size:11px;line-height:1.5}
+  /* 下書きバナー：スマホでは主ボタンを横いっぱいの大きなボタンにして
+     最初に置き、「捨てる」は下に離して小さく右寄せにする（押し間違え防止） */
+  .draft-actions{flex-direction:column;align-items:stretch;gap:10px}
+  .draft-banner button.draft-continue-btn{width:100%;min-height:58px;font-size:17px}
+  .draft-banner button.draft-discard-btn{align-self:flex-end;margin-left:0;min-height:40px}
+}
+@media (max-width:900px){
+  .bar-chords{grid-template-columns:repeat(var(--bar-cols-mobile,4),minmax(0,1fr));
+    max-width:calc(var(--bar-cols-mobile,4)*150px)}
+  button.bar-chord-btn{flex-direction:column;gap:0;min-height:50px;padding:4px 4px 6px}
+  .bar-chord-bar{font-size:11px;line-height:1.25}
+  .bar-chord-name{font-size:17px;line-height:1.25}
+  .bar-chord-name .bar-chord-sound{font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){
   button{transition:none}
@@ -566,6 +795,10 @@ footer{
 </header>
 <main id="app"></main>
 <footer class="small">音が聞こえないときは、iPhoneの消音モードをオフにして音量を上げてみてね。<br>
+デモ曲とイラストは、依頼したクリエイターが制作したものです。アプリの開発にはAIを活用しています。<br>
+<span id="site-stats"></span><br>
+アプリ © 2026 すん<br>
+<a href="https://x.com/tsugihagi_song" target="_blank" rel="noopener noreferrer">公式X @tsugihagi_song</a><br>
 <a href="#" id="foot-terms">利用規約・著作権</a></footer>
 <script src="/audio.js"></script>
 <script>
@@ -596,6 +829,11 @@ function setActiveNav(view) {
 }
 // 今どの画面か（裏側で再取得したとき、別の画面へ移っていたら再描画しないため）
 let currentView = 'home';
+// スマホ作曲画面ではヘッダーを畳んでグリッドを広げる（CSSの body.editor-view）。
+// 画面遷移のたびに作曲画面かどうかを body のクラスへ反映する
+new MutationObserver(() => {
+  document.body.classList.toggle('editor-view', !!document.querySelector('#editor-head'));
+}).observe(document.querySelector('#app'), { childList: true });
 // 最後に押されたボタン。通信を待つ操作では、そのボタンをその場で処理中表示にする
 let lastPressedButton = null;
 document.addEventListener('pointerdown', e => {
@@ -624,14 +862,15 @@ function fastScrollTo(top) {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = window.scrollY;
   const dist = top - from;
-  if (reduce || Math.abs(dist) < 2) { window.scrollTo(0, top); return; }
+  // 縦だけ動かし、横位置は変えない（0へ戻すと画面が横へ飛んで見えるため）
+  if (reduce || Math.abs(dist) < 2) { window.scrollTo(window.scrollX, top); return; }
   if (scrollAnim) cancelAnimationFrame(scrollAnim);
   const dur = Math.min(320, Math.max(140, Math.abs(dist) * 0.12));
   const t0 = performance.now();
   const step = t => {
     const p = Math.min(1, (t - t0) / dur);
     const e = 1 - Math.pow(1 - p, 3);
-    window.scrollTo(0, from + dist * e);
+    window.scrollTo(window.scrollX, from + dist * e);
     scrollAnim = p < 1 ? requestAnimationFrame(step) : null;
   };
   scrollAnim = requestAnimationFrame(step);
@@ -671,7 +910,6 @@ function renderAuthArea() {
     area.innerHTML = `<label>表示名 <input id="myname" size="10" maxlength="30" value="" aria-describedby="myname-error"></label>
       <span class="small" id="myname-count" title="表示名は30文字までです"></span>
       <span class="small field-error" id="myname-error" role="alert" style="display:none"></span>
-      <span>${escHtml(me.email)}</span>
       <button onclick="viewHiddenUsers()">🙈 非表示中<span id="hidden-count"></span></button>
       <button id="notif-button" onclick="viewNotifications()" aria-label="通知" title="通知（未読があるときだけ赤い数字が出て、開くと消えます）">🔔 通知<span id="notif-badge" aria-hidden="true"></span></button>
       ${me.isAdmin ? '<button onclick="viewAdmin()">管理</button>' : ''}
@@ -867,7 +1105,9 @@ function rankBadgeHtml(rank, small, label) {
   const medal = n <= 3 ? ` rank-${n}` : '';
   const crown = n <= 3 ? '<span class="rank-crown" aria-hidden="true">👑</span>' : '';
   const prefix = label ? `${escHtml(label)} ` : '';
-  return `<span class="rank-badge${medal}${small ? ' rank-badge-small' : ''}" aria-label="${prefix}${n}位">${prefix}${crown}${n}位</span>`;
+  // 王冠はバッジの頭（「全体」の前）に置く。文字の間に挟むと
+  // 「全体👑1位」と読みにくく、頭の方が順位バッジらしく見える。
+  return `<span class="rank-badge${medal}${small ? ' rank-badge-small' : ''}" aria-label="${prefix}${n}位">${crown}${prefix}${n}位</span>`;
 }
 // 過去に作った曲（答え合わせ済み）の補足表示。ギャラリー側で自分の曲にだけ出す。
 // 公開中の順位はタイトル横のバッジ1か所だけにし、いいね数は下の操作行だけに出すため、
@@ -963,6 +1203,8 @@ window.clearPlaybackUi = () => {
   if (playbackUiCache) clearPlaybackTargets(playbackUiCache.targets);
   playbackUiKey = null;
   playbackUiCache = null;
+  // 作曲画面の再生中小節の枠・追従ボタンも止まった状態に戻す（定義は作曲画面側）
+  if (typeof window.clearEditorPlaybackUi === 'function') window.clearEditorPlaybackUi();
 };
 function startSectionPlayback(key, sections, bpm, startIndex = 0, endIndex) {
   if (!sections || !sections.length) return;
@@ -980,12 +1222,12 @@ function startSectionPlayback(key, sections, bpm, startIndex = 0, endIndex) {
 // バーは小節数に応じた幅で、押すとそのセクションの頭から再生する。
 function playbackSectionsHtml(key, sections, onClickForIndex, byLabel) {
   return `<div class="playback-sections" data-playback-root="${escHtml(key)}">
-    <div class="playback-section-row">${sections.map((sec, i) => {
+    <div class="playback-section-row" data-count="${sections.length}">${sections.map((sec, i) => {
       const by = byLabel ? byLabel(sec) : '';
       return `<button type="button" class="playback-section" data-playback-section="${i}" aria-current="false"
         style="--section-color:${SECTION_COLORS[i % SECTION_COLORS.length]};--section-flex:${Math.max(1, sec.bars || 1)}"
         onclick="${onClickForIndex(i)}" aria-label="${escHtml(sec.name)}の頭から再生">
-        <span class="playback-section-label"><span class="playback-section-dot" aria-hidden="true"></span><span class="playback-section-name">${escHtml(sec.name)}</span>${by ? `<span class="playback-section-by">${escHtml(by)}</span>` : ''}</span>
+        <span class="playback-section-label"><span class="playback-section-dot" aria-hidden="true"></span><span class="playback-section-name">${escHtml(sec.name)}</span><span class="playback-section-short" aria-hidden="true">${escHtml([...String(sec.name || '')][0] || '')}</span>${by ? `<span class="playback-section-by">${escHtml(by)}</span>` : ''}</span>
         <span class="playback-track" aria-hidden="true"><span class="playback-fill"></span></span>
       </button>`;
     }).join('')}</div>
@@ -1020,10 +1262,26 @@ function shareTextPart(value, max) {
   return chars.length > max ? chars.slice(0, Math.max(1, max - 1)).join('') + '…' : text;
 }
 function xShareText(s) {
-  const title = shareTextPart(s.title, 40) || '無題の曲';
-  let creator = shareTextPart(s.creatorName, 20) || 'だれか';
-  if (!creator.endsWith('さん')) creator += 'さん';
-  return `🎵「${title}」\n作成：${creator}\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
+  const withSan = name => name.endsWith('さん') ? name : name + 'さん';
+  const allCollaborators = collaboratorNames(s, true);
+  // Xの上限（URL分を除いて約255）に収まるよう、協力者名・曲名・
+  // 作成者名の順に少しずつ短くする。6セクション全員が最大文字数でも収まる。
+  const weighted = text => [...text].reduce((n, ch) => n + (ch.codePointAt(0) > 0x1100 ? 2 : 1), 0);
+  for (const [titleMax, creatorMax, collabMax, collabCount] of [
+    [40, 20, 12, 5], [32, 16, 10, 5], [26, 12, 8, 5], [20, 10, 6, 5],
+    [16, 8, 5, 4], [12, 8, 4, 3], [10, 6, 4, 2],
+  ]) {
+    const title = shareTextPart(s.title, titleMax) || '無題の曲';
+    const creator = withSan(shareTextPart(s.creatorName, creatorMax) || 'だれか');
+    const shown = allCollaborators.slice(0, collabCount)
+      .map(name => withSan(shareTextPart(name, collabMax))).filter(Boolean);
+    if (allCollaborators.length > collabCount) shown.push('ほか');
+    const text = `🎵「${title}」\n作成：${creator}`
+      + (shown.length ? `\n協力：${shown.join('・')}` : '')
+      + `\nつぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング`;
+    if (weighted(text) <= 255) return text;
+  }
+  return '🎵つぎはぎソングで完成した曲です。聴いてみてね！\n#つぎはぎソング';
 }
 function songShareUrl(s) {
   return `${APP_PUBLIC_URL}?song=${encodeURIComponent(s.id)}`;
@@ -1041,6 +1299,26 @@ function xShareButtonHtml(s) {
       + `<button type="button" class="copy-share" onclick="copyShareText(this,'${s.id}')" aria-label="${escHtml(s.title)}の宣伝文面とリンクをコピーする">文面とリンクをコピー</button>`
       + `<span class="small share-copy-status" role="status" aria-live="polite"></span>`
     : '';
+}
+function inviteButtonHtml(s) {
+  return (!s.revealed && s.mode === 'tsugihagi')
+    ? `<button type="button" onclick="copyInviteLink(this,'${s.id}')">🔗 招待リンクをコピー</button><span class="small share-copy-status" role="status" aria-live="polite"></span>`
+    : '';
+}
+async function copyInviteLink(btn, songId) {
+  const s = songs.find(x => x.id === songId)
+    || (typeof currentSong !== 'undefined' && currentSong && currentSong.id === songId ? currentSong : null);
+  const status = btn && btn.nextElementSibling;
+  const url = `${APP_PUBLIC_URL}?room=${encodeURIComponent(songId)}`;
+  const text = s
+    ? `🎵「${s.title}」の作曲部屋に招待します！\nセクションを分担して一緒に曲を作ろう。\n${url}${s.hasRoomPassword ? '\n（入室パスワードは別途お伝えします）' : ''}`
+    : url;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (status) status.textContent = '招待リンクをコピーしました';
+  } catch(e) {
+    prompt('招待リンクをコピーしてください', text);
+  }
 }
 async function copyShareText(btn, songId) {
   const s = songs.find(x => x.id === songId)
@@ -1114,7 +1392,7 @@ function songCard(s, inGallery, rank, rankLabel) {
   const mine = isMySong(s);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><span>${rankBadgeHtml(rank, false, rankLabel)}<strong>${escHtml(s.title)}</strong></span>
-    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
+    <span>${inGallery ? mySongBadge(s) + unpublishedBadge(s) : ''}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">${creditsText(s, s.revealed)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`}${inGallery && s.publishedAt ? ` ／ 公開：${new Date(s.publishedAt).toLocaleDateString('ja-JP')}` : ''}</span></span></div>
     ${roomNoteHtml(s)}
     ${inGallery ? '' : creatorRoomNoteHtml(s)}
     ${inGallery && mine && s.revealed ? pastSongStatsHtml(s) : ''}
@@ -1123,7 +1401,7 @@ function songCard(s, inGallery, rank, rankLabel) {
       : s.revealed
       ? playbackSectionsHtml(`song:${s.id}`, s.sections,
           i => `playSongById('${s.id}', ${i})`,
-          x => x.assigneeName ? `：${assigneeLabel(x, true)}` : '')
+          x => x.assigneeName ? assigneeLabel(x, true) : '')
       : `<div class="small">${s.sections.map(x => `${escHtml(x.name)}：${x.assigneeName ? escHtml(assigneeLabel(x)) + (x.done ? ' ✅' : ' ✏️') : '未担当'}`).join('　')}</div>`}
     <div class="row">
       <button onclick="openSong('${s.id}', { scrollToHeading: true })">${s.roomLocked ? '🔒 パスワードを入れて入る' : '開く'}</button>
@@ -1135,6 +1413,7 @@ function songCard(s, inGallery, rank, rankLabel) {
       ${inGallery && s.isCreator && s.revealed && !(s.officialDemo && s.published)
         ? `<button onclick="publishSongFromGallery('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
       ${inGallery ? xShareButtonHtml(s) + xShareUnavailableHtml(s, 'gallery') : ''}
+      ${inGallery ? '' : inviteButtonHtml(s)}
       ${inGallery ? '' : leaveRoomButtonHtml(s, 'home')}
       ${hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), inGallery ? 'gallery' : 'home')}
     </div>
@@ -1209,6 +1488,29 @@ function assigneeLabel(sec, showActualName = false) {
   return !showActualName && (sec.assigneeHidden || isUserHidden(sec.assigneeUserId)) && !sec.mine
     ? '非表示中の人' : sec.assigneeName;
 }
+// 作成者と協力者（担当参加者）のクレジット表示。
+// セクションの再生ボタン内の名前は小さい画面で省略されてしまうため、
+// 曲カード・曲詳細・公式デモカードに名前を全部出す。
+// 答え合わせ前は非表示中の人の名前を伏せ、答え合わせ後は実名を出す。
+function collaboratorNames(s, showActualName) {
+  if (!s || s.roomLocked || !Array.isArray(s.sections)) return [];
+  const seen = new Set(); const names = [];
+  for (const sec of s.sections) {
+    if (!sec.assigneeName) continue;
+    if (s.creatorUserId && sec.assigneeUserId === s.creatorUserId) continue;
+    if (!s.creatorUserId && sec.assigneeName === s.creatorName) continue;
+    const key = sec.assigneeUserId || sec.assigneeName;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(assigneeLabel(sec, showActualName));
+  }
+  return names;
+}
+function creditsText(s, showActualName) {
+  const collaborators = collaboratorNames(s, showActualName);
+  return `作成：${escHtml(s.creatorName)}`
+    + (collaborators.length ? ` ／ 協力：${collaborators.map(escHtml).join('・')}` : '');
+}
 function updateHiddenCount() {
   const b = document.getElementById('hidden-count');
   if (b) b.textContent = hiddenUsers.length ? `（${hiddenUsers.length}人）` : '';
@@ -1223,7 +1525,16 @@ async function loadHiddenUsers() {
   updateHiddenCount();
 }
 function hideUserButtonHtml(userId, name, hidden, context) {
-  if (!me || !userId || (me.id && userId === me.id)) return '';
+  if (!me) return '';
+  // 自分自身は非表示にできない。ボタンは出さず、理由だけ小さく出す
+  if (me.id && userId === me.id)
+    return (context === 'section' || context === 'song')
+      ? '<span class="small" role="note">自分自身は非表示にできません</span>' : '';
+  // 旧・匿名方式の担当者・作成者はアカウントに紐付かないため非表示の対象にできない。
+  // 押してもリストに載らないボタンを出さず、理由を表示する
+  if (!userId)
+    return (context === 'section' || context === 'song')
+      ? '<span class="small" role="note">アカウント未登録のため非表示にできません</span>' : '';
   // サーバー側のフラグが古くても、手元の非表示リストで判定して
   // 「この人を非表示」を何度も押せる状態にしない。
   const alreadyHidden = hidden || isUserHidden(userId);
@@ -1264,6 +1575,14 @@ window.hideUser = async (userId, name, context, btn) => {
   try {
     const r = await api('/api/hidden-users', { userId });
     hiddenUsers = r.hiddenUsers || []; updateHiddenCount();
+    // 応答に相手が含まれていなければ、サーバーから取り直して反映を確認する。
+    // それでも載っていなければ、成功したように見せず理由を出す
+    if (!isUserHidden(userId)) await loadHiddenUsers();
+    if (!isUserHidden(userId)) {
+      done();
+      alert('非表示にできませんでした。もう一度試してください。');
+      return;
+    }
     await refreshAfterHiddenChange(context, 'hide');
   } catch(e) { done(); alert(e.message); }
 };
@@ -1276,9 +1595,12 @@ window.unhideUser = async (userId, name, context, btn) => {
     await refreshAfterHiddenChange(context, 'unhide');
   } catch(e) { done(); alert(e.message); }
 };
-function viewHiddenUsers(opts = {}) {
+async function viewHiddenUsers(opts = {}) {
   stopPlay(); currentView = 'hidden'; setActiveNav(null);
   if (!me) return viewAuth('login');
+  // 開くたびにサーバーから取り直す（別画面・別端末で非表示にした分も載るように）
+  await loadHiddenUsers();
+  if (currentView !== 'hidden') return;
   app.innerHTML = `<h2 id="hidden-heading">🙈 非表示中の人</h2>
   <p class="small">非表示は、あなたの画面の募集中一覧などでその人の募集が見えにくくなるだけの設定です。ギャラリーとランキングは全員共通で表示されます。相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。自分が作成者・担当参加者の曲は、作業に必要なのでそのまま表示されます。荒らしなどの問題は、曲の「通報」ボタンから知らせてください。</p>
   ${hiddenUsers.length ? hiddenUsers.map(u => `<div class="card">
@@ -1301,6 +1623,7 @@ const PRESETS = {
   '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
+  'シンプル': ['C','F','G','C'],
   'ポップ': ['C','Am','F','G'],
 };
 // 旧仕様（全セクション共通・旧コード列）の既存曲を画面側で推定するための旧並び
@@ -1309,13 +1632,43 @@ const LEGACY_PRESETS = {
   '切ない進行': ['Am','Em','F','G'],
 };
 const SECTION_NAMES = ['Aメロ', 'Bメロ', 'サビ'];
+// キー選択：プリセットはC／Am基準で、キーを選ぶとコード全体を移調する。
+// 選べるキーはシャープ・フラット含む全12音。移調後のコード名は
+// 表記はシャープに統一する（作曲画面の#表示とそろえる）。
+const CHORD_ROOT_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const KEY_OPTIONS = CHORD_ROOT_NAMES.map((name, shift) => ({ name, shift }));
+function transposeChord(chord, shift) {
+  const m = /^([A-G][#b]?)(m?)$/.exec(chord || '');
+  if (!m) return chord;
+  const flatAlias = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+  const root = CHORD_ROOT_NAMES.indexOf(flatAlias[m[1]] || m[1]);
+  if (root < 0) return chord;
+  return CHORD_ROOT_NAMES[(root + shift % 12 + 12) % 12] + m[2];
+}
+const transposeChords = (list, shift) => list.map(c => transposeChord(c, shift));
+const PRESET_ORDER = ['王道進行','小室進行','カノン進行','シンプル','切ない進行'];
+const BAR_OPTIONS = [2,4,6,8];
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 function inferPresetName(list) {
   if (!list || !list.length) return 'カスタム進行';
-  for (const [name, preset] of Object.entries(PRESETS))
-    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+  // 推定はプリセットの1周ぶん（カノン進行なら8コード）が丸ごと
+  // そろっているときだけ。手で組み替えた列がカノン進行の前半
+  // （例：4小節で C G Am Em）と偶然同じでも「カノン進行」とは
+  // 表示せず、カスタム進行にする。プリセットボタンで選んだ場合は
+  // sec.preset に名前が残るので、4小節で選んだカノン進行は
+  // そのままカノン進行と表示される。
+  // キーを変えて移調したプリセットも、その進行名で表示する。
+  // キーがC以外なら「小室進行・キーD」のようにキーも付ける
+  // （聴いた人が「小室進行と違う」と思わないように）。
+  for (const [name, preset] of Object.entries(PRESETS)) {
+    if (list.length % preset.length !== 0) continue;
+    const key = KEY_OPTIONS.find(k => list.every((chord, i) =>
+      chord === transposeChord(preset[i % preset.length], k.shift)));
+    if (key) return key.shift === 0 ? name : `${name}・キー${key.name}`;
+  }
   for (const [name, preset] of Object.entries(LEGACY_PRESETS))
-    if (list.every((chord, i) => chord === preset[i % preset.length])) return name;
+    if (list.length % preset.length === 0
+      && list.every((chord, i) => chord === preset[i % preset.length])) return name;
   return 'カスタム進行';
 }
 // セクション1つの進行名。サーバーが返す sec.progressionName を優先する。
@@ -1337,73 +1690,157 @@ function progressionNameOf(s) {
 // 押しても反応しないように見えるため、ボタンで選ぶ形にしている。
 let newSongMode = 'tsugihagi';
 // セクションごとの進行選択（既定はスペース版と同じ A=小室／B=切ない／サビ=王道）
-let newSongPresets = [...DEFAULT_SECTION_PRESETS];
-// セクションごとの小節コード（マニュアルで1小節ずつ変えられる）。
-// 既定はプリセットのコード列そのもの。手で変えるとカスタム進行になる。
-let newSongChords = DEFAULT_SECTION_PRESETS.map(name => [...PRESETS[name]]);
+// セクション構成（スペース版と同じ：ソロ1〜6／つぎはぎ2〜6セクション、各2/4/6/8小節、
+// 名前は20文字まで自由入力、追加既定は「間奏」4小節・シンプル進行）
+// 各セクションに作成フォーム内だけの安定した key を付け、部屋主の担当選択が
+// 追加・削除・名前変更・並び替えで別のセクションへずれないようにする。
+let newSectionKeySeq = 0;
+const makeNewSection = (name, bars, preset) => ({ key: ++newSectionKeySeq, name, bars, preset, keyShift: 0, chords: [...PRESETS[preset]] });
+let newSongSections = SECTION_NAMES.map((name,i)=>makeNewSection(name, 4, DEFAULT_SECTION_PRESETS[i]));
+// 部屋主が作成時に担当するセクションの key。null は「まだ決めない」（既定）。
+let newSongOwnerSectionKey = null;
+const newSongOwnerSectionIndex = () => newSongMode === 'tsugihagi'
+  ? newSongSections.findIndex(sec => sec.key === newSongOwnerSectionKey) : -1;
+window.selectNewOwnerSection = key => {
+  newSongOwnerSectionKey = (key === null || newSongSections.some(sec => sec.key === key)) ? key : null;
+  rerenderNewSongForm();
+  const btn = document.querySelector(`[data-new-owner-section="${key === null ? 'none' : key}"]`);
+  if (btn) btn.focus({ preventScroll: true });
+};
 let chordPickerTarget = null; // {section, bar} コード選択シートの対象
+let chordPickerReturnScroll = null; // シートを開く直前のスクロール位置 {x, y}
+const minNewSections = () => newSongMode === 'tsugihagi' ? 2 : 1;
 window.selectNewMode = mode => {
   newSongMode = mode;
-  document.querySelectorAll('[data-new-mode]').forEach(b => {
-    const on = b.dataset.newMode === mode;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
-  });
-  const room = document.getElementById('new-room');
-  if (room) room.style.display = mode === 'tsugihagi' ? '' : 'none';
-  const recruitingRow = document.getElementById('new-recruiting-row');
-  if (recruitingRow) recruitingRow.style.display = mode === 'tsugihagi' ? '' : 'none';
+  // モードで最小セクション数と理由表示が変わるため、入力を保って描き直す
+  rerenderNewSongForm();
 };
-function refreshNewSectionChords(sectionIdx) {
-  const chords = newSongChords[sectionIdx];
-  const presetName = inferPresetName(chords);
-  newSongPresets[sectionIdx] = PRESETS[presetName] ? presetName : null;
+function refreshNewSectionChords(sectionIdx, explicitPreset) {
+  const sec = newSongSections[sectionIdx]; if(!sec) return;
+  const presetName = explicitPreset || inferPresetName(sec.chords);
+  sec.preset = PRESETS[presetName] ? presetName : null;
   document.querySelectorAll(`[data-new-preset-section="${sectionIdx}"]`).forEach(b => {
-    const on = b.dataset.newPreset === newSongPresets[sectionIdx];
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
+    const on = b.dataset.newPreset === sec.preset;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    const sub = b.querySelector('.choice-sub');
+    if (sub && PRESETS[b.dataset.newPreset])
+      sub.textContent = transposeChords(PRESETS[b.dataset.newPreset], sec.keyShift || 0).join(' ');
   });
-  chords.forEach((chord, bar) => {
+  const customIndicator = document.getElementById('new-custom-' + sectionIdx);
+  if (customIndicator) customIndicator.classList.toggle('on', !sec.preset);
+  sec.chords.forEach((chord, bar) => {
     const btn = document.getElementById(`new-chord-${sectionIdx}-${bar}`);
     if (btn) btn.innerHTML = `<span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span>`;
   });
+  document.querySelectorAll(`[data-new-key-section="${sectionIdx}"]`).forEach(b => {
+    const on = Number(b.dataset.newKey) === (sec.keyShift || 0);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  });
+  const keyName = (KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name;
   const label = document.getElementById('new-preset-label-' + sectionIdx);
-  if (label) label.textContent = `選択中：${presetName}（${chords.join(' ')}）`;
+  if (label) label.textContent = `選択中：${presetName}・キー${keyName}（${sec.chords.join(' ')}）`;
 }
+function rerenderNewSongForm(focusId) {
+  const title=$('#new-title'), bpm=$('#new-bpm'), note=$('#new-room-note'), pw=$('#new-room-password');
+  const keep={title:title?title.value:'',bpm:bpm?bpm.value:'120',note:note?note.value:'',pw:pw?pw.value:'',
+    recruiting:$('#new-recruiting')?$('#new-recruiting').checked:true,
+    tags:[...document.querySelectorAll('.new-room-tag:checked')].map(x=>x.value)};
+  renderHome({preserveScroll:true});
+  if($('#new-title'))$('#new-title').value=keep.title;
+  if($('#new-bpm'))$('#new-bpm').value=keep.bpm;
+  if($('#new-room-note'))$('#new-room-note').value=keep.note;
+  if($('#new-room-password'))$('#new-room-password').value=keep.pw;
+  if($('#new-recruiting'))$('#new-recruiting').checked=keep.recruiting;
+  document.querySelectorAll('.new-room-tag').forEach(x=>x.checked=keep.tags.includes(x.value));
+  if(focusId) scrollToOptimal('#'+focusId);
+}
+window.updateNewSectionName=(idx,value)=>{
+  const sec=newSongSections[idx]; if(!sec) return;
+  sec.name=value;
+  // 名前入力中は再描画しない（フォーカスを保つ）ため、担当選択の表示だけ追従させる
+  const progressionName=document.getElementById('new-section-progression-name-'+idx);
+  if(progressionName) progressionName.textContent=value.trim()||'セクション';
+  const btn=document.querySelector(`[data-new-owner-section="${sec.key}"]`);
+  if(btn){
+    const label=value.trim()||'セクション';
+    const main=btn.querySelector('.choice-main');
+    if(main) main.textContent=label;
+    btn.setAttribute('aria-label',`自分の担当：${label}（${sec.bars}小節）`);
+  }
+};
+window.addNewSection=()=>{ if(newSongSections.length>=6)return;
+  newSongSections.push(makeNewSection('間奏',4,'シンプル'));
+  rerenderNewSongForm('new-section-'+(newSongSections.length-1)); };
+window.removeNewSection=idx=>{ if(newSongSections.length<=minNewSections())return;
+  // 選択中のセクションを消したら「まだ決めない」に戻す（別のセクションへずらさない）
+  if(newSongSections[idx] && newSongSections[idx].key===newSongOwnerSectionKey) newSongOwnerSectionKey=null;
+  newSongSections.splice(idx,1); rerenderNewSongForm('new-song-form'); };
+window.moveNewSection=(idx,dir)=>{ const j=idx+dir; if(j<0||j>=newSongSections.length)return;
+  [newSongSections[idx],newSongSections[j]]=[newSongSections[j],newSongSections[idx]]; rerenderNewSongForm('new-section-'+j); };
+window.selectNewBars=(idx,bars)=>{ const sec=newSongSections[idx]; if(!sec||!BAR_OPTIONS.includes(bars))return;
+  // プリセット選択中は、切り捨て済みの短いコード列を繰り返さず、
+  // プリセット本来の列から新しい小節数分を作る（例：カノン進行を
+  // 2小節で選んでから8小節にしても C G C G… にならず
+  // C G Am Em F C F G になる）。マニュアルで組んだ列は従来どおり
+  // 現在の列を循環／切り捨てする。
+  const preset=sec.preset&&transposeChords(PRESETS[sec.preset], sec.keyShift || 0);
+  const isPreset=preset&&sec.chords.every((chord,i)=>chord===preset[i%preset.length]);
+  const source=isPreset?preset:sec.chords;
+  sec.chords=Array.from({length:bars},(_,i)=>source[i%source.length]); sec.bars=bars;
+  if(!isPreset){ const inferred=inferPresetName(sec.chords); sec.preset=PRESETS[inferred]?inferred:null; }
+  rerenderNewSongForm('new-section-'+idx); };
 window.selectNewPreset = (sectionIdx, name) => {
-  if (!PRESETS[name] || !SECTION_NAMES[sectionIdx]) return;
-  newSongChords[sectionIdx] = [0,1,2,3].map(i => PRESETS[name][i % PRESETS[name].length]);
+  const sec=newSongSections[sectionIdx]; if (!PRESETS[name] || !sec) return;
+  const preset = transposeChords(PRESETS[name], sec.keyShift || 0);
+  sec.chords = Array.from({length:sec.bars},(_,i)=>preset[i % preset.length]);
+  closeChordPicker(); refreshNewSectionChords(sectionIdx, name);
+};
+window.selectNewKey = (sectionIdx, shift) => {
+  const sec=newSongSections[sectionIdx];
+  if (!sec || !KEY_OPTIONS.some(k => k.shift === shift)) return;
+  const delta = shift - (sec.keyShift || 0);
+  sec.keyShift = shift;
+  sec.chords = transposeChords(sec.chords, delta);
   closeChordPicker();
-  refreshNewSectionChords(sectionIdx);
+  refreshNewSectionChords(sectionIdx, sec.preset || undefined);
 };
-// マニュアルで小節ごとにコードを選ぶ（スマホ標準selectの「前へ／次へ」を避け、
-// アプリ内の選択シートで選ぶ。スペース版と同じ方式）
 window.openChordPicker = (sectionIdx, bar) => {
+  const sheet = document.getElementById('chord-picker'); if (!sheet) return;
   chordPickerTarget = { section: sectionIdx, bar };
-  const sheet = document.getElementById('chord-picker');
-  if (!sheet) return;
-  const current = newSongChords[sectionIdx][bar];
-  sheet.innerHTML = `<div class="row"><strong>${SECTION_NAMES[sectionIdx]} ${bar + 1}小節目のコード</strong>
-    <button type="button" onclick="closeChordPicker()">閉じる</button></div>
+  // シートはフォームの下の方にあるため開くとそこまでスクロールする。
+  // 選んだ／閉じたあとに元の場所へ戻れるよう、開く直前の位置を覚えておく
+  chordPickerReturnScroll = { x: window.scrollX, y: window.scrollY };
+  const sec=newSongSections[sectionIdx]; const current = sec.chords[bar];
+  sheet.innerHTML = `<div class="row"><strong>${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード</strong>
+    <button type="button" onclick="closeChordPicker(true)">閉じる</button></div>
     <div class="row">${CHORD_LIST.map(chord =>
-      `<button type="button" class="choice-btn${chord === current ? ' on' : ''}" aria-pressed="${chord === current}" onclick="pickChord('${chord}')"><span class="choice-main">${chord === current ? '✓ ' : ''}${chord}</span></button>`).join('')}</div>`;
-  sheet.style.display = '';
-  scrollToOptimal('#chord-picker');
+      `<button type="button" class="choice-btn${chord === current ? ' on' : ''}" aria-pressed="${chord === current}" onclick="pickChord('${chord}')"><span class="choice-main">${chord}</span></button>`).join('')}</div>`;
+  sheet.style.display = ''; scrollToOptimal('#chord-picker');
 };
-window.closeChordPicker = () => {
-  chordPickerTarget = null;
-  const sheet = document.getElementById('chord-picker');
-  if (sheet) sheet.style.display = 'none';
+// restoreScroll=true（コード選択・「閉じる」）のときは、シートを開く前の
+// スクロール位置（横位置も含む）へそのまま戻し、フォーカスも元の
+// 小節コードボタンへ戻す。プリセット選択など、その場で結果が見える
+// 操作から閉じるときは位置を動かさない。
+window.closeChordPicker = (restoreScroll = false) => {
+  const target = chordPickerTarget; chordPickerTarget = null;
+  const back = chordPickerReturnScroll; chordPickerReturnScroll = null;
+  // シートへ向かう途中のスクロールアニメーションが残っていると、
+  // 閉じたあとも画面が下へ飛び続けるため、必ず止める
+  if (scrollAnim) { cancelAnimationFrame(scrollAnim); scrollAnim = null; }
+  const sheet = document.getElementById('chord-picker'); if (sheet) sheet.style.display = 'none';
+  if (!restoreScroll || !back) return;
+  window.scrollTo(back.x, back.y);
+  const btn = target && document.getElementById(`new-chord-${target.section}-${target.bar}`);
+  if (btn) btn.focus({ preventScroll: true });
 };
 window.pickChord = chord => {
   if (!chordPickerTarget || !CHORD_LIST.includes(chord)) return;
   const { section, bar } = chordPickerTarget;
-  newSongChords[section][bar] = chord;
-  closeChordPicker();
+  newSongSections[section].chords[bar] = chord;
   refreshNewSectionChords(section);
-  scrollToOptimal(`#new-chord-${section}-${bar}`);
+  closeChordPicker(true);
 };
-const CHORD_LIST = ['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab'];
+const CHORD_LIST = [...CHORD_ROOT_NAMES, ...CHORD_ROOT_NAMES.map(n => n + 'm')];
 
 // ---------- ホーム／ギャラリーの曲の分け方 ----------
 // ホームは「今作ってる曲」（自分が作成者か担当参加者で、答え合わせ前）だけにしてすっきりさせる。
@@ -1437,6 +1874,7 @@ function renderHome(opts = {}) {
   const pastCount = myPastSongs().length;
   // 部屋の乱立防止：答え合わせ前で進行中のつぎはぎ部屋（自分が部屋主）は3部屋まで
   const activeRoomCount = songs.filter(s => s.isCreator && s.mode === 'tsugihagi' && !s.revealed).length;
+  const newOwnerIdx = newSongOwnerSectionIndex();
   app.innerHTML = `
   ${demo ? `<div class="card" id="home-demo"><strong>🎧 公式デモ「${escHtml(demo.title)}」</strong>
     <span class="small">作曲：${escHtml(demo.creatorName)} ／ コード進行：${escHtml(progressionNameOf(demo))}。こんな曲も作れちゃいます。</span>
@@ -1455,13 +1893,25 @@ function renderHome(opts = {}) {
     <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
     <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
-    <div class="row"><span class="small">コード進行（セクションごとに押して選んでね）</span>
-    <span class="small">構成：Aメロ4小節 → Bメロ4小節 → サビ4小節</span></div>
-    ${SECTION_NAMES.map((secName, idx) => `<div class="row"><span class="small"><strong>${secName}</strong>のコード進行</span>
-    <span class="choice-group choice-group-preset" role="group" aria-label="${secName}のコード進行">${Object.entries(PRESETS).map(([name, chords]) => `<button type="button" class="choice-btn${newSongPresets[idx] === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${newSongPresets[idx] === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${chords.join(' ')}</span></button>`).join('')}</span>
-    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${newSongPresets[idx] || inferPresetName(newSongChords[idx])}（${newSongChords[idx].join(' ')}）</span></div>
-    <div class="row"><span class="small">小節ごとのコード（押すと変えられます）</span>
-    ${newSongChords[idx].map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${secName} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</div>`).join('')}
+    <div class="row"><span class="small">構成（セクション${newSongMode === 'tsugihagi' ? '2' : '1'}〜6、各2／4／6／8小節）</span>
+    <span class="small">構成：${newSongSections.map(sec=>`${escHtml(sec.name||'セクション')}${sec.bars}小節`).join(' → ')}</span></div>
+    ${newSongMode === 'tsugihagi' ? '<p class="small">つぎはぎモードは、みんなで分担して作るため2セクション以上必要です（ソロモードは1セクションでも作れます）。</p>' : ''}
+    <p class="small field-error" id="new-section-count-error" role="alert" style="${newSongMode === 'tsugihagi' && newSongSections.length < 2 ? '' : 'display:none'}">${newSongMode === 'tsugihagi' && newSongSections.length < 2 ? 'つぎはぎモードは2セクション以上必要です。セクションを追加してください。' : ''}</p>
+    ${newSongSections.map((sec, idx) => `<div class="card" id="new-section-${idx}">
+    <div class="new-section-head"><input class="new-section-name" id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)">
+    <span class="choice-group choice-group-bars" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
+    ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
+    <div class="row"><span class="small"><strong id="new-section-progression-name-${idx}">${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
+    <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${transposeChords(PRESETS[name], sec.keyShift || 0).join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
+    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）</span></div>
+    <div class="row"><span class="small">キー</span>
+    <span class="choice-group choice-group-key" role="group" aria-label="${escHtml(sec.name||'セクション')}のキー">${KEY_OPTIONS.map(k => `<button type="button" class="choice-btn${(sec.keyShift || 0) === k.shift ? ' on' : ''}" data-new-key-section="${idx}" data-new-key="${k.shift}" aria-pressed="${(sec.keyShift || 0) === k.shift}" onclick="selectNewKey(${idx},${k.shift})"><span class="choice-main">${k.name}</span></button>`).join('')}</span></div>
+    <div class="new-chords"><span class="small new-chords-label">小節ごとのコード（押すと変えられます）</span>
+    <span class="choice-group choice-group-chords" role="group" aria-label="${escHtml(sec.name||'セクション')}の小節ごとのコード" style="--chord-cols:${sec.chords.length};--chord-cols-mobile:${sec.chords.length === 6 ? 3 : Math.min(sec.chords.length, 4)}">${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</span></div></div>`).join('')}
+    ${newSongSections.length<6?`<div class="row"><button type="button" onclick="addNewSection()">＋ セクションを追加</button><span class="small">最大6セクションまで。↑↓で順番を入れ替えられます。</span></div>`:''}
+    ${newSongMode === 'tsugihagi' ? `<div class="row" id="new-owner-section"><span class="small"><strong>自分の担当セクション</strong>（任意・1つまで。選ぶと作成と同時にあなたの担当になり、他の人は担当できません）</span>
+    <span class="choice-group choice-group-owner" role="group" aria-label="自分の担当セクション"><button type="button" class="choice-btn${newOwnerIdx < 0 ? ' on' : ''}" data-new-owner-section="none" aria-pressed="${newOwnerIdx < 0}" onclick="selectNewOwnerSection(null)"><span class="choice-main">まだ決めない</span><span class="choice-sub">作成後に担当できます</span></button>${newSongSections.map((sec, idx) => `<button type="button" class="choice-btn${idx === newOwnerIdx ? ' on' : ''}" data-new-owner-section="${sec.key}" aria-pressed="${idx === newOwnerIdx}" aria-label="自分の担当：${escHtml(sec.name.trim() || 'セクション')}（${sec.bars}小節）" onclick="selectNewOwnerSection(${sec.key})"><span class="choice-main">${escHtml(sec.name.trim() || 'セクション')}</span><span class="choice-sub">${idx + 1}番目・${sec.bars}小節</span></button>`).join('')}</span>
+    <span class="small" role="status">${newOwnerIdx >= 0 ? `作成と同時に「${escHtml(newSongSections[newOwnerIdx].name.trim() || 'セクション')}」を担当します。未担当は残り${newSongSections.length - 1}セクションです。` : '作成時はどのセクションも未担当です。作成後に自分で担当することもできます。'}</span></div>` : ''}
     <div class="card" id="chord-picker" style="display:none" role="group" aria-label="コード選択"></div>
     <div class="row" id="new-recruiting-row"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}><label class="small"><input id="new-recruiting" type="checkbox" checked>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
@@ -1481,10 +1931,10 @@ function renderHome(opts = {}) {
     <div class="row"><button class="primary" onclick="viewAuth('register')">新規登録</button>
     <button onclick="viewAuth('login')">ログイン</button></div></div>`}
   ${me ? `<h2 id="current-songs">今作ってる曲（${current.length}曲）</h2>
-  <p class="small">答え合わせ前の、作りかけの曲だけをここに出します。答え合わせ済みの過去の曲はギャラリーに収めました。参加中の部屋は ${participatingRoomCount()}／3 部屋です。なかなか完成しない部屋は、カードの「この部屋から抜ける」で抜けると参加枠が空いて、新しい部屋に参加できます。</p>
-  <div class="row"><button onclick="viewGallery('mine','likes')">⭐ ギャラリーで過去の曲を見る（${pastCount}曲）</button></div>
   ${current.length ? current.map(s => songCard(s, false)).join('')
-    : '<p class="small">今作ってる曲はありません。新しい曲を作るか、「募集中」から担当に入ってみよう。</p>'}`
+    : '<p class="small">今作ってる曲はありません。新しい曲を作るか、「募集中」から担当に入ってみよう。</p>'}
+  <p class="small">答え合わせ前の、作りかけの曲だけをここに出します。答え合わせ済みの過去の曲はギャラリーに収めました。参加中の部屋は ${participatingRoomCount()}／3 部屋です。なかなか完成しない部屋は、カードの「この部屋から抜ける」で抜けると参加枠が空いて、新しい部屋に参加できます。</p>
+  <div class="row"><button onclick="viewGallery('mine','likes')">⭐ ギャラリーで過去の曲を見る（${pastCount}曲）</button></div>`
   : `<h2>みんなの完成曲</h2>
   <p class="small">答え合わせ済みの公開曲はギャラリーで聞けます。いいねランキング・新着順・ランダムピックアップから探してみてね。</p>
   <div class="row"><button onclick="viewGallery('all','likes')">ギャラリーを見る</button></div>`}`;
@@ -1561,8 +2011,16 @@ window.createSong = async () => {
   if (creatingSong) return;
   const title = $('#new-title').value.trim();
   if (!title) return showTitleError('曲名を入力してください');
-  const sectionPresets = SECTION_NAMES.map((_, idx) =>
-    PRESETS[newSongPresets[idx]] ? newSongPresets[idx] : null);
+  if (newSongMode === 'tsugihagi' && newSongSections.length < 2) {
+    const err = $('#new-section-count-error');
+    if (err) { err.textContent = 'つぎはぎモードは2セクション以上必要です。セクションを追加してください。'; err.style.display = ''; }
+    scrollToOptimal('#new-section-count-error');
+    return;
+  }
+  const emptyIdx = newSongSections.findIndex(sec => !String(sec.name||'').trim());
+  if (emptyIdx >= 0) { alert('セクション名が空のところがあります。名前を入れてください');
+    const el=document.getElementById('new-section-name-'+emptyIdx);
+    if(el){scrollInputToCenter(el); el.focus({preventScroll:true});} return; }
   const roomTags = pickedRoomTags('new');
   if (roomTags.length > 3) { alert('部屋のタグは3つまで選べます'); scrollToOptimal('#new-room'); return; }
   const roomPassword = newSongMode === 'tsugihagi' ? $('#new-room-password').value : '';
@@ -1577,21 +2035,33 @@ window.createSong = async () => {
     const s = await api('/api/songs', {
       title, mode: newSongMode, bpm: Number($('#new-bpm').value),
       recruiting: newSongMode === 'tsugihagi' && $('#new-recruiting').checked,
+      // 部屋主の担当は並び順の番号で送る（選択は key で保持しているため、
+      // 並び替え・削除後も選んだセクション自体の番号になる）。ソロ／未選択は null。
+      ownerSectionIndex: newSongOwnerSectionIndex() >= 0 ? newSongOwnerSectionIndex() : null,
       roomTags, roomNote: $('#new-room-note').value, roomPassword,
-      sections: SECTION_NAMES.map((name, idx) => ({
-        name, bars: 4, progressionName: sectionPresets[idx],
-        chords: [...newSongChords[idx]],
+      sections: newSongSections.map(sec => ({
+        name: sec.name.trim(), bars: sec.bars,
+        progressionName: PRESETS[sec.preset] ? sec.preset : null,
+        chords: [...sec.chords],
       })),
     });
     // 作成できたことに気づけるよう、作成した曲の詳細画面へ移動して
     // 曲名あたり（画面上部）が見える位置にする（ソロ／つぎはぎ共通）。
     songListReturn = 'home';
+    // 次の曲作成に担当選択を持ち越さない（既定の「まだ決めない」に戻す）
+    newSongOwnerSectionKey = null;
     upsertSong(s);
     await openSong(s.id, { scrollTop: true });
   } catch(e){
     // 曲名まわりのエラーは曲名欄へ戻して直せるようにする
     if (['title_required', 'title_invalid'].includes(e.code)) showTitleError(e.message);
     else if (e.code === 'room_limit') showRoomLimitError(e.message);
+    else if (e.code === 'too_few_sections') {
+      const err = $('#new-section-count-error');
+      if (err) { err.textContent = e.message; err.style.display = ''; scrollToOptimal('#new-section-count-error'); }
+      else alert(e.message);
+    }
+    else if (e.code === 'invalid_owner_section') { alert(e.message); scrollToOptimal('#new-owner-section'); }
     else if (String(e.code || '').startsWith('room_password_')) showRoomPasswordError('new', e.message);
     else alert(e.message);
   } finally {
@@ -1614,7 +2084,7 @@ function recruitingCard(s) {
   const alreadyMine = s.sections.some(x => x.mine);
   return `<div class="card" data-song-card="${s.id}">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(s.title)}</strong>
-    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">作成：${escHtml(s.creatorName)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
+    <span>${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}<span class="small">${creditsText(s, false)} ／ BPM ${s.bpm}${s.roomLocked ? '' : ` ／ コード進行：${escHtml(progressionNameOf(s))}`} ／ ${new Date(s.createdAt).toLocaleDateString('ja-JP')}</span></span></div>
     ${roomNoteHtml(s)}
     ${s.roomLocked
       ? `<div class="small">🔒 パスワードを知っている人だけ入れる非公開部屋です。未担当 ${s.openSectionCount} セクション（${s.sections.map(x => escHtml(x.name)).join('・')}）。</div>`
@@ -1816,9 +2286,9 @@ window.playSongSectionOnly = (id, j) => {
 // 作った人の名前をクレジットとして出し、ダウンロードボタンは出さない。
 function officialDemoCard(s) {
   return `<div class="card" data-official-demo-card="${s.id}"><strong>${escHtml(s.title)}</strong>
-    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
+    ${officialDemoBadge(s)}<span class="small">作曲：${escHtml(s.creatorName)}${collaboratorNames(s, true).length ? ` ／ 協力：${collaboratorNames(s, true).map(escHtml).join('・')}` : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}</span>
     ${playbackSectionsHtml(`song:${s.id}`, s.sections, j => `playSongById('${s.id}', ${j})`,
-      x => x.assigneeName ? `：${escHtml(x.assigneeName)}` : '')}
+      x => x.assigneeName ? escHtml(x.assigneeName) : '')}
     <div class="row"><button class="primary" onclick="playSongById('${s.id}')">▶ 通して聞く</button>
     <button onclick="stopPlay()">■ 止める</button>
     ${me && me.isAdmin ? `<button onclick="setOfficialDemo('${s.id}',false,'demo')">公式デモ指定を解除</button>` : ''}</div>
@@ -1880,6 +2350,7 @@ function viewTerms(opts = {}) {
   <p>・荒らし行為（大量投稿、いいねや通報の乱用など）があった場合、運営側で投稿の非公開・削除などの措置を取ることがあります。</p>
   <p>・「非表示」は、自分の画面の募集中一覧などでその人の募集が見えにくくなるだけの個人設定です。ギャラリーとランキングは全員共通で表示されます。非表示にされた人が募集や担当から外れることはなく、相手に非表示にしたことも伝わりません。問題のある曲は通報ボタンから知らせてください。</p>
   <p>・運営が公式デモに指定した曲は、作曲者名とともにデモ一覧に表示されます。公式デモ指定中は、作成者が曲を削除したりギャラリーから下げたり構成やテンポを変更したりできません（解除は運営のみ）。公式デモは試聴専用で、作成者・担当参加者以外はダウンロードできません。</p>
+  <p>・デモ曲とイラストは、依頼したクリエイターが制作したものです。アプリの開発にはAIを活用しています。曲は、作った人たちがアプリ内のシーケンサーで打ち込んだものです。</p>
   <p>・本サービスは予告なく変更・終了する場合があります。</p></div>`;
   if (!opts.preserveScroll) scrollToOptimal('#terms-card');
 }
@@ -2152,10 +2623,10 @@ function viewTutorial(opts = {}) {
   const steps = [
     ['まずはデモを聞いてみよう', '「デモ」タブには、依頼して作ってもらった公式デモソングが並びます（準備中のときは、ギャラリーでみんなの完成曲を聞いてみてね）。こんな曲がこのアプリだけで作れます。Aメロ・Bメロ・サビのバーを押すと、そのセクションの頭から再生できます。'],
     ['アカウントを作ろう', '曲を作ったり担当したりするにはログインが必要です（デモ試聴とギャラリー閲覧はログインなしでOK）。右上の「新規登録」からメールアドレスとパスワードで登録できます。表示名は本名でなくて大丈夫です。'],
-    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成はAメロ→Bメロ→サビ（各4小節）で、コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
+    ['曲を作ろう', 'ホームで曲名とモードを選んで「曲を作る」。構成は既定でAメロ→Bメロ→サビ（各4小節）で、セクション数は1〜6、小節数はセクションごとに2／4／6／8小節、セクション名は20文字まで自由に変えられます。コード進行はセクションごとに「小室進行」「切ない進行」「王道進行」などのプリセットから選べるほか、小節ごとのコードを押して自由に組み替えることもできます（既定はAメロ=小室進行、Bメロ=切ない進行、サビ=王道進行。手で組み替えた進行は「カスタム進行」と表示されます）。選んだ進行名が曲カード・曲詳細などに表示されます。セクションの順番は、他の参加者が入る前で答え合わせ前なら入れ替えられます（他の参加者がいる曲や答え合わせ済みの曲では構成を変更できません）。テンポは作っている途中の曲だけ部屋主が変更でき、答え合わせ済み・ギャラリー公開済み・公式デモ指定中の曲では変更できません。<br>・<strong>つぎはぎモード</strong>：1人1セクションまで。友達と分担して、答え合わせのドキドキを楽しむモード。作成画面で自分の担当セクションも選べます（選ぶと作成と同時にあなたの担当になり、他の人はそのセクションを担当できません。「まだ決めない」なら作成後に担当できます）。既定では「募集中」一覧に公開され、知らない人にも担当してもらえます（作成画面のチェックや曲詳細で非公開にもできます）。部屋のパスワードを設定すると鍵付き非公開部屋になり、知っている人だけ入って担当できます。同時に作れるつぎはぎ部屋は、答え合わせ前で進行中のものが1人3部屋までです（ソロ曲と答え合わせ済みの曲は数えません）。参加者が集まらず30日間活動がない募集中の部屋は、募集だけが自動で閉じます（曲は消えず、部屋主には通知が届き、曲詳細から募集を再開できます）<br>・<strong>ソロモード</strong>：一人で全部作るモード'],
     ['セクションを担当しよう', '「募集中」タブには、未担当セクションのあるつぎはぎ曲が並びます。「ガチ部屋」「まったり部屋」「初心者歓迎」などの雰囲気タグで絞り込めるので、自分に合った部屋を探してみよう。気になるセクションの「担当する」を押すと、その場で共作に入れます。曲を開いて担当することもできます。同時に参加できる部屋は3部屋までです（自分が部屋主の部屋・ソロ曲・答え合わせ済みの曲は数えません）。担当をやめたくなったら、ホームの参加中カード・募集中カード・曲詳細にある「この部屋から抜ける」から抜けられます（担当から外れ、打ち込んだ音符は消えます）。部屋から抜けるか答え合わせが終わると参加枠に空きが出て、新しい部屋に参加できます。つぎはぎモードでは、他の人の音符は答え合わせまで見えません。見えるのはコード進行と担当状況だけです。'],
-    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップやドラッグで置けて、音色ごとに色が分かれます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。'],
-    ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節ボタンを押すとコードだけ試聴もできます。'],
+    ['コード進行の見方と作曲', '担当セクションの「作曲する」を開くとシーケンサー（音符を置く画面）が出ます。上に表示されるコード名が小節ごとのコード進行で、その小節ではコードに含まれる音を中心に置くとまとまりやすくなります（外れてもカオスな味になります）。暗い行は♯（シャープ）の音です。音符はタップで置けて、音色ごとに色が分かれます。グリッドは1小節だけ表示され、「1小節目 Am」などの小節コードボタンで小節を切り替えて作ります（再生中は再生している小節が自動で表示され、ループ再生中に小節コードボタンを押すとその小節の頭から再生し直して、そのまま追従が続きます）。グリッドを上下にスワイプするとスクロールし（音符は置かれません）、少し長押ししてからなぞると連続で置けます。PCではドラッグでも置けます。ピアノとシンセを同時に鳴らすこともできます。ベースとドラムのタブもあります。ドラムはキック・スネア・ハット・タム（高／低）・クラッシュの6種で、サビの頭にクラッシュ、フィルにタムを入れると盛り上がります。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。'],
+    ['ガイドコードを使おう', '作曲画面の「ガイドコード」をONにすると、再生中に各小節の頭でコードが柔らかく鳴ります。コードが分からなくても、鳴っている音に合わせて音符を置けばOK。ガイドは作曲中だけの補助で、完成曲には入りません。小節コードボタンを押すと、その小節へ移動してコードだけ試聴もできます（ループ再生中に押すと、その小節の頭から再生し直します）。'],
     ['完成にして答え合わせ', 'できたら作曲画面の「このセクションを完成にする」。保存して曲のページへ自動で移動します。完成したセクションは編集できなくなりますが、「未完成に戻す」で再び編集できます。全部のセクションが完成すると、部屋主と担当参加者が「答え合わせ」ボタンで曲を通して聞けます。途中で答え合わせできるのは部屋主だけです（パスワードで入っただけの人は答え合わせできません）。完成の取り消しと答え合わせがほぼ同時に起きた場合は、先に成立した方だけが反映されます。取り消しが先なら答え合わせはできず、答え合わせが先なら完成を取り消して編集することはできません。つぎはぎモードでは、みんなの音符がここで開示されます。予想外の展開がつぎはぎソングの醍醐味です。全部のセクションの完成や答え合わせは通知（🔔）でもお知らせします。'],
     ['ギャラリーに公開しよう', '全部のセクションが完成して答え合わせが終わった曲は、作成者がギャラリーに公開できます（途中答え合わせだけでは公開できません）。人が集まらなかったつぎはぎ部屋は、他の参加者がいなければ曲詳細からソロモードに変えて、自分で全部完成させることもできます。いいねランキング・新着順・ランダムピックアップで聴いてもらえます。公開した曲は、曲詳細やギャラリーカードの「Xで宣伝する」から、曲名・作成者・曲へのリンク入りの投稿画面を開けます（自動投稿はせず、内容を確認して自分で投稿します）。隣の「文面とリンクをコピー」で同じ文面とリンクをコピーして、他のSNSなどにも貼れます。気に入った曲には❤️を押してね。問題のある曲を見つけたら「通報」ボタンから知らせてください。<br>ホームには「今作ってる曲」（答え合わせ前）だけが並びます。過去に作った曲（答え合わせ済み）はギャラリーの「⭐ 自分の曲」で確認でき、未公開の曲も自分だけに見えます。公開中の自分の曲にはバッジといいね数・ランキング順位が付きます。'],
     ['気になる人は非表示にできる', '曲カードや曲詳細の「🙈 この人を非表示」を押すと、あなたの画面の募集中一覧などでその人の募集が見えにくくなります。ギャラリーとランキングは全員共通で表示されます。ブロックとは違い、相手には分からず、相手があなたの部屋に入って担当することや、募集・マッチングには影響しません。すでに非表示中の人には「🙈 すでに非表示中です」と表示され、その場の「非表示を解除」やヘッダーの「🙈 非表示中」から解除できます。荒らしなどの問題は「通報」ボタンから知らせてください。'],
@@ -2242,7 +2713,8 @@ window.submitAuth = async mode => {
 function viewForgot(opts = {}) {
   stopPlay(); currentView = 'auth'; setActiveNav(null);
   app.innerHTML = `<div class="card" id="forgot-card"><h2>パスワード再設定</h2>
-  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります。</p>
+  <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります（有効期限24時間）。届かない場合は迷惑メールフォルダも確認してください。</p>
+  <p class="small">メールが届かない・リンクが使えない場合は、登録したメールアドレスから運営（<a href="mailto:tsugihagi.song@gmail.com">tsugihagi.song@gmail.com</a>）へ連絡してください。再設定リンクをお渡しします。</p>
   <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
   <p class="small" id="forgot-msg"></p>
   <div class="row"><button class="primary" onclick="submitForgot()">再設定リンクを送る</button>
@@ -2301,28 +2773,89 @@ window.reportSong = async id => {
 async function viewAdmin(opts = {}) {
   stopPlay(); currentView = 'admin'; setActiveNav(null);
   let reports = [];
-  try { reports = await api('/api/admin/reports'); }
+  let mailStatus = null;
+  let adminSongs = [];
+  try {
+    [reports, mailStatus, adminSongs] = await Promise.all([
+      api('/api/admin/reports'),
+      api('/api/admin/mail-status').catch(() => null),
+      api('/api/admin/songs').catch(() => []),
+    ]);
+  }
   catch(e) { alert(e.message); return viewHome(); }
-  app.innerHTML = `<h2 id="admin-heading">管理：通報一覧</h2>
+  app.innerHTML = `<h2 id="admin-heading">管理</h2>
+  <div class="card"><strong>パスワード再設定</strong>
+    <p class="small">${mailStatus && mailStatus.configured
+      ? '再設定メール：SMTP設定あり（' + escHtml(mailStatus.host || '') + '）'
+      : '再設定メール：SMTP未設定のためメール送信は使えません。下の欄から再設定リンクを発行して本人に渡してください（本人確認は登録メールアドレスからの連絡か等で行ってください）。'}</p>
+    <div class="row"><label class="small">対象の登録メールアドレス <input id="admin-reset-email" type="email" size="28"></label>
+    <button onclick="adminIssueResetLink()">再設定リンクを発行</button>
+    ${mailStatus && mailStatus.configured ? '<button onclick="adminTestMail()">テストメールを自分に送る</button>' : ''}</div>
+    <p class="small" id="admin-reset-msg"></p>
+    <div class="row" id="admin-reset-link-row" style="display:none">
+      <input id="admin-reset-link" readonly size="48" onclick="this.select()">
+      <button onclick="adminCopyResetLink()">コピー</button>
+    </div>
+  </div>
+  <h2>管理：通報一覧</h2>
   ${reports.length ? reports.map(r => `<div class="card">
     <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(削除済み)')}</strong>
     <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'} ／ 通報 ${r.count}件</span></div>
     ${r.reasons.length ? `<div class="small">${r.reasons.map(x => '・' + escHtml(x)).join('<br>')}</div>` : ''}
     <div class="row">
-      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>` : ''}
+      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>`
+        : `<button onclick="adminAct('${r.songId}','republish')">公開に戻す</button>`}
       <button onclick="adminAct('${r.songId}','delete')">曲を削除</button>
       <button onclick="adminAct('${r.songId}','dismiss-reports')">問題なし（通報を消す）</button>
     </div></div>`).join('')
-    : '<p class="small">通報はありません。</p>'}`;
+    : '<p class="small">通報はありません。</p>'}
+  <h2>管理：完成済みの曲</h2>
+  <p class="small">テスト曲の削除や、非公開にした曲を公開に戻す（ロールバック）ときに使います。削除は元に戻せません。</p>
+  ${adminSongs.length ? adminSongs.map(r => `<div class="card">
+    <div class="row" style="justify-content:space-between"><strong>${escHtml(r.title || '(無題)')}</strong>
+    <span class="small">作成：${escHtml(r.creatorName || '-')} ／ ${r.published ? '公開中' : '非公開'}${r.officialDemo ? ' ／ 公式デモ' : ''}</span></div>
+    <div class="row">
+      ${r.published ? `<button onclick="adminAct('${r.songId}','unpublish')">非公開にする</button>`
+        : `<button onclick="adminAct('${r.songId}','republish')">公開に戻す</button>`}
+      <button onclick="adminAct('${r.songId}','delete')">曲を削除</button>
+    </div></div>`).join('')
+    : '<p class="small">完成済みの曲はありません。</p>'}`;
   if (!opts.preserveScroll) scrollToOptimal('#admin-heading');
 }
 window.viewAdmin = viewAdmin;
+window.adminIssueResetLink = async () => {
+  const email = document.getElementById('admin-reset-email').value.trim();
+  const msg = document.getElementById('admin-reset-msg');
+  const row = document.getElementById('admin-reset-link-row');
+  try {
+    const r = await api('/api/admin/reset-link', { email });
+    document.getElementById('admin-reset-link').value = r.link;
+    row.style.display = '';
+    msg.style.color = '#2e7d32';
+    msg.textContent = '再設定リンクを発行しました（' + r.expiresInHours + '時間有効）。本人に渡してください。';
+  } catch(e) { row.style.display = 'none'; msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
+window.adminCopyResetLink = async () => {
+  const input = document.getElementById('admin-reset-link');
+  const msg = document.getElementById('admin-reset-msg');
+  try { await navigator.clipboard.writeText(input.value); msg.textContent = 'コピーしました。本人に渡してください。'; }
+  catch(e) { input.select(); msg.textContent = 'コピーできませんでした。リンクを選択して手動でコピーしてください。'; }
+};
+window.adminTestMail = async () => {
+  const msg = document.getElementById('admin-reset-msg');
+  try {
+    const r = await api('/api/admin/test-mail', {});
+    msg.style.color = '#2e7d32'; msg.textContent = r.message;
+  } catch(e) { msg.style.color = '#c0392b'; msg.textContent = e.message; }
+};
 window.adminAct = async (songId, action) => {
   if (action === 'delete' && !confirm('この曲を削除しますか？元に戻せません。')) return;
   const done = markBusy(lastPressedButton, '処理中…');
   try {
     const r = await api(`/api/admin/songs/${songId}/${action}`, {});
-    if (action === 'delete') removeSongLocal(songId); else upsertSong(r);
+    if (action === 'delete') { removeSongLocal(songId); removeSongDrafts(songId); } else upsertSong(r);
+    // 削除・非公開で開けなくなった通知はサーバー側で消えるので、バッジを取り直す
+    if (action === 'delete' || action === 'unpublish') refreshNotifications();
     viewAdmin({ preserveScroll: true });
   }
   catch(e) { done(); alert(e.message); }
@@ -2425,7 +2958,7 @@ window.openSong = async (id, opts = {}) => {
   const canChangeBpm = s.isCreator && !s.revealed && !s.published && !s.officialDemo;
   app.innerHTML = `
   <div class="row" id="song-detail-head"><button onclick="backToSongList()">← 戻る</button><h2 style="margin:0">${escHtml(s.title)}</h2>${s.published ? rankBadgeHtml(s.rankOverall, false, '全体') : ''}${mySongBadge(s)}${unpublishedBadge(s)}${officialDemoBadge(s)}${modeBadge(s)}${recruitingBadge(s)}${roomPasswordBadge(s)}${roomTagBadges(s)}</div>
-  <p class="small">作成：${escHtml(s.creatorName)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
+  <p class="small">${creditsText(s, s.revealed)}${isCreatorHidden(s) ? '（すでに非表示中です）' : ''} ／ BPM ${s.bpm} ／ コード進行：${escHtml(progressionNameOf(s))}
   ${s.revealed ? '／ 答え合わせ済み' : (s.mode === 'solo' ? '／ 全部のセクションが完成すると答え合わせできます' : '／ 他人の音符は答え合わせまで秘密です')}</p>
   ${roomNoteHtml(s)}
   ${!s.revealed ? `<div class="card" id="song-progress">
@@ -2447,7 +2980,7 @@ window.openSong = async (id, opts = {}) => {
   </div>` : ''}
   ${s.revealed ? playbackSectionsHtml(`song:${s.id}`, s.sections,
       i => `playSongById('${s.id}', ${i})`,
-      x => x.assigneeName ? `：${assigneeLabel(x, true)}` : '') : ''}
+      x => x.assigneeName ? assigneeLabel(x, true) : '') : ''}
   ${s.isCreator && s.mode === 'tsugihagi' && !s.revealed ? `<div class="card" id="room-settings">
     <strong>担当者の募集：${s.recruiting ? '募集中一覧に公開中' : (s.recruitingAutoClosedAt ? '自動で閉じました' : '非公開')}</strong>
     <p class="small">${s.recruiting
@@ -2495,13 +3028,13 @@ window.openSong = async (id, opts = {}) => {
   ${reorderBlockedReason ? `<p class="small" role="note">${reorderBlockedReason}</p>` : ''}
   ${s.sections.map((sec, idx) => `<div class="card section-card" data-section-card="${sec.id}">
     <div class="section-head"><strong class="section-title">${idx + 1}. ${escHtml(sec.name)}</strong>
-    <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec, s.revealed)) + (sec.done ? ' ✅完成' : ' ✏️作成中') : '未担当'}</span></div>
+    <span class="small section-status">${sec.assigneeName ? '担当：' + escHtml(assigneeLabel(sec, s.revealed)) + (sec.done ? ' ✅完成' : ' ✏️作成中') + (hasDraftFor(s, sec) ? '・📝下書きあり' : '') : '未担当'}</span></div>
     ${canReorderSections ? `<div class="section-move">
       <button class="move-sec" ${idx === 0 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を上へ" title="上へ" onclick="moveSection('${s.id}','${sec.id}',-1)">↑ 上へ</button>
       <button class="move-sec" ${idx === s.sections.length - 1 ? 'disabled' : ''} aria-label="${escHtml(sec.name)}を下へ" title="下へ" onclick="moveSection('${s.id}','${sec.id}',1)">↓ 下へ</button>
     </div>` : ''}
     <div class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}</div>
-    <div class="section-chords">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
+    <div class="section-chords" style="--chord-cols:${sec.chords.length <= 4 ? sec.chords.length : (sec.chords.length === 6 ? 3 : 4)}">${sec.chords.map(c => `<span class="chord">${c}</span>`).join('')}</div>
     <div class="section-actions">
       ${!sec.assigneeName ? (me
         ? `<button class="primary" onclick="claim('${s.id}','${sec.id}')">担当する</button>`
@@ -2512,7 +3045,7 @@ window.openSong = async (id, opts = {}) => {
           ? `<button onclick="leaveRoom('${s.id}','song')">この部屋から抜ける</button>`
           : `<button onclick="releaseSec('${s.id}','${sec.id}')">担当から外れる</button>`}`}` : ''}
       ${s.revealed && sec.notes ? `<button onclick="playOneSection('${s.id}','${sec.id}')">▶ このセクションだけ聞く</button>` : ''}
-      ${sec.assigneeName && !sec.mine ? hideUserButtonHtml(sec.assigneeUserId, sec.assigneeName, sec.assigneeHidden, 'section') : ''}
+      ${sec.assigneeName ? hideUserButtonHtml(sec.assigneeUserId, sec.assigneeName, sec.assigneeHidden, 'section') : ''}
     </div></div>`).join('')}
   <div class="card" id="song-actions"><div class="row">
     ${!s.revealed && s.isParticipant ? `<button class="primary" id="reveal-btn" ${canReveal ? '' : 'disabled'} aria-describedby="reveal-error" onclick="reveal('${s.id}')">🎉 答え合わせ${canRevealEarly ? '（途中でも）' : ''}</button>
@@ -2527,6 +3060,7 @@ window.openSong = async (id, opts = {}) => {
       <button onclick="downloadSong('${s.id}','midi')">⬇ MIDIダウンロード</button>
       <span class="small">${s.mode === 'solo' ? 'ダウンロードは作成者だけができます' : 'ダウンロードは作成者と担当参加者だけができます'}</span>` : ''}
     ${s.isCreator && !(s.officialDemo && s.published) ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${inviteButtonHtml(s)}
     ${xShareButtonHtml(s)}${xShareUnavailableHtml(s, 'detail')}
     ${s.isCreator && !s.officialDemo ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
     ${s.officialDemo ? '<span class="small">🎧 公式デモ指定中です。削除・ギャラリーから下げる・構成変更・テンポ変更はできません（解除は管理者のみ）。</span>' : ''}
@@ -2625,7 +3159,7 @@ window.saveBpm = async sid => {
     showError(e.message || 'テンポを変更できませんでした。もう一度お試しください。');
   }
 };
-window.releaseSec = (sid, secid) => { if (confirm('担当から外れると、打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => openSong(sid, { focusSectionId: secid })); };
+window.releaseSec = (sid, secid) => { if (confirm('担当から外れると、打ち込んだ音符も消えます。いいですか？')) act(`/api/songs/${sid}/release`, { sectionId: secid }, () => { removeDraft(sid, secid); openSong(sid, { focusSectionId: secid }); }); };
 // 参加している部屋から抜ける（担当から外れる）。確認で音符が消えることと
 // 参加枠が空くことを伝え、抜けたあとは次に参加できる画面へ移動する。
 // 権限（担当している本人だけ・答え合わせ後は不可）はサーバー側でも検証する。
@@ -2640,8 +3174,10 @@ window.leaveRoom = async (sid, source) => {
   const done = markBusy(lastPressedButton, '抜けています…');
   try {
     let updated = null;
-    for (const sec of mine)
+    for (const sec of mine) {
       updated = await api(`/api/songs/${sid}/release`, { sectionId: sec.id });
+      removeDraft(sid, sec.id); // 抜けたら音符も下書きも消える
+    }
     if (updated) {
       upsertSong(updated);
       // 募集中キャッシュにも抜けた後の状態を即反映する。募集対象で
@@ -2687,6 +3223,7 @@ window.reveal = async sid => {
     if (!updated || !updated.revealed)
       throw new Error('答え合わせの結果を確認できませんでした。もう一度お試しください。');
     upsertSong(updated);
+    removeSongDrafts(sid);
     recruitingLoadedAt = 0;
     await openSong(sid, { scrollToHeading: true });
   } catch(e) {
@@ -2769,6 +3306,10 @@ window.convertToSolo = sid => {
 };
 // 削除後は、開いていた一覧（ホーム／募集中／ギャラリー）の先頭へ戻る
 window.deleteSong = sid => { if (confirm('この曲を削除しますか？')) act(`/api/songs/${sid}/delete`, {}, () => {
+  removeSongDrafts(sid);
+  // 消した曲の通知はサーバー側でも消える。手元のキャッシュと未読バッジもすぐ合わせる
+  if (cachedNotifications) cachedNotifications = cachedNotifications.filter(n => n.songId !== sid);
+  refreshNotifications();
   if (songListReturn === 'gallery') viewGallery();
   else if (songListReturn === 'recruiting') viewRecruiting();
   else viewHome();
@@ -2795,13 +3336,13 @@ const pitchLabel = p => {
   return `<span class="lbl-inner" title="${name}${octave}"><span class="pitch-name">${name}</span><span class="pitch-octave">${octave}</span></span>`;
 };
 const isSharp = p => NOTE_NAMES[p % 12].includes('#'); // C# D# F# G# A#
-const TIMBRE_GROUPS = [
-  ['基本', [['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6']]],
-  ['バンド・鍵盤', [['strings','ストリングス','#7ed491'],['organ','オルガン','#e01e37'],['epiano','エレピ','#4fd1c5'],['slap','スラップ','#ff6b6b'],['wood','ウッドベース','#7c2d8e'],['sub','808サブ','#5b5bd6']]],
-  ['和風', [['koto','琴風','#f2b705'],['shaku','尺八風','#a8c686']]],
-  ['8bit', [['pulse','8bit矩形','#e84393'],['tri8','8bit三角','#00b894'],['noise','8bitノイズ','#95a5a6']]],
+// 音色ボタンはグループ名を挟まず、この順番でそのまま並べる
+const TIMBRES = [
+  ['piano','ピアノ風','#ff9e7d'],['sine','やわらか','#6bb8ff'],['saw','シンセ','#9b7bff'],['square','ピコピコ','#ff7eb6'],
+  ['strings','ストリングス','#7ed491'],['organ','オルガン','#e01e37'],['epiano','エレピ','#4fd1c5'],['slap','スラップ','#ff6b6b'],['wood','ウッドベース','#7c2d8e'],['sub','808サブ','#5b5bd6'],
+  ['koto','琴風','#f2b705'],['shaku','尺八風','#a8c686'],
+  ['pulse','8bit矩形','#e84393'],['tri8','8bit三角','#00b894'],['noise','8bitノイズ','#95a5a6'],
 ];
-const TIMBRES = TIMBRE_GROUPS.flatMap(([, list]) => list);
 const DRUM_KITS = [['standard','標準'],['electronic','電子'],['jazz','ジャズ'],['taiko','和太鼓風']];
 // ドラムは6行だけ（上から高い順）。増やしすぎずスマホでも押しやすく
 const DRUM_ROWS = [['crash','クラッシュ'],['hat','ハット'],['snare','スネア'],['tomHi','タム高'],['tomLo','タム低'],['kick','キック']];
@@ -2810,18 +3351,371 @@ const DRUM_COLORS = { kick:'#ff9e7d', snare:'#6bb8ff', hat:'#ffd166', tomHi:'#7e
 // 音符の音色。旧データ（音色なし）は従来どおり：メロディはセクションの音色、ベースは「やわらか」
 const canonTimbre = t => t === 'woodbass' ? 'wood' : t; // 別名データもウッドベースとして扱う
 const noteTimbre = (tab, n, notes) => canonTimbre(n.timbre || (tab === 'bass' ? 'sine' : (notes.timbre || 'piano')));
-let ed = null; // {song, sec, notes, tab, timbres:{melody,bass}, undo, redo}
+let ed = null; // {song, sec, notes, tab, timbres:{melody,bass}, undo, redo, baseNotes, saveStatus, ...}
 const curTimbre = () => ed.timbres[ed.tab] || 'piano';
+
+// ---------- 下書きの自動保存（作曲中にアプリを落としても消えないように） ----------
+// 編集のたびに、この端末の localStorage へ下書きを自動保存する（サーバーへは
+// 「保存する」を押すまで送らない）。開き直したときに、担当者本人・未完成・
+// 答え合わせ前であることを再確認できた場合だけ下書きを復元し、知らせる。
+// 他人のセクション・完成済み・答え合わせ済みには下書きを適用しない。
+// 下書きはアカウントごとに分け、同じ端末で別の人がログインしても復元されない。
+// サーバー側の保存権限（担当者のみ・完成／答え合わせ後は拒否）は従来どおりで、
+// 下書きがあってもそれを迂回することはできない。
+const DRAFT_PREFIX = 'tsugi-draft-v1:';
+const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60e3; // 30日たった下書きは破棄する
+const cloneNotes = notes => JSON.parse(JSON.stringify(notes));
+// 下書き・保存済み音符を、サーバー側の検証（sanitizeNotes）と同じ範囲にそろえる。
+// 壊れた下書きや範囲外の音符でエディタが壊れないようにするため。
+function normalizeNotes(raw, bars) {
+  const maxStep = Math.max(1, (bars || 4) * 8);
+  const timbreValues = new Set(TIMBRES.map(([v]) => v));
+  const kitValues = new Set(DRUM_KITS.map(([v]) => v));
+  const pitched = list => {
+    const byCell = new Map();
+    (Array.isArray(list) ? list : []).slice(0, 4000).forEach(n => {
+      if (!n || !Number.isFinite(n.step) || !Number.isFinite(n.pitch)) return;
+      const note = {
+        step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))),
+        pitch: Math.min(127, Math.max(0, Math.floor(n.pitch))),
+        len: Math.min(32, Math.max(1, Math.floor(n.len) || 1)),
+      };
+      const t = canonTimbre(n.timbre);
+      if (timbreValues.has(t)) note.timbre = t;
+      if (Number.isFinite(n.vol)) note.vol = Math.min(0.5, Math.max(0, n.vol));
+      byCell.set(note.step + ':' + note.pitch, note);
+    });
+    return [...byCell.values()];
+  };
+  const drums = (() => {
+    const byCell = new Map();
+    (Array.isArray(raw && raw.drums) ? raw.drums : []).slice(0, 4000).forEach(n => {
+      if (!n || !Number.isFinite(n.step) || !DRUM_LABELS[n.type]) return;
+      const d = { step: Math.min(maxStep - 1, Math.max(0, Math.floor(n.step))), type: n.type };
+      if (kitValues.has(n.kit)) d.kit = n.kit;
+      byCell.set(d.step + ':' + d.type, d);
+    });
+    return [...byCell.values()];
+  })();
+  const timbre = canonTimbre(raw && raw.timbre);
+  return {
+    melody: pitched(raw && raw.melody),
+    bass: pitched(raw && raw.bass),
+    drums,
+    timbre: timbreValues.has(timbre) ? timbre : 'piano',
+  };
+}
+// 音符の並び順に左右されず「同じ内容か」を比べるための文字列
+function canonicalNotesStr(notes) {
+  const pitched = list => [...(list || [])]
+    .sort((a, b) => a.step - b.step || a.pitch - b.pitch)
+    .map(n => [n.step, n.pitch, n.len || 1, canonTimbre(n.timbre || ''), n.vol ?? null]);
+  const drums = [...(notes.drums || [])]
+    .sort((a, b) => a.step - b.step || String(a.type).localeCompare(String(b.type)))
+    .map(n => [n.step, n.type, n.kit || 'standard']);
+  return JSON.stringify({ melody: pitched(notes.melody), bass: pitched(notes.bass),
+    drums, timbre: canonTimbre(notes.timbre || 'piano') });
+}
+const draftKey = (sid, secid) => me ? DRAFT_PREFIX + me.id + ':' + sid + ':' + secid : null;
+function removeDraft(sid, secid) {
+  const key = draftKey(sid, secid);
+  if (key) { try { localStorage.removeItem(key); } catch(e) {} }
+}
+function removeSongDrafts(sid) {
+  if (!me) return;
+  const prefix = DRAFT_PREFIX + me.id + ':' + sid + ':';
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith(prefix))
+      .forEach(k => localStorage.removeItem(k));
+  } catch(e) {}
+}
+// 期限切れ・壊れた下書きを掃除する（他のアカウントの下書きも期限切れだけ消す）
+function pruneDrafts() {
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith(DRAFT_PREFIX)).forEach(k => {
+      let savedAt = 0;
+      try { savedAt = JSON.parse(localStorage.getItem(k)).savedAt || 0; } catch(e) {}
+      if (!savedAt || Date.now() - savedAt > DRAFT_MAX_AGE_MS) localStorage.removeItem(k);
+    });
+  } catch(e) {}
+}
+// 自分のアカウントの下書きだけを読む。内容が壊れている・期限切れ・
+// 曲／セクションが合わない場合は破棄して null を返す。
+function readDraft(sid, secid, bars) {
+  const key = draftKey(sid, secid);
+  if (!key) return null;
+  let raw = null;
+  try { raw = localStorage.getItem(key); } catch(e) { return null; }
+  if (!raw) return null;
+  let draft = null;
+  try { draft = JSON.parse(raw); } catch(e) {}
+  const valid = draft && draft.v === 1 && draft.userId === me.id
+    && draft.songId === sid && draft.sectionId === secid
+    && Number.isFinite(draft.savedAt)
+    && Date.now() - draft.savedAt <= DRAFT_MAX_AGE_MS
+    && draft.savedAt - Date.now() <= 24 * 60 * 60e3
+    && draft.notes && typeof draft.notes === 'object';
+  if (!valid) { removeDraft(sid, secid); return null; }
+  return { ...draft, notes: normalizeNotes(draft.notes, bars) };
+}
+// 曲詳細で「下書きあり」を出すための判定（担当者本人・未完成・答え合わせ前だけ）
+function hasDraftFor(s, sec) {
+  if (!me || !sec.mine || sec.done || s.revealed) return false;
+  const draft = readDraft(s.id, sec.id, sec.bars);
+  if (!draft) return false;
+  const serverNotes = normalizeNotes(sec.notes || {}, sec.bars);
+  return canonicalNotesStr(draft.notes) !== canonicalNotesStr(serverNotes);
+}
+const draftTimeLabel = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+// 下書きを保存してよい状態か（担当者本人で、完成・答え合わせのロックがかかっていない）
+const canDraftSave = () => !!(ed && me && ed.sec.mine && !ed.sec.done && !ed.song.revealed);
+function updateSaveMsg() {
+  const msg = $('#save-msg');
+  if (msg && ed) msg.textContent = ed.saveStatus || '';
+}
+function setSaveStatus(text) { if (ed) { ed.saveStatus = text; updateSaveMsg(); } }
+let draftTimer = null;
+function writeDraft() {
+  if (!canDraftSave()) return;
+  // 保存済みと同じ内容に戻ったら、下書きは不要なので消す
+  if (canonicalNotesStr(ed.notes) === ed.baseNotesStr) {
+    removeDraft(ed.song.id, ed.sec.id);
+    ed.draftRestored = false;
+    ed.draftConfirmDiscard = false;
+    setSaveStatus('保存済み ✅');
+    return;
+  }
+  const key = draftKey(ed.song.id, ed.sec.id);
+  const savedAt = Date.now();
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      v: 1, userId: me.id, songId: ed.song.id, sectionId: ed.sec.id,
+      savedAt, base: ed.baseNotesStr, notes: ed.notes,
+      tab: ed.tab, timbres: ed.timbres, drumKit: ed.drumKit,
+    }));
+    ed.draftSavedAt = savedAt;
+    setSaveStatus(`下書きを自動保存しました ${draftTimeLabel(savedAt)}（「保存する」で確定）`);
+  } catch(e) {
+    // 端末の空き容量不足・プライベートモード等では黙って失敗させない
+    setSaveStatus('⚠️ 下書きを自動保存できませんでした。「保存する」を押してください');
+  }
+}
+// 編集のたびに呼ぶ。連続で塗っている間は書き込みを間引き（最大約0.4秒遅れ）、
+// ストローク終了・画面を離れる・アプリを落とす直前には flushDraft で即書く。
+function scheduleDraftSave() {
+  if (!canDraftSave()) return;
+  setSaveStatus('未保存の変更があります…');
+  if (draftTimer) return;
+  draftTimer = setTimeout(() => { draftTimer = null; writeDraft(); }, 400);
+}
+function flushDraft() {
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+  writeDraft();
+}
+// アプリを落とす・画面を切り替える直前にも下書きを書き切る
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushDraft();
+});
+window.addEventListener('pagehide', flushDraft);
+// 下書きを捨てる操作は、押し間違えで消えないよう確認ステップを挟む。
+// 確認画面でも安全な「やめる」を大きな主ボタンとして先に置く。
+window.askDiscardDraft = () => {
+  if (!canDraftSave() || !ed.draftRestored) return;
+  ed.draftConfirmDiscard = true;
+  renderEditor();
+  const btn = document.querySelector('.draft-keep-btn');
+  if (btn) btn.focus({ preventScroll: true });
+};
+window.cancelDiscardDraft = () => {
+  if (!ed) return;
+  ed.draftConfirmDiscard = false;
+  renderEditor();
+  const btn = document.querySelector('.draft-discard-btn');
+  if (btn) btn.focus({ preventScroll: true });
+};
+// 復元した下書きを破棄して、保存済みの内容に戻す（元に戻すで下書きにも戻れる）
+window.discardDraft = () => {
+  if (!canDraftSave()) return;
+  ed.undo.push(JSON.stringify(ed.notes));
+  if (ed.undo.length > 50) ed.undo.shift();
+  ed.redo = [];
+  ed.notes = cloneNotes(ed.baseNotes);
+  ed.draftRestored = false;
+  ed.draftConfirmDiscard = false;
+  removeDraft(ed.song.id, ed.sec.id);
+  setSaveStatus('保存済み ✅');
+  renderEditor();
+};
+window.dismissDraftBanner = () => {
+  if (ed) { ed.draftRestored = false; ed.draftConfirmDiscard = false; renderEditor(); }
+};
+
 window.openEditor = (sid, secid) => {
   stopPlay(); currentView = 'editor';
   const s = songs.find(x => x.id === sid), sec = s.sections.find(x => x.id === secid);
-  const notes = sec.notes ? JSON.parse(JSON.stringify(sec.notes)) : { melody: [], bass: [], drums: [], timbre: 'piano' };
-  ed = { song: s, sec, notes, tab: 'melody', undo: [], redo: [], drumKit: 'standard',
-         timbres: { melody: canonTimbre(notes.timbre || 'piano'), bass: 'sine' } };
+  pruneDrafts();
+  const baseNotes = normalizeNotes(sec.notes || {}, sec.bars);
+  let notes = cloneNotes(baseNotes);
+  let tab = 'melody', drumKit = 'standard';
+  let timbres = { melody: canonTimbre(notes.timbre || 'piano'), bass: 'sine' };
+  let undo = [], saveStatus = '', draftRestored = false, draftSavedAt = null;
+  let draftConflict = false, lockedDraft = false;
+  // 下書きの復元は、担当者本人でロックがかかっていないときだけ。
+  // 完成済みなら適用せず保持し（未完成に戻せば復元できる）、
+  // 答え合わせ済みなら二度と適用できないので下書きを破棄する。
+  if (me && sec.mine) {
+    const draft = readDraft(sid, secid, sec.bars);
+    if (draft) {
+      if (canonicalNotesStr(draft.notes) === canonicalNotesStr(baseNotes)) {
+        removeDraft(sid, secid); // 保存済みと同じ下書きは整理する
+      } else if (s.revealed) {
+        removeDraft(sid, secid);
+      } else if (sec.done) {
+        lockedDraft = true;
+      } else {
+        notes = draft.notes;
+        undo = [JSON.stringify(baseNotes)]; // 「元に戻す」で保存済みに戻れる
+        if (['melody', 'bass', 'drums'].includes(draft.tab)) tab = draft.tab;
+        if (DRUM_KITS.some(([v]) => v === draft.drumKit)) drumKit = draft.drumKit;
+        if (draft.timbres && typeof draft.timbres === 'object') {
+          const valid = v => TIMBRES.some(([t]) => t === canonTimbre(v)) ? canonTimbre(v) : null;
+          timbres = { melody: valid(draft.timbres.melody) || timbres.melody,
+                      bass: valid(draft.timbres.bass) || timbres.bass };
+        }
+        draftRestored = true;
+        draftSavedAt = draft.savedAt;
+        // 下書きを作ったあとに別の端末等で保存されていたら、その旨を知らせる
+        draftConflict = !!draft.base && draft.base !== canonicalNotesStr(baseNotes);
+        saveStatus = '下書きを復元しました（未保存）';
+      }
+    }
+    if (!saveStatus && !sec.done && !s.revealed) saveStatus = '保存済み ✅';
+  }
+  ed = { song: s, sec, notes, tab, undo, redo: [], drumKit, timbres,
+         baseNotes, baseNotesStr: canonicalNotesStr(baseNotes),
+         saveStatus, draftRestored, draftSavedAt, draftConflict, lockedDraft,
+         draftConfirmDiscard: false,
+         bar: 0, barPinned: false, loopPlaying: false, playBar: null };
+  // bar=表示中の小節、playBar=再生中の小節（停止中は null）、
+  // loopPlaying=作曲画面のループ再生中かどうか。
+  // 表示は原則として再生に追従し、barPinned（「📌 この小節だけループ」）の
+  // ときは表示も再生もその小節だけに固定する。全体ループ中に小節コード
+  // ボタンを押すとその小節頭から全体ループを続け、1小節ループ中に押すと
+  // 固定を解かず、押した小節だけのループへ移る
   renderEditor();
   scrollToOptimal('#editor-head');
 };
 function edSnapshot() { ed.undo.push(JSON.stringify(ed.notes)); if (ed.undo.length > 50) ed.undo.shift(); ed.redo = []; }
+// 小節切り替え（PC・スマホ共通）。描き直さず表示クラスと小節コード
+// ボタンの選択状態だけ変えるので、グリッドの縦スクロール位置や
+// 再生ハイライトはそのまま保たれる。再生中の小節追従もここに反映される
+// コピーボタンは「今表示している小節」がコピー元なので、文言・
+// title・aria-label を選択中の小節に追随させる（再描画なしの小節
+// 切り替えや再生追従でも、押す前にコピー元が分かるように）
+function updateCopyBarButton() {
+  const btn = document.querySelector('#copy-bar-btn');
+  if (!btn || !ed) return;
+  const n = ed.bar + 1;
+  btn.textContent = `${n}小節目をすべてにコピー`;
+  btn.title = `今表示している${n}小節目の音符を、他のすべての小節にコピーします（コピー先は置き換わります）`;
+  btn.setAttribute('aria-label', `${n}小節目（今表示している小節）のメロディ・ベース・ドラムを、他のすべての小節にコピーします`);
+}
+// セクション全体ループ／1小節だけループの状態表示と切り替えボタン。
+// 状態は2つだけ：セクション全体をループして表示が追従する間／
+// 「この小節だけループ」で表示も再生も1小節に固定している間。
+// 全体ループ中に小節コードボタンを押すとその小節頭から全体ループを続け、
+// 1小節ループ中に押すと固定したまま押した小節だけのループへ移る
+function barFollowSig() {
+  if (!ed || !ed.loopPlaying || ed.playBar == null) return 'off';
+  return ed.barPinned ? 'pin-' + ed.bar : 'follow';
+}
+function barFollowControlsHtml() {
+  const sig = barFollowSig();
+  if (sig === 'off')
+    return `<button type="button" disabled title="ループ再生中は、今表示している小節だけを繰り返し再生できます">📌 この小節だけループ</button>`;
+  if (sig === 'follow')
+    return `<button type="button" onclick="pinEditorBar()" title="今表示している小節の頭から再生し直し、その小節だけを繰り返します">📌 この小節だけループ</button><span class="bar-follow-status" role="status">セクション全体をループ中</span>`;
+  return `<button type="button" onclick="resumeBarFollow()" title="この小節の頭から再生し直し、そのまま次の小節へ進んでセクション全体のループに戻ります">▶ セクション全体に戻る</button>`
+    + `<span class="bar-follow-status" role="status">📌 ${ed.bar + 1}小節目だけループ中</span>`;
+}
+function updateBarFollowUi() {
+  const box = document.querySelector('#bar-follow-controls');
+  if (!box) return;
+  // 状態が変わったときだけ作り直す（追従中に小節が進むたび作り直すと、
+  // 押そうとしたボタンが消えたりフォーカスが外れたりするため）
+  const sig = barFollowSig();
+  if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = barFollowControlsHtml(); }
+}
+function applyEditorBar() {
+  const gw = document.querySelector('.grid-wrap');
+  if (gw) gw.className = 'grid-wrap show-bar-' + ed.bar;
+  document.querySelectorAll('.bar-chord-btn').forEach((b, i) => {
+    b.classList.toggle('on', i === ed.bar);
+    b.classList.toggle('is-playing-bar', !!playTimer && i === ed.playBar);
+    b.setAttribute('aria-pressed', i === ed.bar ? 'true' : 'false');
+    b.setAttribute('aria-current', playTimer && i === ed.playBar ? 'true' : 'false');
+  });
+  updateCopyBarButton();
+  updateBarFollowUi();
+}
+// 再生が止まったら、再生中小節の枠と追従ボタンを止まった状態に戻す
+// （stopPlay → clearPlaybackUi から呼ばれる。固定の意思自体は
+// 次の再生開始でリセットするので、ここでは触らない。
+// 小節ジャンプの再生し直しでも一旦ここを通るが、playEditor が
+// 開始後に loopPlaying / playBar を立て直す）
+window.clearEditorPlaybackUi = () => {
+  if (!ed) return;
+  ed.loopPlaying = false;
+  ed.playBar = null;
+  applyEditorBar();
+};
+// 明示的に固定する：表示中の小節の頭から再生し直し、その小節だけを
+// 繰り返す。再生し直すことで、先読みで予約済みの他小節の音も止まる。
+// 編集中の音符は getSections 経由で次の繰り返しから反映される
+window.pinEditorBar = () => {
+  if (!ed || !ed.loopPlaying || ed.playBar == null) return;
+  playEditor(ed.bar, { pinBar: ed.bar });
+};
+// セクション全体に戻る：固定していた小節の頭から再生し直し、そのまま
+// 次の小節へ進んで、セクション先頭へ戻る全体ループを続ける
+window.resumeBarFollow = () => {
+  if (!ed || !ed.loopPlaying || ed.playBar == null) return;
+  playEditor(ed.bar);
+};
+// 再生ステップ通知（小節単位の処理）。再生中の小節を記録して枠を移し、
+// 固定中でなければ表示もその小節へ追従させる
+function onEditorPlayStepBar(local) {
+  if (!ed) return;
+  const bar = Math.floor(local / 8);
+  if (bar < 0 || bar >= ed.sec.bars || bar === ed.playBar) return;
+  ed.playBar = bar;
+  if (!ed.barPinned) ed.bar = bar;
+  applyEditorBar();
+}
+// 表示する小節だけを切り替える（再生位置は変えない）
+window.setEditorBar = i => {
+  if (!ed) return;
+  ed.bar = Math.max(0, Math.min(ed.sec.bars - 1, i));
+  applyEditorBar();
+};
+// 小節コードボタン：「n小節目 コード」ボタン自体が小節移動を兼ねる。
+// 非再生時はその小節へ移動してコードを試聴する。ループ再生中は
+// その小節の頭から再生し直し、そのまま追従して全体ループが続く。
+// 1小節ループ中は固定を解かず、押した小節だけのループへ移る。再生し直しは
+// playSections 内の stopPlay が予約済みの音・タイマーを止めてから
+// 始めるので、既に予約済みの音符が二重に鳴ることはない。
+// ガイドコードは再生側で小節頭に鳴るため、別途試聴は重ねない
+window.tapBarChord = (i, chord) => {
+  if (!ed) return;
+  const bar = Math.max(0, Math.min(ed.sec.bars - 1, i));
+  if (ed.loopPlaying) {
+    if (ed.barPinned) playEditor(bar, { pinBar: bar });
+    else playEditor(bar);
+    return;
+  }
+  setEditorBar(bar);
+  previewChord(chord);
+};
 function renderEditor() {
   const { song: s, sec, notes, tab } = ed;
   // タブ切り替え・元に戻す等で描き直しても、グリッドのスクロール位置を保つ
@@ -2830,6 +3724,7 @@ function renderEditor() {
   // 完成済み（または答え合わせ済み）のセクションは読み取り専用。
   // 聞く・見ることはできるが、音符の編集・保存はできない（サーバー側でも保存を拒否する）。
   const locked = !!sec.done || !!s.revealed;
+  ed.bar = Math.max(0, Math.min(sec.bars - 1, ed.bar || 0));
   const steps = sec.bars * 8;
   const guideOn = localStorage.getItem('tsugi-guide') !== 'off';
   // ＃（黒鍵）表示：既定は表示。スマホで見づらいときは白鍵だけにもできる（置いた＃の音は消えずに鳴る）
@@ -2849,7 +3744,7 @@ function renderEditor() {
       const n = findNote(step, key);
       const t = n ? (tab === 'drums' ? key : noteTimbre(tab, n, notes)) : '';
       const kit = n && tab === 'drums' ? (n.kit || 'standard') : '';
-      table += `<td class="cell ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t + (kit && kit !== 'standard' ? ' k-' + kit : '') : ''}"
+      table += `<td class="cell in-bar-${Math.floor(step / 8)} ${sharp ? 'sharp' : ''} ${cRow ? 'c-row' : ''} ${step % 8 === 0 ? 'bar-start' : step % 2 === 0 ? 'beat' : ''} ${n ? 'note t-' + t + (kit && kit !== 'standard' ? ' k-' + kit : '') : ''}"
         data-step="${step}" data-key="${key}" data-timbre="${t}" data-kit="${kit}"></td>`;
     }
     table += '</tr>';
@@ -2861,46 +3756,63 @@ function renderEditor() {
     <span class="small">コード進行：${escHtml(sectionProgressionNameOf(sec))}（${sec.chords.map(c => escHtml(c)).join(' ')}）</span></div>
   ${locked ? `<div class="card"><strong>✅ このセクションは完成済みです</strong>
     <p class="small">${s.revealed ? '答え合わせ済みのため編集できません。' : '編集するには「未完成に戻す」を押してください。再生して聞くことはできます。'}</p>
+    ${ed.lockedDraft && !s.revealed ? '<p class="small">📝 この端末に未保存の下書きがありますが、完成済みのため適用していません。「未完成に戻す」を押すと下書きが復元されます。</p>' : ''}
     ${s.revealed ? '' : `<div class="row"><button onclick="undoneFromEditor()">未完成に戻す</button></div>`}
   </div>` : ''}
-  <div class="bar-chords">${sec.chords.map((c, i) => `<button class="bar-chord-btn" onclick="previewChord('${c}')" aria-label="${i+1}小節目 ${c} のコードを聞く"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
+  ${ed.draftRestored && !locked ? `<div class="card draft-banner" role="status">
+    <strong class="draft-banner-title">📝 前回の続きを復元しました</strong>
+    <p class="small">前回この端末で編集した、まだ保存していない内容（${ed.draftSavedAt ? draftTimeLabel(ed.draftSavedAt) + 'に自動保存' : '自動保存'}）を表示しています。このまま編集を続けて、よければ「保存する」を押してください。</p>
+    ${ed.draftConflict ? '<p class="small">⚠️ 下書きを作ったあとに、保存済みの内容が変わっています（別の端末で保存したなど）。このまま保存すると、下書きの内容で上書きされます。</p>' : ''}
+    ${ed.draftConfirmDiscard ? `<div class="draft-confirm" role="alert">
+      <strong>本当に下書きを捨てますか？</strong>
+      <p class="small">下書きの内容は消えて、最後に保存した内容に戻ります。</p>
+      <div class="draft-actions">
+        <button class="primary draft-continue-btn draft-keep-btn" onclick="cancelDiscardDraft()">やめる（下書きを残す）</button>
+        <button class="draft-discard-btn draft-danger-btn" onclick="discardDraft()">破棄する</button>
+      </div>
+    </div>` : `<div class="draft-actions">
+      <button class="primary draft-continue-btn" onclick="dismissDraftBanner()">このまま編集を続ける</button>
+      <button class="draft-discard-btn" onclick="askDiscardDraft()">下書きを捨てる</button>
+    </div>`}
+  </div>` : ''}
+  <div class="bar-chords ${sec.chords.length >= 6 ? 'bar-chords-many' : ''}" role="group" aria-label="表示する小節とコード" style="--bar-cols:${sec.chords.length};--bar-cols-mobile:${Math.min(sec.chords.length, 4)}">${sec.chords.map((c, i) => `<button class="bar-chord-btn ${i === ed.bar ? 'on' : ''} ${playTimer && i === ed.playBar ? 'is-playing-bar' : ''}" aria-pressed="${i === ed.bar}" aria-current="${!!playTimer && i === ed.playBar}" onclick="tapBarChord(${i},'${c}')" aria-label="${i+1}小節目 ${c}。押すとこの小節を表示してコードを聞く。ループ再生中はこの小節の頭から再生し直す" title="${i+1}小節目 ${c}（押すとこの小節を表示して試聴。ループ再生中はこの小節の頭から再生）"><span class="bar-chord-bar">${i+1}小節目</span><span class="bar-chord-name">${c} <span class="bar-chord-sound" aria-hidden="true">🔊</span></span></button>`).join('')}</div>
   <div class="row editor-tabs">
     ${[['melody','メロディ'],['bass','ベース'],['drums','ドラム']].map(([v,l]) =>
-      `<button class="${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
-    ${tab !== 'drums' ? `<label class="small"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃（黒鍵）を表示</label>
-    <span class="small">音名：</span>${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
-      `<button class="${notation()===v?'on':''}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}` : ''}
+      `<button class="editor-tab-btn ${tab===v?'on':''}" onclick="ed.tab='${v}';renderEditor()">${l}</button>`).join('')}
+    ${tab !== 'drums' ? `<span class="notation-controls"><span class="notation-toggle" role="group" aria-label="音名の表示">${[['doremi','ドレミ'],['cde','CDE']].map(([v,l]) =>
+      `<button class="${notation()===v?'on':''}" aria-label="音名を${l}で表示" aria-pressed="${notation()===v}" onclick="localStorage.setItem('tsugi-notation','${v}');renderEditor()">${l}</button>`).join('')}</span><label class="small" title="＃（黒鍵）の行を表示する"><input type="checkbox" id="sharps" ${showSharps ? 'checked' : ''}> ＃表示</label></span>` : ''}
   </div>
-  ${tab !== 'drums' ? TIMBRE_GROUPS.map(([gname, list]) => `<div class="row timbre-row"><span class="small">${gname}：</span>
-    ${list.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
+  ${tab !== 'drums' ? `<div class="row timbre-row" role="group" aria-label="音色">
+    ${TIMBRES.map(([v,l,c]) => `<button class="timbre-btn ${curTimbre()===v?'on':''}" data-timbre-btn="${v}" ${locked ? 'disabled' : ''}
       style="background:${c}" onclick="setTimbre('${v}')">${l}</button>`).join('')}
-    </div>`).join('')
-  : `<div class="row timbre-row"><span class="small">置くドラムキット（音符ごとに選べます）：</span>
+    </div>`
+  : `<div class="row timbre-row" role="group" aria-label="ドラムキット" title="置くドラムキット（音符ごとに選べます）">
     ${DRUM_KITS.map(([v,l]) => `<button class="timbre-btn ${ed.drumKit===v?'on':''}" data-kit-btn="${v}" ${locked ? 'disabled' : ''}
       onclick="setDrumKit('${v}')">${l}</button>`).join('')}
     </div>
   <div class="row small drum-legend">色の凡例：${[['crash','クラッシュ／銅鑼風'],['hat','ハット／締太鼓'],['snare','スネア／カッ'],['tomHi','タム高'],['tomLo','タム低'],['kick','キック／ドン']].map(([v,l]) =>
       `<span class="legend"><i style="background:${DRUM_COLORS[v]}"></i>${l}</span>`).join('')}
     <span class="small">枠でキットを区別：なし=標準、黒枠=電子、白枠=ジャズ、藍色と白の二重枠=和太鼓風。違うキットを選んで既にある音符をタップすると塗り替わります。</span></div>`}
-  <div class="grid-wrap">${table}</div>
+  <div class="grid-wrap show-bar-${ed.bar}">${table}</div>
   <div class="row editor-playback">
     <button class="primary" onclick="playEditor()">▶ ループ再生</button>
     <button onclick="stopPlay()">■ 止める</button>
+    <span id="bar-follow-controls" data-sig="${barFollowSig()}">${barFollowControlsHtml()}</span>
     <label class="small"><input type="checkbox" id="guide" ${guideOn ? 'checked' : ''}> ガイドコード（作曲中のみ）</label>
     <label class="small"><input type="checkbox" id="metro"> メトロノーム</label>
     <span class="small" id="note-count">音符 ${notes.melody.length + notes.bass.length + notes.drums.length}個</span>
   </div>
   <div class="row editor-actions">
     <button ${locked ? 'disabled' : ''} onclick="edUndo()">元に戻す</button><button ${locked ? 'disabled' : ''} onclick="edRedo()">やり直す</button>
-    <button ${locked ? 'disabled' : ''} onclick="copyBar()">1小節目を次にコピー</button>
+    <button id="copy-bar-btn" ${locked ? 'disabled' : ''} onclick="copyBar()" title="今表示している${ed.bar + 1}小節目の音符を、他のすべての小節にコピーします（コピー先は置き換わります）" aria-label="${ed.bar + 1}小節目（今表示している小節）のメロディ・ベース・ドラムを、他のすべての小節にコピーします">${ed.bar + 1}小節目をすべてにコピー</button>
     ${tab === 'drums' ? `<button ${locked ? 'disabled' : ''} onclick="drumPattern()">ドラム基本パターン</button>` : ''}
     <button ${locked ? 'disabled' : ''} onclick="clearTab()">このパートを消す</button>
     <button class="primary" ${locked ? 'disabled' : ''} onclick="saveEditor()">保存する</button>
-    ${locked ? '' : '<button class="primary" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
-    <span class="small" id="save-msg"></span>
+    ${locked ? '' : '<button class="primary complete-btn" onclick="completeFromEditor()">✅ このセクションを完成にする</button>'}
   </div>
+  <div class="save-msg-row"><span class="small" id="save-msg" role="status" aria-live="polite">${escHtml(ed.saveStatus || '')}</span></div>
   <details class="editor-help" id="editor-help"><summary>使い方・説明</summary>
-  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップ／ドラッグで、選んだ音色の音符を置けます。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。ガイドコードは完成曲には入りません。</p></details>`;
+  <p class="small">${locked ? '完成済みのため、音符の編集はできません。' : '編集すると下書きがこの端末に自動保存され、アプリを落としても開き直せば復元されます（「保存する」を押すまでは確定しません）。「このセクションを完成にする」を押すと、保存して曲のページへ移動します。'}マスをタップすると、選んだ音色の音符を置けます。グリッドはPC・スマホ共通で1小節だけ表示し、「1小節目 Am 🔊」などの小節コードボタンを押すとその小節へ移動してコードも試聴できます。再生中は再生している小節が自動で表示され、再生中の小節のボタンにはオレンジの枠が付きます。ループ再生中に小節コードボタンを押すと、その小節の頭から再生し直して、そのまま次の小節へ追従しながらループが続きます（ガイドコードがONなら小節頭でコードも鳴ります）。1つの小節に集中したいときは、再生ボタンの横の「📌 この小節だけループ」で表示も再生もその小節だけに固定できます。編集中の音符も次の繰り返しから鳴ります。「▶ セクション全体に戻る」で全体ループに戻れます（1小節ループ中に別の小節コードボタンを押すと、固定したままその小節だけのループへ移ります）。グリッドを上下にスワイプするとスクロールし、音符は置かれません。連続で塗りたいときは、マスを少し長押ししてからなぞってください（PCではドラッグのまま塗れます）。違う音色を選んで既にある音符をタップすると、その音色に塗り替わります（同じ音色でタップすると消えます）。音色を混ぜて同時に鳴らせます。暗い行が＃（${notation() === 'doremi' ? 'ド#・レ#・ファ#・ソ#・ラ#' : 'C#・D#・F#・G#・A#'}）です。音名の右の数字はオクターブ番号で、数字が大きいほど高い音です。「○小節目をすべてにコピー」（○は今表示している小節の番号で、ボタン文言が切り替わります）を押すと、今表示している小節のメロディ・ベース・ドラムが他のすべての小節にコピーされ、それらの小節の音符は置き換わります（「元に戻す」で戻せます）。ガイドコードは完成曲には入りません。</p></details>`;
   // 説明文はスマホでは折りたたんで作業スペースを広げ、PCでは開いたままにする
   const helpBox = $('#editor-help');
   if (helpBox && window.innerWidth > 640) helpBox.open = true;
@@ -2911,8 +3823,19 @@ function renderEditor() {
   const sharpsBox = $('#sharps');
   if (sharpsBox) sharpsBox.onchange = e => { localStorage.setItem('tsugi-sharps', e.target.checked ? 'on' : 'off'); renderEditor(); };
   $('#guide').onchange = e => localStorage.setItem('tsugi-guide', e.target.checked ? 'on' : 'off');
-  // セル操作（ドラッグ対応）
-  let painting = null;
+  // セル操作（ドラッグ対応＋スマホのスワイプ誤配置防止）
+  // マウス／ペン：押した瞬間に置き、そのままなぞって塗れる（従来どおり）。
+  // タッチ：押しただけでは確定しない。
+  //   ・その場で離す → タップとして1マスだけ置く／消す／塗り替える
+  //   ・すぐ動かす、またはブラウザがスクロールを始める（pointercancel）
+  //     → 音符も「元に戻す」履歴も触らず、そのままスクロールさせる
+  //   ・少し長押しする → 塗りモードに入り、離すまでなぞって連続で塗れる
+  //     （その間はスクロールを止める。途中でブラウザに取られたら塗りかけを取り消す）
+  let painting = null;    // 'add' | 'erase' | 'paint'（確定した塗りストローク中）
+  let touchStroke = null; // タッチの未確定／塗り中ジェスチャ
+  let strokeRedo = null;  // ストローク開始前の redo（取り消し時に戻す）
+  const TOUCH_SLOP = 10;     // これ以上動いたらスクロール扱い（px）
+  const TOUCH_HOLD_MS = 300; // 長押しで塗りモードに入るまでの時間
   const setCellTimbre = (td, t, kit) => {
     [...td.classList].filter(c => c.startsWith('t-') || c.startsWith('k-')).forEach(c => td.classList.remove(c));
     if (t) { td.classList.add('note', 't-' + t); if (kit && kit !== 'standard') td.classList.add('k-' + kit); }
@@ -2925,97 +3848,265 @@ function renderEditor() {
       const step = Number(td.dataset.step), key = tab === 'drums' ? td.dataset.key : Number(td.dataset.key);
       const list = tab === 'drums' ? notes.drums : notes[tab];
       const idx = list.findIndex(n => n.step === step && (tab === 'drums' ? n.type === key : n.pitch === key));
+      let changed = false;
       if (painting === 'erase') {
-        if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); }
+        if (idx >= 0) { list.splice(idx, 1); setCellTimbre(td, null); changed = true; }
       } else if (tab === 'drums') {
-        if (idx < 0) { list.push({ step, type: key, kit: ed.drumKit }); setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); }
+        if (idx < 0) { list.push({ step, type: key, kit: ed.drumKit }); setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); changed = true; }
         else if ((list[idx].kit || 'standard') !== ed.drumKit) {
-          list[idx].kit = ed.drumKit; setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit);
+          list[idx].kit = ed.drumKit; setCellTimbre(td, key, ed.drumKit); audio(); drum(key, AC.currentTime, ed.drumKit); changed = true;
         }
       } else if (idx < 0) {
         list.push({ step, pitch: key, len: 1, timbre: curTimbre() });
         setCellTimbre(td, curTimbre());
         audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+        changed = true;
       } else if (noteTimbre(tab, list[idx], notes) !== curTimbre()) {
         // 既にある音符を、選んだ音色に塗り替える
         list[idx].timbre = curTimbre();
         setCellTimbre(td, curTimbre());
         audio(); tone(key, AC.currentTime, 0.3, curTimbre());
+        changed = true;
       }
     const nc = $('#note-count');
     if (nc) nc.textContent = `音符 ${notes.melody.length + notes.bass.length + notes.drums.length}個`;
+    // 確定した編集だけ下書きへ自動保存する（未確定のタッチ・スワイプではここに来ない）
+    if (changed) scheduleDraftSave();
   };
   const seqTable = app.querySelector('table.seq');
+  // 塗りストローク開始：履歴はここで初めて積む（未確定のタッチでは積まない）。
+  // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
+  const beginStroke = td => {
+    strokeRedo = ed.redo;
+    edSnapshot();
+    painting = !td.classList.contains('note') ? 'add'
+      : tab === 'drums' ? ((td.dataset.kit || 'standard') === ed.drumKit ? 'erase' : 'paint')
+      : td.dataset.timbre === curTimbre() ? 'erase' : 'paint';
+    applyTo(td);
+  };
+  const endStroke = () => { painting = null; touchStroke = null; strokeRedo = null; flushDraft(); };
+  // 未確定タッチの取り消し（音符・履歴には何もしていないので枠を消すだけ）
+  const cancelTouchPending = () => {
+    if (!touchStroke) return;
+    clearTimeout(touchStroke.timer);
+    touchStroke.td.classList.remove('pending');
+    touchStroke = null;
+  };
+  // 塗りモード中にブラウザへジェスチャを取られた（スクロール等）ら、
+  // 塗りかけを丸ごと取り消してストローク前の状態に戻す
+  const rollbackStroke = () => {
+    const redo = strokeRedo;
+    endStroke();
+    if (ed.undo.length) ed.notes = JSON.parse(ed.undo.pop());
+    if (redo) ed.redo = redo;
+    renderEditor(); // グリッドのスクロール位置は renderEditor が保つ
+    flushDraft(); // 取り消した結果も下書きに反映する（保存済みに戻れば下書きは消える）
+  };
+  // 長押しタイマー。指が少しでも動いたら数え直し、ゆっくりした
+  // スクロールの始まりを長押しと間違えないようにする
+  const armHoldTimer = stroke => {
+    clearTimeout(stroke.timer);
+    stroke.timer = setTimeout(() => {
+      if (touchStroke !== stroke || painting || stroke.td.isConnected === false) return;
+      stroke.td.classList.remove('pending');
+      beginStroke(stroke.td); // ここで初めて音符が確定する
+      try { if (navigator.vibrate) navigator.vibrate(10); } catch(err) {}
+    }, TOUCH_HOLD_MS);
+  };
+  // 指の位置のマスを塗る（タッチは暗黙キャプチャで pointerover が
+  // 隣のマスに来ないため、座標から引く。速い動きでマスを飛ばさないよう刻む）
+  const paintAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const td = el && el.closest ? el.closest('td.cell') : null;
+    if (td && seqTable.contains(td)) applyTo(td);
+  };
+  const paintAlong = (x0, y0, x1, y1) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8));
+    for (let i = 1; i <= steps; i++)
+      paintAt(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+  };
   if (seqTable) {
     seqTable.addEventListener('pointerdown', e => {
       const td = e.target.closest('td.cell');
       if (!td || locked) return; // 完成済みは読み取り専用（タップしても音符は変わらない）
+      if (e.pointerType === 'touch') {
+        if (touchStroke || painting) {
+          // 2本目の指（ピンチ等）：未確定タップは取り消し、塗り中ならそこで確定して終わる
+          if (touchStroke && !painting) cancelTouchPending();
+          else endStroke();
+          return;
+        }
+        // まだ確定しない。preventDefault もしないので、スワイプすれば
+        // そのままスクロールでき、音符は置かれない
+        touchStroke = { id: e.pointerId, td, x: e.clientX, y: e.clientY,
+                        anchorX: e.clientX, anchorY: e.clientY,
+                        lastX: e.clientX, lastY: e.clientY, timer: null };
+        td.classList.add('pending');
+        armHoldTimer(touchStroke);
+        return;
+      }
+      if (touchStroke) return; // タッチ操作中にマウス等が割り込んだら無視
       e.preventDefault();
-      // タッチの暗黙キャプチャを外し、ドラッグで隣のマスにも塗れるようにする
+      // 暗黙キャプチャを外し、ドラッグで隣のマスにも塗れるようにする
       try { td.releasePointerCapture(e.pointerId); } catch(err) {}
-      edSnapshot();
-      // 空きマス→置く／同じ音色の音符→消す／違う音色の音符→塗り替える
-      painting = !td.classList.contains('note') ? 'add'
-        : tab === 'drums' ? ((td.dataset.kit || 'standard') === ed.drumKit ? 'erase' : 'paint')
-        : td.dataset.timbre === curTimbre() ? 'erase' : 'paint';
-      applyTo(td);
+      beginStroke(td);
+    });
+    seqTable.addEventListener('pointermove', e => {
+      if (!touchStroke || e.pointerId !== touchStroke.id) return;
+      if (!painting) {
+        if (Math.hypot(e.clientX - touchStroke.x, e.clientY - touchStroke.y) > TOUCH_SLOP)
+          cancelTouchPending(); // スクロール開始とみなす（何も置かない）
+        else if (Math.hypot(e.clientX - touchStroke.anchorX, e.clientY - touchStroke.anchorY) > 4) {
+          touchStroke.anchorX = e.clientX; touchStroke.anchorY = e.clientY;
+          armHoldTimer(touchStroke); // 止まってから数え直す
+        }
+        return;
+      }
+      // 長押しで塗りモードに入った後：なぞったマスを塗る
+      const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      (pts.length ? pts : [e]).forEach(p => {
+        paintAlong(touchStroke.lastX, touchStroke.lastY, p.clientX, p.clientY);
+        touchStroke.lastX = p.clientX; touchStroke.lastY = p.clientY;
+      });
     });
     seqTable.addEventListener('pointerover', e => {
-      if (!painting) return;
+      if (!painting || touchStroke) return; // タッチの塗りは pointermove 側で受ける
       const td = e.target.closest('td.cell');
       if (td) applyTo(td);
     });
+    // 塗りモード中だけスクロールを止める（未確定の間は止めないので
+    // スワイプは通常どおりスクロールする）
+    seqTable.addEventListener('touchmove', e => {
+      if (painting && touchStroke) e.preventDefault();
+    }, { passive: false });
+    seqTable.addEventListener('contextmenu', e => {
+      if (e.target.closest('td.cell')) e.preventDefault(); // 長押しのメニューを出さない
+    });
   }
-  window.onpointerup = () => painting = null;
+  window.onpointerup = e => {
+    if (touchStroke) {
+      if (e.pointerId !== touchStroke.id) return;
+      const stroke = touchStroke;
+      if (!painting) {
+        // タップ確定：移動が小さければ1マスだけ置く／消す／塗り替える
+        clearTimeout(stroke.timer);
+        stroke.td.classList.remove('pending');
+        touchStroke = null;
+        if (!locked && stroke.td.isConnected !== false
+            && Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y) <= TOUCH_SLOP)
+          beginStroke(stroke.td);
+      }
+      endStroke();
+      return;
+    }
+    painting = null; strokeRedo = null; flushDraft();
+  };
+  window.onpointercancel = e => {
+    if (touchStroke) {
+      if (e.pointerId !== touchStroke.id) return;
+      if (painting) rollbackStroke(); // スクロール等に取られたら塗りかけを取り消す
+      else cancelTouchPending();      // スクロール開始：何も置かれていない
+      return;
+    }
+    painting = null; strokeRedo = null; flushDraft();
+  };
 }
 window.renderEditor = renderEditor;
 window.setTimbre = v => {
   if (edLocked()) return;
   ed.timbres[ed.tab] = v;
+  if (canonicalNotesStr(ed.notes) !== ed.baseNotesStr) scheduleDraftSave();
   document.querySelectorAll('[data-timbre-btn]').forEach(b => b.classList.toggle('on', b.dataset.timbreBtn === v));
   audio(); tone(ed.tab === 'bass' ? 43 : 72, AC.currentTime, 0.35, v); // 試聴
 };
 window.setDrumKit = v => {
   if (edLocked()) return;
   ed.drumKit = v;
+  if (canonicalNotesStr(ed.notes) !== ed.baseNotesStr) scheduleDraftSave();
   document.querySelectorAll('[data-kit-btn]').forEach(b => b.classList.toggle('on', b.dataset.kitBtn === v));
   audio(); // 試聴（6種を短く順に）
   ['kick','snare','hat','tomHi','tomLo','crash'].forEach((k, i) =>
     setTimeout(() => drum(k, AC.currentTime, v), i * 160));
 };
 window.previewChord = c => { audio(); playChord(c, AC.currentTime, 1.2); };
-window.playEditor = () => {
-  // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）
-  const cellsByStep = new Map();
-  document.querySelectorAll('td.cell[data-step]').forEach(e => {
-    const k = +e.dataset.step;
-    if (!cellsByStep.has(k)) cellsByStep.set(k, []);
-    cellsByStep.get(k).push(e);
-  });
+// startBar を指定すると、その小節の頭からループ再生を始める
+// （ループ再生中の小節ジャンプ用）。通常はループの戻り先が1小節目なので、
+// 3小節目へ飛んでも 3→4→1→2… とそのまま続く。opts.pinBar を指定した
+// ときだけ、その小節の頭へ戻り続けて1小節だけを繰り返す。再生し直しの際は
+// playSections が stopPlay で予約済みの音・タイマーを止めてから始める
+window.playEditor = (startBar = 0, opts = {}) => {
+  const bar = Number.isInteger(startBar)
+    ? Math.max(0, Math.min(ed.sec.bars - 1, startBar)) : 0;
+  const pinBar = Number.isInteger(opts.pinBar)
+    ? Math.max(0, Math.min(ed.sec.bars - 1, opts.pinBar)) : null;
+  // 通常の再生開始・小節ジャンプはセクション全体ループ。pinBar 指定時だけ固定
+  ed.barPinned = pinBar != null;
+  ed.bar = pinBar != null ? pinBar : bar;
+  // 再生位置のハイライト用にセルを事前に集める（毎ステップのDOM走査を避ける）。
+  // タブ切り替えや元に戻す等で描き直されたら、集め直してハイライトを続ける。
+  let cellsByStep = new Map();
+  const collectCells = () => {
+    cellsByStep = new Map();
+    document.querySelectorAll('td.cell[data-step]').forEach(e => {
+      const k = +e.dataset.step;
+      if (!cellsByStep.has(k)) cellsByStep.set(k, []);
+      cellsByStep.get(k).push(e);
+    });
+  };
+  collectCells();
   let highlighted = [];
   playSections([{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }], ed.song.bpm, {
-    loop: true, guide: $('#guide').checked, metronome: $('#metro').checked,
+    loop: true,
+    startStep: ed.bar * 8,
+    loopStartStep: pinBar != null ? pinBar * 8 : 0,
+    loopEndStep: pinBar != null ? (pinBar + 1) * 8 : undefined,
+    // 再生中に打ち込んだ音符（追加・削除・音色変更・元に戻す等）が
+    // 次の小節／次のループから鳴るよう、最新の音符を渡し続ける
+    getSections: () => [{ bars: ed.sec.bars, chords: ed.sec.chords, notes: ed.notes }],
+    guide: () => { const g = $('#guide'); return !!(g && g.checked); },
+    metronome: () => { const m = $('#metro'); return !!(m && m.checked); },
     onStep: (cur, si, local) => {
+      // 1小節表示では、再生中の小節へ自動で切り替える（小節コード
+      // ボタンの選択表示・再生中枠・ループ状態の表示もここで更新。
+      // 1小節ループ中は表示もその小節に固定される）
+      onEditorPlayStepBar(local);
+      const sample = cellsByStep.get(local);
+      if (!sample || (sample[0] && !sample[0].isConnected)) collectCells();
       highlighted.forEach(e => e.classList.remove('playing'));
       highlighted = cellsByStep.get(local) || [];
       highlighted.forEach(e => e.classList.add('playing'));
     },
   });
+  // playSections 内の stopPlay で一旦止まった状態に戻されているので、
+  // 実際に再生が始まっていればここで立て直す（最初のステップ通知を
+  // 待たず、押した小節の表示・オレンジ枠・追従表示をすぐ出す）
+  ed.loopPlaying = !!playTimer;
+  ed.playBar = playTimer ? ed.bar : null;
+  applyEditorBar();
 };
 const edLocked = () => !!ed.sec.done || !!ed.song.revealed;
-window.edUndo = () => { if (edLocked() || !ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); };
-window.edRedo = () => { if (edLocked() || !ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); };
+window.edUndo = () => { if (edLocked() || !ed.undo.length) return; ed.redo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.undo.pop()); renderEditor(); flushDraft(); };
+window.edRedo = () => { if (edLocked() || !ed.redo.length) return; ed.undo.push(JSON.stringify(ed.notes)); ed.notes = JSON.parse(ed.redo.pop()); renderEditor(); flushDraft(); };
 window.copyBar = () => {
-  if (edLocked()) return;
+  // ボタンの文言どおり、今表示・作業している小節を他のすべての小節に
+  // コピーする（2小節目で作業中に押しても、1小節目で上書きされない）。
+  // コピー先の小節の音符は置き換わる。コピー先がない（1小節以下）ときは何もしない
+  if (edLocked() || ed.sec.bars < 2) return;
+  const srcBar = Math.max(0, Math.min(ed.sec.bars - 1, ed.bar || 0));
   edSnapshot();
   ['melody','bass','drums'].forEach(part => {
-    const src = ed.notes[part].filter(n => n.step < 8);
-    for (let bar = 1; bar < ed.sec.bars; bar++) {
-      ed.notes[part] = ed.notes[part].filter(n => !(n.step >= bar * 8 && n.step < bar * 8 + 8));
+    const src = ed.notes[part]
+      .filter(n => n.step >= srcBar * 8 && n.step < srcBar * 8 + 8)
+      .map(n => ({ ...n, step: n.step - srcBar * 8 }));
+    ed.notes[part] = [];
+    for (let bar = 0; bar < ed.sec.bars; bar++) {
       src.forEach(n => ed.notes[part].push({ ...n, step: n.step + bar * 8 }));
     }
   });
-  renderEditor();
+  renderEditor(); flushDraft();
+  // 下書き自動保存の失敗警告は消さずに、完了メッセージに添える
+  const warn = ed.saveStatus && ed.saveStatus.startsWith('⚠️') ? ` ${ed.saveStatus}` : '';
+  setSaveStatus(`${srcBar + 1}小節目をすべての小節にコピーしました（「元に戻す」で戻せます）${warn}`);
 };
 window.drumPattern = () => {
   if (edLocked()) return;
@@ -3030,37 +4121,56 @@ window.drumPattern = () => {
     pat.forEach(([o,t]) => ed.notes.drums.push({ step: base + o, type: t, kit: ed.drumKit }));
     if (bar === 0) ed.notes.drums.push({ step: base, type: 'crash', kit: ed.drumKit });
   }
-  renderEditor();
+  renderEditor(); flushDraft();
 };
-window.clearTab = () => { if (edLocked()) return; edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); };
+window.clearTab = () => { if (edLocked()) return; edSnapshot(); ed.notes[ed.tab] = []; renderEditor(); flushDraft(); };
 window.saveEditor = async () => {
   if (edLocked()) return alert('完成済みのセクションは編集できません。未完成に戻してから編集してください');
-  const msg = $('#save-msg');
-  if (msg) msg.textContent = '保存中…';
+  flushDraft(); // 保存に失敗しても下書きが残るように、先に書き切る
+  const snapshotStr = canonicalNotesStr(ed.notes);
+  setSaveStatus('保存中…');
   const done = markBusy(lastPressedButton, '保存中…');
   try {
     upsertSong(await api(`/api/songs/${ed.song.id}/save`, { sectionId: ed.sec.id, notes: ed.notes }));
     const s = songs.find(x => x.id === ed.song.id);
     ed.song = s; ed.sec = s.sections.find(x => x.id === ed.sec.id);
-    if (msg && msg.isConnected) msg.textContent = '保存しました ✅';
-  } catch(e){ if (msg && msg.isConnected) msg.textContent = ''; alert(e.message); }
+    // 保存済み内容を新しい基準にする。下書きは整理し、保存中にさらに
+    // 編集していた分だけ新しい下書きとして残す。
+    ed.baseNotes = normalizeNotes(ed.sec.notes || {}, ed.sec.bars);
+    ed.baseNotesStr = canonicalNotesStr(ed.baseNotes);
+    ed.draftRestored = false;
+    if (canonicalNotesStr(ed.notes) === snapshotStr
+        || canonicalNotesStr(ed.notes) === ed.baseNotesStr) {
+      removeDraft(ed.song.id, ed.sec.id);
+      setSaveStatus('保存しました ✅');
+    } else {
+      writeDraft();
+      setSaveStatus('保存しました ✅（その後の変更は下書きに自動保存中）');
+    }
+  } catch(e) {
+    flushDraft();
+    if (e.code === 'auth_required') viewAuth('login'); else alert(e.message);
+  }
   finally { done(); }
 };
 // エディタから完成にする：未保存の音符を先に保存してから完成にし、曲詳細へ自動で移動する
 // （戻るボタンを押さなくても進める。保存に失敗したら完成にはしない）
 window.completeFromEditor = async () => {
   if (edLocked()) return;
+  flushDraft();
   const sid = ed.song.id, secid = ed.sec.id;
   const doneBtn = markBusy(lastPressedButton, '完成中…');
   try {
     stopPlay();
     await api(`/api/songs/${sid}/save`, { sectionId: secid, notes: ed.notes });
     upsertSong(await api(`/api/songs/${sid}/done`, { sectionId: secid, done: true }));
+    removeDraft(sid, secid); // 完成したら下書きは整理する
     ed = null;
     const s = songs.find(x => x.id === sid);
     const allDone = s && s.sections.every(x => x.assigneeName && x.done);
     await openSong(sid, allDone ? { scrollTarget: '#song-actions' } : { focusSectionId: secid });
   } catch(e) {
+    if (ed) flushDraft();
     doneBtn();
     if (e.code === 'auth_required') viewAuth('login'); else alert(e.message);
   }
@@ -3212,9 +4322,14 @@ window.downloadSong = async (id, format) => {
   renderAuthArea();
   if (me) await loadHiddenUsers();
   refreshNotifications();
+  api('/api/stats').then(st => {
+    const el = document.getElementById('site-stats');
+    if (el && st) el.textContent = `🎵 完成した曲 ${st.songs}曲 ／ 参加者 ${st.users}人 ／ ダウンロード ${st.downloads}回`;
+  }).catch(() => {});
   const params = new URLSearchParams(location.search);
   const resetToken = params.get('reset_token');
   const sharedSongId = params.get('song');
+  const inviteRoomId = params.get('room');
   if (resetToken) viewResetPassword(resetToken, { preserveScroll: true });
   else if (sharedSongId && /^[\w-]+$/.test(sharedSongId)) {
     // Xの宣伝リンク（?song=曲ID）から来たら、その曲の詳細を開く。
@@ -3232,9 +4347,19 @@ window.downloadSong = async (id, format) => {
       } catch(e) { viewHome({ preserveScroll: true }); }
     }
   }
+  else if (inviteRoomId && /^[\w-]+$/.test(inviteRoomId)) {
+    // 招待リンク（?room=曲ID）から来たら、その部屋の詳細を開く
+    songListReturn = 'recruiting';
+    try {
+      const fetched = await api(`/api/songs/${inviteRoomId}`);
+      if (fetched) { upsertSong(fetched); openSong(inviteRoomId, { scrollToHeading: true }); }
+      else viewHome({ preserveScroll: true });
+    } catch(e) { viewHome({ preserveScroll: true }); }
+  }
   else if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial({ preserveScroll: true });
   else viewHome({ preserveScroll: true });
   startAutoRefresh();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
 </script>
 </body></html>

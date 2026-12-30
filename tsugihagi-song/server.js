@@ -129,6 +129,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS hidden_users (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (user_token, hidden_user_token)
 )`);
+// 通知の取得（受信者ごと）と、曲削除・開けない通知の掃除（曲ごと）用
+db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_token, created_at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_song_id ON notifications(song_id)');
 
 const id = () => crypto.randomUUID();
 const esc = (s, max = 100) => String(s ?? '').slice(0, max).trim();
@@ -168,6 +171,16 @@ const EMPTY_ROOM_AUTO_CLOSE_MS = 30 * 24 * 60 * 60e3;
 // 重複が解消された後の再起動で一意インデックスが自動で作られる。
 if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'display_name_norm')) {
   db.exec('ALTER TABLE users ADD COLUMN display_name_norm TEXT');
+}
+// 管理者なりすまし対策：新規登録だけではメールアドレスの所有が確認できないため、
+// 管理者権限はメール確認済み（再設定リンク経由で本人確認できた）アカウントだけに与える。
+// 既存アカウントは移行時に確認済みとして扱う（運用中の管理者を締め出さないため）。
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'download_count')) {
+  db.exec('ALTER TABLE songs ADD COLUMN download_count INTEGER NOT NULL DEFAULT 0');
+}
+if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE users SET email_verified=1');
 }
 {
   const updNorm = db.prepare('UPDATE users SET display_name_norm=? WHERE id=?');
@@ -290,6 +303,7 @@ const PROGRESSION_PRESETS = {
   '切ない進行': ['Am','Em','F','C'],
   '王道進行': ['F','G','Em','Am'],
   'カノン進行': ['C','G','Am','Em','F','C','F','G'],
+  'シンプル': ['C','F','G','C'],
   'ポップ': ['C','Am','F','G'],
 };
 // 旧仕様（全セクション共通・旧コード列）で作られた既存曲の表示用。
@@ -301,24 +315,67 @@ const LEGACY_PROGRESSION_PRESETS = {
 };
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 // マニュアルで選べるコード（作成画面の選択肢・ガイドコード音源とそろえる）
-const ALLOWED_CHORDS = new Set(['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab']);
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const KEY_SHIFTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const ALLOWED_CHORDS = new Set([...NOTE_NAMES, ...NOTE_NAMES.map(n => n + 'm'), 'Db','Eb','Gb','Ab','Bb','Dbm','Ebm','Gbm','Abm','Bbm']);
+function transposeChord(chord, shift) {
+  const m = /^([A-G][#b]?)(m?)$/.exec(chord || '');
+  if (!m) return chord;
+  const flatAlias = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+  const root = NOTE_NAMES.indexOf(flatAlias[m[1]] || m[1]);
+  if (root < 0) return chord;
+  return NOTE_NAMES[(root + shift % 12 + 12) % 12] + m[2];
+}
 function chordsMatchPreset(list, preset) {
   return list.length > 0 && list.every((chord, i) => chord === preset[i % preset.length]);
 }
+// 推定用：プリセットの1周ぶんが丸ごとそろっているときだけ一致とみなす。
+// 手で組み替えた列がカノン進行（8コード）の前半と偶然同じでも
+// 「カノン進行」と表示せず、カスタム進行にするため。
+function chordsMatchPresetFull(list, preset) {
+  return list.length > 0 && list.length % preset.length === 0 && chordsMatchPreset(list, preset);
+}
+// キー選択で移調したプリセットも同じ進行名として扱う
+function chordsMatchPresetAnyKey(list, preset) {
+  return list.length > 0 && KEY_SHIFTS.some(shift =>
+    list.every((chord, i) => chord === transposeChord(preset[i % preset.length], shift)));
+}
+function chordsMatchPresetFullAnyKey(list, preset) {
+  return list.length > 0 && list.length % preset.length === 0 && chordsMatchPresetAnyKey(list, preset);
+}
+// プリセットと一致するキーの移調量（見つからなければ -1）
+function presetKeyShift(list, preset) {
+  return KEY_SHIFTS.find(shift =>
+    list.every((chord, i) => chord === transposeChord(preset[i % preset.length], shift))) ?? -1;
+}
+// 進行名にキーを付ける（キーCのときは付けない）
+function progressionNameWithKey(name, list, preset) {
+  const shift = presetKeyShift(list, preset);
+  return shift > 0 ? `${name}・キー${NOTE_NAMES[shift]}` : name;
+}
 function inferSectionProgressionName(sec, song) {
-  if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name])
-    return sec.progression_name;
-  // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
-  if (song && song.progression_name) {
-    if (PROGRESSION_PRESETS[song.progression_name]) return song.progression_name;
-    if (song.progression_name === '切ない') return '切ない進行';
-  }
   let list = [];
   try { list = JSON.parse(sec.chords); } catch { list = []; }
+  // 保存済みの進行名は、コード列がそのプリセットの並びと合っている
+  // ときだけ使う（プリセットボタンで4小節のカノン進行を選んだ曲は
+  // 名前が保存されているので、そのままカノン進行と表示される）。
+  if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name]
+    && chordsMatchPresetAnyKey(list, PROGRESSION_PRESETS[sec.progression_name]))
+    return progressionNameWithKey(sec.progression_name, list, PROGRESSION_PRESETS[sec.progression_name]);
+  // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
+  if (song && song.progression_name) {
+    if (PROGRESSION_PRESETS[song.progression_name]
+      && chordsMatchPresetAnyKey(list, PROGRESSION_PRESETS[song.progression_name]))
+      return progressionNameWithKey(song.progression_name, list, PROGRESSION_PRESETS[song.progression_name]);
+    if (song.progression_name === '切ない'
+      && chordsMatchPreset(list, LEGACY_PROGRESSION_PRESETS['切ない']))
+      return '切ない進行';
+  }
   for (const [name, preset] of Object.entries(PROGRESSION_PRESETS))
-    if (chordsMatchPreset(list, preset)) return name;
+    if (chordsMatchPresetFullAnyKey(list, preset))
+      return progressionNameWithKey(name, list, preset);
   for (const [name, preset] of Object.entries(LEGACY_PROGRESSION_PRESETS))
-    if (chordsMatchPreset(list, preset)) return name === '切ない' ? '切ない進行' : name;
+    if (chordsMatchPresetFull(list, preset)) return name === '切ない' ? '切ない進行' : name;
   return 'カスタム進行';
 }
 // 曲全体の表示名。全セクション同じならその名前、違えば「A／B／サビ」の順に並べる。
@@ -578,6 +635,8 @@ function updatesView(user, token, songId) {
     songState: null,
   };
   if (user) {
+    // 未読バッジと通知の版数を数える前に、開けない通知を消す
+    pruneUnopenableNotifications(token);
     const notifications = db.prepare(
       'SELECT id, type, song_id, message, is_read, created_at FROM notifications WHERE user_token=? ORDER BY created_at DESC, id DESC LIMIT 50'
     ).all(token);
@@ -726,8 +785,15 @@ const SMTP = {
   from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
   secure: process.env.SMTP_SECURE === '1' || Number(process.env.SMTP_PORT) === 465,
 };
+// Gmailアドレスだけ設定された場合に備え、ホスト未指定ならGmailのSMTPを使う
+if (!SMTP.host && /@(gmail|googlemail)\.com$/i.test(SMTP.user)) SMTP.host = 'smtp.gmail.com';
 const APP_URL = (process.env.APP_URL || 'https://tsugihagi-song.com').replace(/\/+$/, '');
-const mailConfigured = () => !!(SMTP.host && SMTP.from);
+// ユーザー名があるのにパスワードが無い等、不完全な設定を「使える」と
+// 判定すると、送信失敗が隠れて再設定リンクが届かないままになる。
+// そのため必要なものが揃ったときだけ設定済みとする。
+const mailConfigured = () => !!(SMTP.host && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(SMTP.from)
+  && (!SMTP.user || SMTP.pass));
+const OPERATOR_CONTACT = 'tsugihagi.song@gmail.com';
 
 // 外部パッケージなしの最小SMTPクライアント（net/tls のみ）。
 // AUTH LOGIN / PLAIN、STARTTLS、暗黙TLS（465）に対応する。
@@ -738,17 +804,20 @@ function sendMail(to, subject, text) {
     let buffer = '';
     let step = 0;
     let settled = false;
-    const fail = e => { if (!settled) { settled = true; try { socket && socket.destroy(); } catch {} reject(e); } };
-    const done = () => { if (!settled) { settled = true; try { socket && socket.end(); } catch {} resolve(); } };
     const timer = setTimeout(() => fail(new Error('SMTP timeout')), timeoutMs);
-    const finish = fn => v => { clearTimeout(timer); fn(v); };
+    const fail = e => { if (!settled) { settled = true; clearTimeout(timer); try { socket && socket.destroy(); } catch {} reject(e); } };
+    const done = () => { if (!settled) { settled = true; clearTimeout(timer); try { socket && socket.end(); } catch {} resolve(); } };
 
     // 件名は日本語を含むので RFC2047 の encoded-word にする
     const encSubject = '=?UTF-8?B?' + Buffer.from(subject, 'utf8').toString('base64') + '?=';
+    let appHost = 'tsugihagi-song.com';
+    try { appHost = new URL(APP_URL).hostname || appHost; } catch {}
     const body = [
       `From: ${SMTP.from}`,
       `To: ${to}`,
       `Subject: ${encSubject}`,
+      `Date: ${new Date().toUTCString()}`,
+      `Message-ID: <${crypto.randomUUID()}@${appHost}>`,
       'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8',
       'Content-Transfer-Encoding: base64',
@@ -761,7 +830,7 @@ function sendMail(to, subject, text) {
     // 応答コードを見ながら1つずつコマンドを送る状態機械
     function send(line) { socket.write(line + '\r\n'); }
     function onResponse(code, lines) {
-      const ehloName = 'tsugihagi-song';
+      const ehloName = appHost; // EHLOはFQDNで名乗る（サーバーによっては拒否されるため）
       try {
         switch (step) {
           case 0: // 接続直後の挨拶
@@ -771,7 +840,7 @@ function sendMail(to, subject, text) {
             if (code !== 250) return fail(new Error('SMTP EHLO ' + code));
             if (!SMTP.secure && /STARTTLS/i.test(lines)) {
               step = 2; send('STARTTLS');
-            } else { step = 4; nextAuth(); }
+            } else { step = 4; nextAuth(lines); }
             break;
           case 2: // STARTTLS開始 → TLSにアップグレードして再度EHLO
             if (code !== 220) return fail(new Error('SMTP STARTTLS ' + code));
@@ -784,7 +853,7 @@ function sendMail(to, subject, text) {
             break;
           case 3:
             if (code !== 250) return fail(new Error('SMTP EHLO(TLS) ' + code));
-            step = 4; nextAuth(); break;
+            step = 4; nextAuth(lines); break;
           case 4: // AUTH LOGIN のユーザー名要求
             if (code === 235) { step = 7; send(`MAIL FROM:<${SMTP.from}>`); break; }
             if (code !== 334) return fail(new Error('SMTP AUTH ' + code));
@@ -808,13 +877,18 @@ function sendMail(to, subject, text) {
             if (code !== 250) return fail(new Error('SMTP send ' + code));
             step = 11; send('QUIT'); break;
           default:
-            finish(done)();
+            done();
         }
       } catch (e) { fail(e); }
     }
-    function nextAuth() {
-      if (SMTP.user) send('AUTH LOGIN');
-      else { step = 7; send(`MAIL FROM:<${SMTP.from}>`); }
+    function nextAuth(ehloLines) {
+      if (!SMTP.user) { step = 7; send(`MAIL FROM:<${SMTP.from}>`); return; }
+      // LOGINが無くPLAINだけのサーバーにも対応する
+      const authLine = String(ehloLines || '').split('\n').find(l => /AUTH/i.test(l)) || '';
+      if (authLine && !/LOGIN/i.test(authLine) && /PLAIN/i.test(authLine)) {
+        step = 6; // 応答235でMAIL FROMへ進む
+        send('AUTH PLAIN ' + Buffer.from('\0' + SMTP.user + '\0' + SMTP.pass, 'utf8').toString('base64'));
+      } else send('AUTH LOGIN');
     }
     function attach() {
       socket.setEncoding('utf8');
@@ -838,31 +912,43 @@ function sendMail(to, subject, text) {
     }
     const connectOpts = { host: SMTP.host, port: SMTP.port, servername: SMTP.host };
     socket = SMTP.secure ? tls.connect(connectOpts) : net.connect(connectOpts);
-    socket.on('error', e => { clearTimeout(timer); fail(e); });
+    socket.on('error', e => fail(e));
+    socket.on('close', () => { if (!settled && step < 11) fail(new Error('SMTP connection closed')); });
     attach();
   });
 }
 
-const RESET_TOKEN_HOURS = 1;
-async function requestPasswordReset(email) {
-  const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
-  if (!found) return; // 登録有無を漏らさないため、応答は呼び出し側で常に同じにする
+const RESET_TOKEN_HOURS = 24;
+// 再設定リンクを発行する（メール送信・管理者発行で共用）。
+// 以前は新しいリクエストのたびに古いリンクを無効化していたため、
+// メールが複数届くと先に開いたリンクが「無効」と言われて使えなかった。
+// 今は期限内のリンクはどれも使え、再設定が完了した時点で全て無効化する。
+function issueResetLink(userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
-  // 古いトークンは無効化してから新しいものを発行する
-  db.prepare('DELETE FROM password_resets WHERE user_id=? OR expires_at<=?').run(found.id, now);
+  db.prepare('DELETE FROM password_resets WHERE expires_at<=?').run(now);
   db.prepare('INSERT INTO password_resets VALUES (?,?,?,?)')
-    .run(sessionHash(token), found.id, now, now + RESET_TOKEN_HOURS * 3600e3);
-  const link = `${APP_URL}/?reset_token=${token}`;
-  await sendMail(found.email, 'つぎはぎソング パスワード再設定のお知らせ', [
-    'つぎはぎソングのパスワード再設定のリクエストを受け付けました。',
-    '',
-    '下のリンクを開いて、新しいパスワードを設定してください。',
-    link,
-    '',
-    `リンクの有効期限は${RESET_TOKEN_HOURS}時間で、1回だけ使えます。`,
-    '心当たりがない場合は、このメールを無視してください。パスワードは変更されません。',
-  ].join('\n'));
+    .run(sessionHash(token), userId, now, now + RESET_TOKEN_HOURS * 3600e3);
+  return { token, link: APP_URL + '/?reset_token=' + encodeURIComponent(token) };
+}
+async function requestPasswordReset(email) {
+  const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+  if (!found) return;
+  const issued = issueResetLink(found.id);
+  try {
+    await sendMail(found.email, 'つぎはぎソング パスワード再設定のお知らせ', [
+      'つぎはぎソングのパスワード再設定のリクエストを受け付けました。',
+      '',
+      '下のリンクを開いて、新しいパスワードを設定してください。',
+      issued.link,
+      '',
+      'リンクの有効期限は' + RESET_TOKEN_HOURS + '時間で、再設定が完了すると使えなくなります。',
+      '心当たりがない場合は、このメールを無視してください。パスワードは変更されません。',
+    ].join('\n'));
+  } catch (e) {
+    db.prepare('DELETE FROM password_resets WHERE token_hash=?').run(sessionHash(issued.token));
+    throw e;
+  }
 }
 
 // ログイン失敗のレート制限（メモリ内・簡易）。メール＋IPごとに15分で10回失敗したら止める
@@ -884,7 +970,7 @@ const publicUser = user => user ? { id: user.id, email: user.email, displayName:
 // 管理者は環境変数 ADMIN_EMAILS（カンマ区切り）で指定したメールアドレスのアカウント
 const ADMIN_EMAILS = new Set(String(process.env.ADMIN_EMAILS || '')
   .split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-function isAdmin(user) { return !!user && ADMIN_EMAILS.has(user.email); }
+function isAdmin(user) { return !!user && ADMIN_EMAILS.has(user.email) && !!user.email_verified; }
 
 // 簡易NGワード（表示名・曲名）。完全な対策ではないが、露骨なものは弾く。
 // 運用で増やしたい場合は環境変数 NG_WORDS（カンマ区切り）で追加できる。
@@ -903,6 +989,32 @@ function notify(userTokens, type, songId, message, excludeToken) {
     if (!t || t === excludeToken || !String(t).startsWith('user:')) continue;
     ins.run(id(), t, type, songId || null, message, Date.now());
   }
+}
+// 曲が消えた／その受信者には開けなくなった通知は残さず自動で消す。
+// 「開ける」は曲詳細の取得（GET /api/songs/:id）と同じ判定で、曲が存在し、
+// 答え合わせ済み・未公開・公式デモでない曲は作成者と担当参加者だけが開ける。
+// 鍵付き部屋はパスワード入力画面へ進めるため、開けるものとして残す。
+// song_id のない通知（曲に紐付かないお知らせ）は対象外。
+// token を渡すとその受信者の分だけ、省略すると全員分を掃除する。
+// 既存DBに残っている開けない通知も、起動時と取得時の掃除で消える。
+function pruneUnopenableNotifications(token) {
+  const scope = token ? 'user_token=? AND ' : '';
+  const info = db.prepare(`DELETE FROM notifications
+    WHERE ${scope}song_id IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM songs s
+        WHERE s.id = notifications.song_id
+          AND NOT (
+            s.revealed=1 AND s.published=0 AND s.official_demo=0
+            AND s.creator_token <> notifications.user_token
+            AND NOT EXISTS (
+              SELECT 1 FROM sections sec
+              WHERE sec.song_id=s.id
+                AND sec.assignee_token=notifications.user_token
+            )
+          )
+      )`).run(...(token ? [token] : []));
+  return info.changes;
 }
 function songParticipants(song) {
   const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
@@ -1068,7 +1180,7 @@ function sendHtml(req, res, code, html, extraHeaders = {}) {
   res.end(req.method === 'HEAD' ? undefined : html);
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -1111,7 +1223,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 409, { error: 'このメールアドレスはすでに登録されています。ログインしてください' });
         if (displayNameTaken(displayName, null))
           return send(res, 409, { error: DISPLAY_NAME_TAKEN_ERROR, code: 'display_name_taken' });
-        const newUser = { id: id(), email, display_name: displayName };
+        const newUser = { id: id(), email, display_name: displayName, email_verified: 0 };
         try {
           db.prepare(`INSERT INTO users (id, email, password_hash, display_name, created_at, display_name_norm)
             VALUES (?,?,?,?,?,?)`)
@@ -1151,7 +1263,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/auth/forgot-password' && req.method === 'POST') {
         if (!mailConfigured())
-          return send(res, 503, { error: 'パスワード再設定メールは現在使えません。運営まで連絡してください', code: 'mail_not_configured' });
+          return send(res, 503, { error: `パスワード再設定メールは現在使えません。登録したメールアドレスから運営（${OPERATOR_CONTACT}）へ連絡してください。再設定リンクをお渡しします`, code: 'mail_not_configured' });
         const email = normalizeEmail(body.email);
         if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'メールアドレスの形式が正しくありません' });
         // メール爆撃・列挙対策：メール＋IPごとに1時間で3回まで
@@ -1160,7 +1272,7 @@ const server = http.createServer(async (req, res) => {
         try { await requestPasswordReset(email); }
         catch (e) { console.error('password reset mail failed:', e.message); }
         // 登録の有無にかかわらず同じ応答にする
-        return send(res, 200, { ok: true, message: '登録済みのメールアドレスであれば、再設定リンクを送信しました' });
+        return send(res, 200, { ok: true, message: `登録済みのメールアドレスであれば、再設定リンクを送信しました。届かない場合は迷惑メールフォルダも確認してください（有効期限${RESET_TOKEN_HOURS}時間）。それでも届かない場合は登録したメールアドレスから運営（${OPERATOR_CONTACT}）へ連絡してください` });
       }
       if (url.pathname === '/api/auth/reset-password' && req.method === 'POST') {
         const token = esc(body.token, 200);
@@ -1172,7 +1284,7 @@ const server = http.createServer(async (req, res) => {
         if (!row) return send(res, 400, { error: '再設定リンクが無効か、期限切れです。もう一度リクエストしてください' });
         db.exec('BEGIN');
         try {
-          db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(password), row.user_id);
+          db.prepare('UPDATE users SET password_hash=?, email_verified=1 WHERE id=?').run(hashPassword(password), row.user_id);
           db.prepare('DELETE FROM password_resets WHERE user_id=?').run(row.user_id); // 一度きり
           db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id); // 既存ログインを全て切る
           db.exec('COMMIT');
@@ -1234,6 +1346,13 @@ const server = http.createServer(async (req, res) => {
       // 自動更新用の軽い変更チェック。曲一覧・募集中・通知・非表示・
       // 開いている曲詳細について、表示に関係する値のハッシュだけを返す。
       // 変化があった画面だけが通常の一覧APIを取り直す。
+      if (url.pathname === '/api/stats' && req.method === 'GET') {
+        // フッター表示用の累計（曲数・参加者数・ダウンロード数）
+        const songsCount = db.prepare('SELECT COUNT(*) c FROM songs WHERE revealed=1').get().c;
+        const usersCount = db.prepare('SELECT COUNT(*) c FROM users').get().c;
+        const downloads = db.prepare('SELECT COALESCE(SUM(download_count),0) c FROM songs').get().c;
+        return send(res, 200, { songs: songsCount, users: usersCount, downloads });
+      }
       if (url.pathname === '/api/updates' && req.method === 'GET') {
         closeExpiredEmptyRooms();
         const songId = esc(url.searchParams.get('songId') || '', 100) || null;
@@ -1297,6 +1416,8 @@ const server = http.createServer(async (req, res) => {
       // ----- 通知 -----
       if (url.pathname === '/api/notifications' && req.method === 'GET') {
         closeExpiredEmptyRooms();
+        // 一覧と未読数を返す前に、曲が消えた／開けない通知を消す
+        pruneUnopenableNotifications(token);
         const rows = db.prepare('SELECT * FROM notifications WHERE user_token=? ORDER BY created_at DESC LIMIT 50').all(token);
         const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_token=? AND is_read=0').get(token).c;
         return send(res, 200, {
@@ -1308,6 +1429,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (url.pathname === '/api/notifications/read' && req.method === 'POST') {
+        pruneUnopenableNotifications(token);
         db.prepare('UPDATE notifications SET is_read=1 WHERE user_token=?').run(token);
         return send(res, 200, { ok: true, unread: 0 });
       }
@@ -1331,8 +1453,25 @@ const server = http.createServer(async (req, res) => {
         const legacyProgressionName = PROGRESSION_PRESETS[body.progressionName] ? body.progressionName
           : (body.progressionName === '切ない' ? '切ない進行' : null);
         const bpm = Math.min(200, Math.max(60, Number(body.bpm) || 120));
-        const secs = Array.isArray(body.sections) && body.sections.length ? body.sections.slice(0, 8) : [];
+        const secs = Array.isArray(body.sections) ? body.sections : [];
+        if (secs.length > 6) return send(res, 400, { error: 'セクションは6つまでです', code: 'too_many_sections' });
+        // つぎはぎモードは分担して作るため2セクション以上必須（ソロは1つ可）。
+        // 既存の1セクションつぎはぎ曲には影響しない（新規作成だけを止める）。
+        if (mode === 'tsugihagi' && secs.length < 2)
+          return send(res, 400, { error: 'つぎはぎモードは2セクション以上必要です。セクションを追加してください', code: 'too_few_sections' });
         if (!secs.length) return send(res, 400, { error: 'sections required' });
+        // 部屋主が作成時に担当するセクション（ownerSectionIndex、0始まり）。
+        // 未指定・null は「まだ決めない」で従来どおり全セクション未担当。
+        // ソロモードでの指定・範囲外・整数でない指定は、曲を作らずに拒否する
+        // （ソロは従来どおり全セクションが作成者の担当）。
+        let ownerSectionIndex = null;
+        if (body.ownerSectionIndex !== undefined && body.ownerSectionIndex !== null) {
+          if (mode !== 'tsugihagi' || typeof body.ownerSectionIndex !== 'number'
+              || !Number.isInteger(body.ownerSectionIndex)
+              || body.ownerSectionIndex < 0 || body.ownerSectionIndex >= secs.length)
+            return send(res, 400, { error: '自分の担当セクションの指定が正しくありません。選び直してください', code: 'invalid_owner_section' });
+          ownerSectionIndex = body.ownerSectionIndex;
+        }
         // 募集公開は既定でON（つぎはぎモードのみ意味を持つ）。
         // 作成画面のチェックを外した場合だけ募集非公開で作る。
         const recruiting = mode === 'tsugihagi' && body.recruiting !== false ? 1 : 0;
@@ -1362,32 +1501,46 @@ const server = http.createServer(async (req, res) => {
         // 送信されたコード列をそのまま使い、表示時に推定する。
         // マニュアル指定のコード列は許可リストで検証する（不正なコードは拒否）
         for (const s of secs) {
+          if (!s || typeof s !== 'object' || !String(s.name || '').trim())
+            return send(res, 400, { error: 'セクション名が空のところがあります。名前を入れてください', code: 'section_name_required' });
+          if ([...String(s.name).trim()].length > 20)
+            return send(res, 400, { error: 'セクション名は20文字までです', code: 'section_name_too_long' });
+          if (![2,4,6,8].includes(Number(s.bars)))
+            return send(res, 400, { error: '小節数は2・4・6・8小節から選んでください', code: 'invalid_bars' });
           if (Array.isArray(s.chords) && s.chords.some(c => !ALLOWED_CHORDS.has(c)))
             return send(res, 400, { error: '選べないコードが含まれています', code: 'invalid_chord' });
         }
         const sectionPlans = secs.map((s, i) => {
-          const bars = Math.min(16, Math.max(1, Number(s.bars) || 4));
+          const bars = Number(s.bars);
           let presetName = PROGRESSION_PRESETS[s.progressionName] ? s.progressionName
-            : (s.progressionName === '切ない' ? '切ない進行' : legacyProgressionName);
+            : (s.progressionName === '切ない' ? '切ない進行'
+              : (s.progressionName === undefined ? legacyProgressionName : null));
           const manual = Array.isArray(s.chords) && s.chords.length
             ? Array.from({ length: bars }, (_, b) => s.chords[b % s.chords.length]) : null;
           // 進行もコード列も指定がなければ、スペース版と同じ既定をセクション順に当てる
           if (!presetName && !manual)
-            presetName = DEFAULT_SECTION_PRESETS[i] || '王道進行';
+            presetName = DEFAULT_SECTION_PRESETS[i] || 'シンプル';
           // マニュアルのコード列がプリセットと違う場合はカスタム進行として
           // そのまま保存する（名前だけプリセットで中身が違う状態にはしない）。
           // プリセットと一致する場合はそのプリセット名で保存する。
           let chords;
           if (manual) {
             chords = manual;
-            const matched = Object.entries(PROGRESSION_PRESETS)
-              .find(([, preset]) => chordsMatchPreset(chords, preset));
-            presetName = matched ? matched[0] : null;
+            // プリセットボタンで選んだ名前が送られ、コード列がその並びと
+            // 合っていればその名前で保存する（4小節のカノン進行など）。
+            // 名前が無い手組みの列は、プリセット1周ぶんが丸ごと
+            // そろっているときだけその名前になり、それ以外は
+            // カスタム進行（名前なし）で保存する。
+            if (!(presetName && chordsMatchPresetAnyKey(chords, PROGRESSION_PRESETS[presetName]))) {
+              const matched = Object.entries(PROGRESSION_PRESETS)
+                .find(([, preset]) => chordsMatchPresetFullAnyKey(chords, preset));
+              presetName = matched ? matched[0] : null;
+            }
           } else {
             chords = Array.from({ length: bars }, (_, b) =>
               PROGRESSION_PRESETS[presetName][b % PROGRESSION_PRESETS[presetName].length]);
           }
-          return { name: esc(s.name, 30) || `セクション${i + 1}`, bars, chords, presetName };
+          return { name: esc(String(s.name).trim(), 20), bars, chords, presetName };
         });
         // 曲全体の progression_name は後方互換用。全セクション同じときだけ入れる。
         const progressionName = sectionPlans.length
@@ -1395,23 +1548,59 @@ const server = http.createServer(async (req, res) => {
           ? sectionPlans[0].presetName : null;
         const sid = id();
         const createdAt = Date.now();
-        db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
-        const ins = db.prepare(`INSERT INTO sections
-          (id,song_id,name,ord,bars,chords,assignee_token,assignee_name,done,notes,progression_name)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
-        sectionPlans.forEach((plan, i) => {
-          const auto = mode === 'solo';
-          ins.run(id(), sid, plan.name, i, plan.bars,
-            JSON.stringify(plan.chords), auto ? token : null, auto ? name : null, 0, null,
-            plan.presetName);
-        });
+        // 曲とセクション（部屋主の担当割り当てを含む）を1つのトランザクションで
+        // 作り、「作成と同時に担当」が途中で崩れないようにする。担当が付いた
+        // セクションは既存の claim 判定（assignee_token あり）で他人に埋められない。
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          db.prepare('INSERT INTO songs (id,title,mode,bpm,creator_token,creator_name,revealed,published,created_at,recruiting,room_tags,room_note,room_password_hash,progression_name,last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(sid, title, mode, bpm, token, name, 0, 0, createdAt, recruiting, JSON.stringify(roomTags), roomNote, roomPasswordHash, progressionName, createdAt);
+          const ins = db.prepare(`INSERT INTO sections
+            (id,song_id,name,ord,bars,chords,assignee_token,assignee_name,done,notes,progression_name)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+          sectionPlans.forEach((plan, i) => {
+            const auto = mode === 'solo' || i === ownerSectionIndex;
+            ins.run(id(), sid, plan.name, i, plan.bars,
+              JSON.stringify(plan.chords), auto ? token : null, auto ? name : null, 0, null,
+              plan.presetName);
+          });
+          db.exec('COMMIT');
+        } catch (e) {
+          try { db.exec('ROLLBACK'); } catch {}
+          throw e;
+        }
         return send(res, 200, songView(getSong(sid), token));
       }
 
       // ----- 管理者（ADMIN_EMAILS のアカウントだけ） -----
       if (url.pathname.startsWith('/api/admin/')) {
         if (!isAdmin(user)) return send(res, 403, { error: '管理者だけが使えます' });
+        if (url.pathname === '/api/admin/mail-status' && req.method === 'GET') {
+          return send(res, 200, { configured: mailConfigured(), host: SMTP.host || null,
+            from: SMTP.from || null, contact: OPERATOR_CONTACT });
+        }
+        if (url.pathname === '/api/admin/test-mail' && req.method === 'POST') {
+          if (!mailConfigured())
+            return send(res, 503, { error: 'SMTPが未設定（または不完全）です。READMEの手順で設定してください', code: 'mail_not_configured' });
+          try {
+            await sendMail(user.email, 'つぎはぎソング テストメール',
+              'パスワード再設定メールの送信テストです。このメールが届いていればSMTP設定は使えます。');
+            return send(res, 200, { ok: true, message: `${user.email} へテストメールを送りました` });
+          } catch (e) {
+            console.error('test mail failed:', e.message);
+            return send(res, 502, { error: 'テストメールを送れませんでした: ' + e.message });
+          }
+        }
+        if (url.pathname === '/api/admin/reset-link' && req.method === 'POST') {
+          // SMTP未設定時・メールが届かない人向けに、管理者が再設定リンクを発行する。
+          // 本人確認は運営側で行うこと（登録メールアドレスからの連絡か等）。
+          const email = normalizeEmail(body.email);
+          const found = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+          if (!found) return send(res, 404, { error: 'そのメールアドレスのアカウントがありません' });
+          const { link } = issueResetLink(found.id);
+          console.log(`admin issued password reset link for ${email} by ${user.email}`);
+          return send(res, 200, { ok: true, link, expiresInHours: RESET_TOKEN_HOURS });
+        }
         if (url.pathname === '/api/admin/reports' && req.method === 'GET') {
           const rows = db.prepare(`
             SELECT r.song_id, r.reason, r.created_at, s.title, s.creator_name, s.published
@@ -1428,7 +1617,16 @@ const server = http.createServer(async (req, res) => {
           }
           return send(res, 200, [...bySong.values()]);
         }
-        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|delete|dismiss-reports|official-demo)$/);
+        if (url.pathname === '/api/admin/songs' && req.method === 'GET') {
+          const rows = db.prepare(`
+            SELECT id, title, creator_name, published, published_at, official_demo
+            FROM songs WHERE revealed=1 ORDER BY published DESC, published_at DESC, created_at DESC LIMIT 200`).all();
+          return send(res, 200, rows.map(r => ({
+            songId: r.id, title: r.title, creatorName: r.creator_name,
+            published: !!r.published, officialDemo: !!r.official_demo,
+          })));
+        }
+        const am = url.pathname.match(/^\/api\/admin\/songs\/([\w-]+)\/(unpublish|republish|delete|dismiss-reports|official-demo)$/);
         if (am && req.method === 'POST') {
           const song = getSong(am[1]);
           if (!song && am[2] !== 'dismiss-reports') return send(res, 404, { error: 'not found' });
@@ -1449,6 +1647,17 @@ const server = http.createServer(async (req, res) => {
               notify([song.creator_token], 'official_demo', song.id,
                 `「${song.title}」の公式デモ指定が解除されました`, token);
             }
+          } else if (am[2] === 'republish') {
+            // 通報で非公開にした曲が問題なかった場合のロールバック。
+            // 完成・答え合わせ済みの曲だけ公開に戻せる。
+            const secs = db.prepare('SELECT assignee_token, done FROM sections WHERE song_id=?').all(song.id);
+            if (!song.revealed || !secs.length || !secs.every(x => x.assignee_token && x.done))
+              return send(res, 409, { error: '完成・答え合わせ済みの曲だけ公開に戻せます' });
+            if (!song.published) {
+              db.prepare('UPDATE songs SET published=1, published_at=? WHERE id=?').run(Date.now(), song.id);
+              notify([song.creator_token], 'republished', song.id,
+                `「${song.title}」がギャラリーに公開に戻りました`, token);
+            }
           } else if (am[2] === 'unpublish' || am[2] === 'delete') {
             // 公式デモ指定中は、管理者でも先に指定を解除しないと消せない
             // （誤操作でデモが消えるのを防ぐ。権利侵害等は解除してから対応する）
@@ -1458,6 +1667,7 @@ const server = http.createServer(async (req, res) => {
               db.prepare('UPDATE songs SET published=0, published_at=NULL WHERE id=?').run(song.id);
             } else {
               db.prepare('DELETE FROM reports WHERE song_id=?').run(song.id);
+              db.prepare('DELETE FROM notifications WHERE song_id=?').run(song.id);
               db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
               db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
               db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
@@ -1733,6 +1943,9 @@ const server = http.createServer(async (req, res) => {
           if (song.creator_token !== token) return send(res, 403, { error: '作成者だけが削除できます' });
           if (song.official_demo)
             return send(res, 409, { error: '公式デモに指定されている曲は削除できません。管理者に公式デモ指定の解除を依頼してください', code: 'official_demo_protected' });
+          // 曲を消したら、その曲の通知も全受信者分まとめて消す
+          // （「曲を開く」を押しても開けない通知を残さない）
+          db.prepare('DELETE FROM notifications WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM room_access WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM likes WHERE song_id=?').run(song.id);
           db.prepare('DELETE FROM sections WHERE song_id=?').run(song.id);
@@ -1831,6 +2044,7 @@ const server = http.createServer(async (req, res) => {
           const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
           const participant = song.creator_token === token || secs.some(x => x.assignee_token && x.assignee_token === token);
           if (!participant) return send(res, 403, { error: '自分の関わった曲だけダウンロードできます' });
+          db.prepare('UPDATE songs SET download_count=download_count+1 WHERE id=?').run(song.id);
         }
         return send(res, 200, songView(getSong(song.id), token));
       }
@@ -1876,9 +2090,13 @@ const server = http.createServer(async (req, res) => {
 });
 // 空の部屋の自動クローズは、起動時と1時間ごとの定期処理でも行う。
 // 一覧・通知・曲詳細の取得時にも判定するため、定期処理の間隔を待たずに反映される。
+// 既存DBに残っている、曲が消えた／開けない通知も起動時に掃除する。
+// 通知一覧・未読数の取得時にも掃除するため、表示やバッジに残ることはない。
+pruneUnopenableNotifications();
 closeExpiredEmptyRooms();
 const emptyRoomTimer = setInterval(() => {
-  try { closeExpiredEmptyRooms(); } catch (e) { console.error(e); }
+  try { pruneUnopenableNotifications(); closeExpiredEmptyRooms(); }
+  catch (e) { console.error(e); }
 }, 60 * 60e3);
 if (emptyRoomTimer.unref) emptyRoomTimer.unref();
 server.listen(PORT, HOST, () => console.log(`つぎはぎソング listening on http://${HOST}:${PORT}`));
