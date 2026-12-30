@@ -175,6 +175,9 @@ if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'display_
 // 管理者なりすまし対策：新規登録だけではメールアドレスの所有が確認できないため、
 // 管理者権限はメール確認済み（再設定リンク経由で本人確認できた）アカウントだけに与える。
 // 既存アカウントは移行時に確認済みとして扱う（運用中の管理者を締め出さないため）。
+if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'download_count')) {
+  db.exec('ALTER TABLE songs ADD COLUMN download_count INTEGER NOT NULL DEFAULT 0');
+}
 if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'email_verified')) {
   db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
   db.exec('UPDATE users SET email_verified=1');
@@ -1343,6 +1346,13 @@ const server = http.createServer(async (req, res) => {
       // 自動更新用の軽い変更チェック。曲一覧・募集中・通知・非表示・
       // 開いている曲詳細について、表示に関係する値のハッシュだけを返す。
       // 変化があった画面だけが通常の一覧APIを取り直す。
+      if (url.pathname === '/api/stats' && req.method === 'GET') {
+        // フッター表示用の累計（曲数・参加者数・ダウンロード数）
+        const songsCount = db.prepare('SELECT COUNT(*) c FROM songs WHERE revealed=1').get().c;
+        const usersCount = db.prepare('SELECT COUNT(*) c FROM users').get().c;
+        const downloads = db.prepare('SELECT COALESCE(SUM(download_count),0) c FROM songs').get().c;
+        return send(res, 200, { songs: songsCount, users: usersCount, downloads });
+      }
       if (url.pathname === '/api/updates' && req.method === 'GET') {
         closeExpiredEmptyRooms();
         const songId = esc(url.searchParams.get('songId') || '', 100) || null;
@@ -2034,6 +2044,7 @@ const server = http.createServer(async (req, res) => {
           const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
           const participant = song.creator_token === token || secs.some(x => x.assignee_token && x.assignee_token === token);
           if (!participant) return send(res, 403, { error: '自分の関わった曲だけダウンロードできます' });
+          db.prepare('UPDATE songs SET download_count=download_count+1 WHERE id=?').run(song.id);
         }
         return send(res, 200, songView(getSong(song.id), token));
       }
