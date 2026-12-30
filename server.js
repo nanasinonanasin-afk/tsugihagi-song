@@ -2081,6 +2081,8 @@ const server = http.createServer(async (req, res) => {
     const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
     // OGP画像とfaviconはシェア時にクローラが取りに来るので、少し長めにキャッシュさせる
     if (['.png', '.ico', '.jpg', '.webp', '.svg'].includes(ext)) headers['Cache-Control'] = 'public, max-age=86400';
+    // HTML/JSは更新がすぐ届くようキャッシュさせない（古い画面のままになる事故防止）
+    if (['.html', '.js', '.webmanifest'].includes(ext)) headers['Cache-Control'] = 'no-cache';
     res.writeHead(200, headers);
     fs.createReadStream(fp).pipe(res);
   } catch (e) {
