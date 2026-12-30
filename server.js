@@ -305,7 +305,16 @@ const LEGACY_PROGRESSION_PRESETS = {
 };
 const DEFAULT_SECTION_PRESETS = ['小室進行', '切ない進行', '王道進行'];
 // マニュアルで選べるコード（作成画面の選択肢・ガイドコード音源とそろえる）
-const ALLOWED_CHORDS = new Set(['C','D','E','F','G','A','B','Am','Bm','Cm','Dm','Em','Fm','Gm','C#m','F#m','G#m','Bb','Eb','Ab']);
+const NOTE_NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const KEY_SHIFTS = [0, 2, 4, 5, 7, 9, 11];
+const ALLOWED_CHORDS = new Set([...NOTE_NAMES, ...NOTE_NAMES.map(n => n + 'm'), 'G#m']);
+function transposeChord(chord, shift) {
+  const m = /^([A-G][#b]?)(m?)$/.exec(chord || '');
+  if (!m) return chord;
+  const root = NOTE_NAMES.indexOf(m[1]);
+  if (root < 0) return chord;
+  return NOTE_NAMES[(root + shift % 12 + 12) % 12] + m[2];
+}
 function chordsMatchPreset(list, preset) {
   return list.length > 0 && list.every((chord, i) => chord === preset[i % preset.length]);
 }
@@ -315,6 +324,14 @@ function chordsMatchPreset(list, preset) {
 function chordsMatchPresetFull(list, preset) {
   return list.length > 0 && list.length % preset.length === 0 && chordsMatchPreset(list, preset);
 }
+// キー選択で移調したプリセットも同じ進行名として扱う
+function chordsMatchPresetAnyKey(list, preset) {
+  return list.length > 0 && KEY_SHIFTS.some(shift =>
+    list.every((chord, i) => chord === transposeChord(preset[i % preset.length], shift)));
+}
+function chordsMatchPresetFullAnyKey(list, preset) {
+  return list.length > 0 && list.length % preset.length === 0 && chordsMatchPresetAnyKey(list, preset);
+}
 function inferSectionProgressionName(sec, song) {
   let list = [];
   try { list = JSON.parse(sec.chords); } catch { list = []; }
@@ -322,19 +339,19 @@ function inferSectionProgressionName(sec, song) {
   // ときだけ使う（プリセットボタンで4小節のカノン進行を選んだ曲は
   // 名前が保存されているので、そのままカノン進行と表示される）。
   if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name]
-    && chordsMatchPreset(list, PROGRESSION_PRESETS[sec.progression_name]))
+    && chordsMatchPresetAnyKey(list, PROGRESSION_PRESETS[sec.progression_name]))
     return sec.progression_name;
   // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
   if (song && song.progression_name) {
     if (PROGRESSION_PRESETS[song.progression_name]
-      && chordsMatchPreset(list, PROGRESSION_PRESETS[song.progression_name]))
+      && chordsMatchPresetAnyKey(list, PROGRESSION_PRESETS[song.progression_name]))
       return song.progression_name;
     if (song.progression_name === '切ない'
       && chordsMatchPreset(list, LEGACY_PROGRESSION_PRESETS['切ない']))
       return '切ない進行';
   }
   for (const [name, preset] of Object.entries(PROGRESSION_PRESETS))
-    if (chordsMatchPresetFull(list, preset)) return name;
+    if (chordsMatchPresetFullAnyKey(list, preset)) return name;
   for (const [name, preset] of Object.entries(LEGACY_PROGRESSION_PRESETS))
     if (chordsMatchPresetFull(list, preset)) return name === '切ない' ? '切ない進行' : name;
   return 'カスタム進行';
@@ -1485,9 +1502,9 @@ const server = http.createServer(async (req, res) => {
             // 名前が無い手組みの列は、プリセット1周ぶんが丸ごと
             // そろっているときだけその名前になり、それ以外は
             // カスタム進行（名前なし）で保存する。
-            if (!(presetName && chordsMatchPreset(chords, PROGRESSION_PRESETS[presetName]))) {
+            if (!(presetName && chordsMatchPresetAnyKey(chords, PROGRESSION_PRESETS[presetName]))) {
               const matched = Object.entries(PROGRESSION_PRESETS)
-                .find(([, preset]) => chordsMatchPresetFull(chords, preset));
+                .find(([, preset]) => chordsMatchPresetFullAnyKey(chords, preset));
               presetName = matched ? matched[0] : null;
             }
           } else {
