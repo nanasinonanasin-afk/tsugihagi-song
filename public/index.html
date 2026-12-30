@@ -1941,10 +1941,6 @@ function renderHome(opts = {}) {
   // 「つぎはぎソング」（タイトル）／「ホーム」を押したときの飛び先：
   // 作っている曲があれば「今作ってる曲」が見える位置へ、
   // なければ新しい曲を作るフォーム（未ログイン時は登録・ログイン案内）が見える位置へ。
-  if (opts.keepSearchFocus || searchWasFocused) {
-    const input = document.getElementById('gallery-search');
-    if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length); }
-  }
   if (opts.focusSongId) {
     const card = document.querySelector(`[data-song-card="${CSS.escape(opts.focusSongId)}"]`);
     scrollToOptimal(card || (me && current.length ? '#current-songs' : '#new-song-form'));
@@ -2191,13 +2187,12 @@ window.claimFromRecruiting = async (sid, secid) => {
 // フィルタは すべて／ソロ／つぎはぎ（公開曲だけ）と、⭐自分の曲（答え合わせ済みの
 // 自分の過去曲。未公開分も含むが、サーバーが参加者にしか返さないので他人には見えない）。
 let galleryFilter = 'all', gallerySort = 'likes', galleryRandomIds = null, galleryQuery = '';
-function viewGallery(filter, sort, reshuffle, opts = {}) {
-  const searchWasFocused = document.activeElement && document.activeElement.id === 'gallery-search';
-  stopPlay(); currentView = 'gallery'; songListReturn = 'gallery'; setActiveNav('gallery');
-  if (filter) { if (filter !== galleryFilter) galleryRandomIds = null; galleryFilter = filter; }
-  if (sort) { if (sort !== gallerySort) galleryRandomIds = null; gallerySort = sort; }
-  if (reshuffle) galleryRandomIds = null;
-  if (galleryFilter === 'mine' && !me) galleryFilter = 'all';
+let gallerySearchComposing = false;
+// ギャラリーの見出しと結果一覧（注記＋カード）のHTML。
+// 検索入力のたびに画面全体を描き替えると入力欄そのものが
+// 置き換わって、日本語入力の変換が一文字ごとにキャンセルされ、
+// キーボードも閉じてしまう。検索中は結果一覧だけを差し替える。
+function galleryResults() {
   const mineOnly = galleryFilter === 'mine';
   const q = galleryQuery.trim().toLowerCase();
   const matchesQuery = s => !q || [s.title, s.creatorName, ...(s.sections || []).map(x => x.assigneeName || '')]
@@ -2252,15 +2247,7 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
     const publishedTotal = songs.filter(s => s.published).length;
     note = `<p class="small">公開曲は全部で${publishedTotal}曲です。ナビの「ギャラリー ${publishedTotal}曲」は通知ではなく公開曲の数なので、見ても消えません。</p>` + note;
   }
-  const filterButtons = [['all','すべて'],['solo','ソロ'],['tsugihagi','つぎはぎ']];
-  if (me) filterButtons.push(['mine', `⭐ 自分の曲（${myPastSongs().length}曲）`]);
-  app.innerHTML = `<h2 id="gallery-heading">${heading}</h2>
-  <div class="row">${[['likes','❤️ いいねランキング'],['new','🆕 新着順'],['random','🎲 ランダム10曲']].map(([v,l]) =>
-    `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}',false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
-  <div class="row">${filterButtons.map(([v,l]) =>
-    `<button class="${galleryFilter===v?'on':''}" onclick="viewGallery('${v}',null,false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
-  <div class="row"><input id="gallery-search" type="search" placeholder="🔍 曲名・作成者・協力者で検索" value="${escHtml(galleryQuery)}" aria-label="ギャラリー検索" oninput="galleryQuery=this.value; viewGallery(null,null,false,{ preserveScroll: true, keepSearchFocus: true })"></div>
-  ${note}
+  const html = `${note}
   ${list.length ? list.map((s, i) => {
     // 順位はいいねランキング表示のときだけ、タイトル横に1つだけ出す。
     // すべて／自分の曲では全体順位、ソロ／つぎはぎの絞り込みではそのモードの順位。
@@ -2275,6 +2262,38 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
     : `<p class="small">${mineOnly
       ? '自分の過去曲はまだありません。答え合わせが終わった曲がここに並びます。今作ってる曲はホームにあります。'
       : (q ? `「${escHtml(galleryQuery.trim())}」に合う曲は見つかりませんでした。` : '公開中の曲はまだありません。')}</p>`}`;
+  return { heading, html };
+}
+// 検索入力中は結果一覧だけを差し替える（入力欄には触らない）。
+// 絞り込みで再生中の曲が一覧から消えて止められなくならないよう、
+// 検索語が変わったら再生も止める。
+function updateGalleryResults() {
+  stopPlay();
+  const el = document.getElementById('gallery-results');
+  if (el) el.innerHTML = galleryResults().html;
+}
+function viewGallery(filter, sort, reshuffle, opts = {}) {
+  const searchWasFocused = document.activeElement && document.activeElement.id === 'gallery-search';
+  stopPlay(); currentView = 'gallery'; songListReturn = 'gallery'; setActiveNav('gallery');
+  if (filter) { if (filter !== galleryFilter) galleryRandomIds = null; galleryFilter = filter; }
+  if (sort) { if (sort !== gallerySort) galleryRandomIds = null; gallerySort = sort; }
+  if (reshuffle) galleryRandomIds = null;
+  if (galleryFilter === 'mine' && !me) galleryFilter = 'all';
+  const { heading, html } = galleryResults();
+  const filterButtons = [['all','すべて'],['solo','ソロ'],['tsugihagi','つぎはぎ']];
+  if (me) filterButtons.push(['mine', `⭐ 自分の曲（${myPastSongs().length}曲）`]);
+  app.innerHTML = `<h2 id="gallery-heading">${heading}</h2>
+  <div class="row">${[['likes','❤️ いいねランキング'],['new','🆕 新着順'],['random','🎲 ランダム10曲']].map(([v,l]) =>
+    `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}',false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
+  <div class="row">${filterButtons.map(([v,l]) =>
+    `<button class="${galleryFilter===v?'on':''}" onclick="viewGallery('${v}',null,false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
+  <div class="row"><input id="gallery-search" type="search" placeholder="🔍 曲名・作成者・協力者で検索" value="${escHtml(galleryQuery)}" aria-label="ギャラリー検索" oncompositionstart="gallerySearchComposing=true" oncompositionend="gallerySearchComposing=false; galleryQuery=this.value; updateGalleryResults()" oninput="galleryQuery=this.value; if (!gallerySearchComposing && !event.isComposing) updateGalleryResults()"></div>
+  <div id="gallery-results">${html}</div>`;
+  // 検索欄にフォーカスしたまま画面全体を描き替えたときは入力へ戻す
+  if (searchWasFocused) {
+    const input = document.getElementById('gallery-search');
+    if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length); }
+  }
   if (opts.focusSongId) {
     const card = document.querySelector(`[data-song-card="${CSS.escape(opts.focusSongId)}"]`);
     scrollToOptimal(card || '#gallery-heading');
