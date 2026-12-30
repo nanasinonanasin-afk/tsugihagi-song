@@ -20,6 +20,10 @@
 <meta name="twitter:description" content="Aメロ・Bメロ・サビをみんなで分担して作る作曲リレー。コード進行だけ共有して、お互いの展開は答え合わせまで秘密。">
 <meta name="twitter:image" content="https://tsugihagi-song.com/ogp.png">
 <meta name="theme-color" content="#ff9e7d">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="つぎはぎ">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:#3a2e2a;
 background:
@@ -1296,6 +1300,26 @@ function xShareButtonHtml(s) {
       + `<span class="small share-copy-status" role="status" aria-live="polite"></span>`
     : '';
 }
+function inviteButtonHtml(s) {
+  return (!s.revealed && s.mode === 'tsugihagi')
+    ? `<button type="button" onclick="copyInviteLink(this,'${s.id}')">🔗 招待リンクをコピー</button><span class="small share-copy-status" role="status" aria-live="polite"></span>`
+    : '';
+}
+async function copyInviteLink(btn, songId) {
+  const s = songs.find(x => x.id === songId)
+    || (typeof currentSong !== 'undefined' && currentSong && currentSong.id === songId ? currentSong : null);
+  const status = btn && btn.nextElementSibling;
+  const url = `${APP_PUBLIC_URL}?room=${encodeURIComponent(songId)}`;
+  const text = s
+    ? `🎵「${s.title}」の作曲部屋に招待します！\nセクションを分担して一緒に曲を作ろう。\n${url}${s.hasRoomPassword ? '\n（入室パスワードは別途お伝えします）' : ''}`
+    : url;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (status) status.textContent = '招待リンクをコピーしました';
+  } catch(e) {
+    prompt('招待リンクをコピーしてください', text);
+  }
+}
 async function copyShareText(btn, songId) {
   const s = songs.find(x => x.id === songId)
     || (typeof currentSong !== 'undefined' && currentSong && currentSong.id === songId ? currentSong : null);
@@ -1389,6 +1413,7 @@ function songCard(s, inGallery, rank, rankLabel) {
       ${inGallery && s.isCreator && s.revealed && !(s.officialDemo && s.published)
         ? `<button onclick="publishSongFromGallery('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
       ${inGallery ? xShareButtonHtml(s) + xShareUnavailableHtml(s, 'gallery') : ''}
+      ${inGallery ? '' : inviteButtonHtml(s)}
       ${inGallery ? '' : leaveRoomButtonHtml(s, 'home')}
       ${hideUserButtonHtml(s.creatorUserId, s.creatorName, isCreatorHidden(s), inGallery ? 'gallery' : 'home')}
     </div>
@@ -3035,6 +3060,7 @@ window.openSong = async (id, opts = {}) => {
       <button onclick="downloadSong('${s.id}','midi')">⬇ MIDIダウンロード</button>
       <span class="small">${s.mode === 'solo' ? 'ダウンロードは作成者だけができます' : 'ダウンロードは作成者と担当参加者だけができます'}</span>` : ''}
     ${s.isCreator && !(s.officialDemo && s.published) ? `<button onclick="publishSong('${s.id}',${!s.published})">${s.published ? 'ギャラリーから下げる' : 'ギャラリーに公開する'}</button>` : ''}
+    ${inviteButtonHtml(s)}
     ${xShareButtonHtml(s)}${xShareUnavailableHtml(s, 'detail')}
     ${s.isCreator && !s.officialDemo ? `<button onclick="deleteSong('${s.id}')">曲を削除</button>` : ''}
     ${s.officialDemo ? '<span class="small">🎧 公式デモ指定中です。削除・ギャラリーから下げる・構成変更・テンポ変更はできません（解除は管理者のみ）。</span>' : ''}
@@ -4303,6 +4329,7 @@ window.downloadSong = async (id, format) => {
   const params = new URLSearchParams(location.search);
   const resetToken = params.get('reset_token');
   const sharedSongId = params.get('song');
+  const inviteRoomId = params.get('room');
   if (resetToken) viewResetPassword(resetToken, { preserveScroll: true });
   else if (sharedSongId && /^[\w-]+$/.test(sharedSongId)) {
     // Xの宣伝リンク（?song=曲ID）から来たら、その曲の詳細を開く。
@@ -4320,9 +4347,19 @@ window.downloadSong = async (id, format) => {
       } catch(e) { viewHome({ preserveScroll: true }); }
     }
   }
+  else if (inviteRoomId && /^[\w-]+$/.test(inviteRoomId)) {
+    // 招待リンク（?room=曲ID）から来たら、その部屋の詳細を開く
+    songListReturn = 'recruiting';
+    try {
+      const fetched = await api(`/api/songs/${inviteRoomId}`);
+      if (fetched) { upsertSong(fetched); openSong(inviteRoomId, { scrollToHeading: true }); }
+      else viewHome({ preserveScroll: true });
+    } catch(e) { viewHome({ preserveScroll: true }); }
+  }
   else if (!localStorage.getItem('tsugi-tutorial-seen')) viewTutorial({ preserveScroll: true });
   else viewHome({ preserveScroll: true });
   startAutoRefresh();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();
 </script>
 </body></html>
