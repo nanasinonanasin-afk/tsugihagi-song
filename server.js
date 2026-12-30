@@ -333,6 +333,16 @@ function chordsMatchPresetAnyKey(list, preset) {
 function chordsMatchPresetFullAnyKey(list, preset) {
   return list.length > 0 && list.length % preset.length === 0 && chordsMatchPresetAnyKey(list, preset);
 }
+// プリセットと一致するキーの移調量（見つからなければ -1）
+function presetKeyShift(list, preset) {
+  return KEY_SHIFTS.find(shift =>
+    list.every((chord, i) => chord === transposeChord(preset[i % preset.length], shift))) ?? -1;
+}
+// 進行名にキーを付ける（キーCのときは付けない）
+function progressionNameWithKey(name, list, preset) {
+  const shift = presetKeyShift(list, preset);
+  return shift > 0 ? `${name}・キー${NOTE_NAMES[shift]}` : name;
+}
 function inferSectionProgressionName(sec, song) {
   let list = [];
   try { list = JSON.parse(sec.chords); } catch { list = []; }
@@ -341,18 +351,19 @@ function inferSectionProgressionName(sec, song) {
   // 名前が保存されているので、そのままカノン進行と表示される）。
   if (sec.progression_name && PROGRESSION_PRESETS[sec.progression_name]
     && chordsMatchPresetAnyKey(list, PROGRESSION_PRESETS[sec.progression_name]))
-    return sec.progression_name;
+    return progressionNameWithKey(sec.progression_name, list, PROGRESSION_PRESETS[sec.progression_name]);
   // 旧仕様の曲は全セクション共通の進行名が曲に保存されている
   if (song && song.progression_name) {
     if (PROGRESSION_PRESETS[song.progression_name]
       && chordsMatchPresetAnyKey(list, PROGRESSION_PRESETS[song.progression_name]))
-      return song.progression_name;
+      return progressionNameWithKey(song.progression_name, list, PROGRESSION_PRESETS[song.progression_name]);
     if (song.progression_name === '切ない'
       && chordsMatchPreset(list, LEGACY_PROGRESSION_PRESETS['切ない']))
       return '切ない進行';
   }
   for (const [name, preset] of Object.entries(PROGRESSION_PRESETS))
-    if (chordsMatchPresetFullAnyKey(list, preset)) return name;
+    if (chordsMatchPresetFullAnyKey(list, preset))
+      return progressionNameWithKey(name, list, preset);
   for (const [name, preset] of Object.entries(LEGACY_PROGRESSION_PRESETS))
     if (chordsMatchPresetFull(list, preset)) return name === '切ない' ? '切ない進行' : name;
   return 'カスタム進行';
