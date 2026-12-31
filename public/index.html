@@ -1025,8 +1025,16 @@ function removeSongLocal(id) {
 }
 // フッターの累計（完成した曲・参加者・ダウンロード）。曲一覧を取り直すたびに
 // 合わせて更新する（完成・公開・ダウンロード直後に古い数字が残らないように）。
+let siteStatsTimer = null;
 function refreshSiteStats() {
-  refreshSiteStats();
+  // いいね等の連続操作で連打しないよう少し待ってから1回だけ取る
+  clearTimeout(siteStatsTimer);
+  siteStatsTimer = setTimeout(() => {
+    api('/api/stats').then(st => {
+      const el = document.getElementById('site-stats');
+      if (el && st) el.textContent = `🎵 完成した曲 ${st.songs}曲 ／ 参加者 ${st.users}人 ／ ダウンロード ${st.downloads}回`;
+    }).catch(() => {});
+  }, 800);
 }
 async function loadSongs(force = false) {
   if (songsPromise) {
@@ -4434,10 +4442,7 @@ window.downloadSong = async (id, format) => {
   renderAuthArea();
   if (me) await loadHiddenUsers();
   refreshNotifications();
-  api('/api/stats').then(st => {
-    const el = document.getElementById('site-stats');
-    if (el && st) el.textContent = `🎵 完成した曲 ${st.songs}曲 ／ 参加者 ${st.users}人 ／ ダウンロード ${st.downloads}回`;
-  }).catch(() => {});
+  refreshSiteStats();
   const params = new URLSearchParams(location.search);
   const resetToken = params.get('reset_token');
   const sharedSongId = params.get('song');
