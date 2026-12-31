@@ -1348,9 +1348,8 @@ const server = http.createServer(async (req, res) => {
       // 変化があった画面だけが通常の一覧APIを取り直す。
       if (url.pathname === '/api/stats' && req.method === 'GET') {
         // フッター表示用の累計（曲数・参加者数・ダウンロード数）
-        // 公開済みの曲は完成扱いに含める（旧仕様で公開された曲があっても
-        // ギャラリーの曲数より完成数が少なく見えないように）
-        const songsCount = db.prepare('SELECT COUNT(*) c FROM songs WHERE revealed=1 OR published=1').get().c;
+        // フッターの曲数はギャラリー公開済みだけを数える（ギャラリーの曲数と一致させる）
+        const songsCount = db.prepare('SELECT COUNT(*) c FROM songs WHERE published=1').get().c;
         const usersCount = db.prepare('SELECT COUNT(*) c FROM users').get().c;
         const downloads = db.prepare('SELECT COALESCE(SUM(download_count),0) c FROM songs').get().c;
         return send(res, 200, { songs: songsCount, users: usersCount, downloads });
