@@ -2283,8 +2283,12 @@ let gallerySearchComposing = false;
 function galleryResults() {
   const mineOnly = galleryFilter === 'mine';
   const q = galleryQuery.trim().toLowerCase();
-  const matchesQuery = s => !q || [s.title, s.creatorName, ...(s.sections || []).map(x => x.assigneeName || '')]
-    .join(' ').toLowerCase().includes(q);
+  // 曲名は部分一致、作成者・協力者の名前は完全一致
+  // （test で testsong さんの曲まで混ざらないように）
+  const matchesQuery = s => !q
+    || String(s.title || '').toLowerCase().includes(q)
+    || [s.creatorName, ...(s.sections || []).map(x => x.assigneeName || '')]
+      .some(name => String(name || '').trim().toLowerCase() === q);
   const base = (mineOnly
     ? myPastSongs()
     // ギャラリーとランキングは、非表示設定によらず全員共通で表示する
@@ -2375,7 +2379,7 @@ function viewGallery(filter, sort, reshuffle, opts = {}) {
     `<button class="${gallerySort===v?'on':''}" onclick="viewGallery(null,'${v}',false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
   <div class="row">${filterButtons.map(([v,l]) =>
     `<button class="${galleryFilter===v?'on':''}" onclick="viewGallery('${v}',null,false,{ preserveScroll: true })">${l}</button>`).join('')}</div>
-  <div class="row"><input id="gallery-search" type="search" placeholder="🔍 曲名・作成者・協力者で検索" value="${escHtml(galleryQuery)}" aria-label="ギャラリー検索" oncompositionstart="gallerySearchComposing=true" oncompositionend="gallerySearchComposing=false; const el=this; setTimeout(()=>{ galleryQuery=el.value; updateGalleryResults(); },0)" oninput="galleryQuery=this.value; updateGalleryResults()"></div>
+  <div class="row"><input id="gallery-search" type="search" placeholder="🔍 曲名・作成者・協力者で検索" enterkeyhint="search" value="${escHtml(galleryQuery)}" aria-label="ギャラリー検索" oncompositionstart="gallerySearchComposing=true" oncompositionend="gallerySearchComposing=false; const el=this; setTimeout(()=>{ galleryQuery=el.value; updateGalleryResults(); },0)" oninput="galleryQuery=this.value; updateGalleryResults()" onkeydown="if(event.key==='Enter'){event.preventDefault(); galleryQuery=this.value; updateGalleryResults(); this.blur();}"></div>
   <div id="gallery-results">${html}</div>`;
   // 検索欄にフォーカスしたまま画面全体を描き替えたときは入力へ戻す
   if (searchWasFocused) {
