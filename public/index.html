@@ -1022,6 +1022,11 @@ function removeSongLocal(id) {
   songsLoadedAt = Date.now();
   updateNavCounts();
 }
+// フッターの累計（完成した曲・参加者・ダウンロード）。曲一覧を取り直すたびに
+// 合わせて更新する（完成・公開・ダウンロード直後に古い数字が残らないように）。
+function refreshSiteStats() {
+  refreshSiteStats();
+}
 async function loadSongs(force = false) {
   if (songsPromise) {
     if (!force) return songsPromise;
@@ -1044,6 +1049,7 @@ async function loadSongs(force = false) {
       songs = fetched;
       songsLoadedAt = Date.now();
       updateNavCounts();
+      refreshSiteStats();
       return songs;
     } finally {
       if (songsPromise === promise) songsPromise = null;
