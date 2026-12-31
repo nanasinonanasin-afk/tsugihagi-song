@@ -907,7 +907,7 @@ function renderAuthArea() {
   const area = document.getElementById('auth-area');
   if (!area) return;
   if (me) {
-    area.innerHTML = `<label>表示名 <input id="myname" size="10" maxlength="30" value="" aria-describedby="myname-error"></label>
+    area.innerHTML = `<label>表示名 <input enterkeyhint="done" id="myname" size="10" maxlength="30" value="" aria-describedby="myname-error"></label>
       <span class="small" id="myname-count" title="表示名は30文字までです"></span>
       <span class="small field-error" id="myname-error" role="alert" style="display:none"></span>
       <button onclick="viewHiddenUsers()">🙈 非表示中<span id="hidden-count"></span></button>
@@ -1772,6 +1772,20 @@ function resetNewSongForm() {
 document.addEventListener('input', e => {
   if (['new-title','new-bpm','new-room-note'].includes(e.target.id)) saveNewSongDraft();
 });
+// AndroidキーボードのNEXTで次の入力欄へ飛ばされないよう、
+// どの入力欄でもEnter（GO）で確定してキーボードを閉じる。
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if (t && t.tagName === 'INPUT' && !t.getAttribute('enterkeyhint'))
+    t.setAttribute('enterkeyhint', t.type === 'search' ? 'search' : 'done');
+});
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.key !== 'Enter' || e.isComposing || !t || t.tagName !== 'INPUT') return;
+  if (['checkbox','radio','button','submit','file'].includes(t.type)) return;
+  e.preventDefault();
+  t.blur();
+});
 document.addEventListener('change', e => {
   if (e.target.id === 'new-recruiting' || e.target.classList?.contains('new-room-tag')) saveNewSongDraft();
 });
@@ -1975,18 +1989,18 @@ function renderHome(opts = {}) {
     <span class="small">運営用：公式デモ<br>準備中</span>
     <div class="row"><button onclick="viewDemo()">デモ一覧へ</button></div></div>`}
   ${me ? `<div class="card" id="new-song-form"><strong>新しい曲を作る</strong>
-    <div class="row"><input id="new-title" placeholder="曲名" maxlength="60" value="${escHtml(newSongFields.title)}" aria-describedby="new-title-error" oninput="clearTitleError()">
+    <div class="row"><input enterkeyhint="done" id="new-title" placeholder="曲名" maxlength="60" value="${escHtml(newSongFields.title)}" aria-describedby="new-title-error" oninput="clearTitleError()">
     <span class="choice-group choice-group-mode" role="group" aria-label="モード">
     <button type="button" class="choice-btn${newSongMode === 'tsugihagi' ? ' on' : ''}" data-new-mode="tsugihagi" aria-pressed="${newSongMode === 'tsugihagi'}" onclick="selectNewMode('tsugihagi')"><span class="choice-main">つぎはぎモード</span><span class="choice-sub">1人1セクション</span></button>
     <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
-    <label class="small">BPM <input id="new-bpm" type="number" value="${escHtml(newSongFields.bpm)}" min="60" max="200" style="width:70px"></label></div>
+    <label class="small">BPM <input enterkeyhint="done" id="new-bpm" type="number" value="${escHtml(newSongFields.bpm)}" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
     <div class="row"><span class="small">構成（セクション${newSongMode === 'tsugihagi' ? '2' : '1'}〜6、各2／4／6／8小節）</span>
     <span class="small">構成：${newSongSections.map(sec=>`${escHtml(sec.name||'セクション')}${sec.bars}小節`).join(' → ')}</span></div>
     ${newSongMode === 'tsugihagi' ? '<p class="small">つぎはぎモードは、みんなで分担して作るため2セクション以上必要です（ソロモードは1セクションでも作れます）。</p>' : ''}
     <p class="small field-error" id="new-section-count-error" role="alert" style="${newSongMode === 'tsugihagi' && newSongSections.length < 2 ? '' : 'display:none'}">${newSongMode === 'tsugihagi' && newSongSections.length < 2 ? 'つぎはぎモードは2セクション以上必要です。セクションを追加してください。' : ''}</p>
     ${newSongSections.map((sec, idx) => `<div class="card" id="new-section-${idx}">
-    <div class="new-section-head"><input class="new-section-name" id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)">
+    <div class="new-section-head"><input enterkeyhint="done" class="new-section-name" id="new-section-name-${idx}" value="${escHtml(sec.name)}" maxlength="20" aria-label="セクション名" oninput="updateNewSectionName(${idx},this.value)">
     <span class="choice-group choice-group-bars" role="group" aria-label="小節数">${BAR_OPTIONS.map(b=>`<button type="button" class="choice-btn${sec.bars===b?' on':''}" aria-pressed="${sec.bars===b}" onclick="selectNewBars(${idx},${b})"><span class="choice-main">${b}小節</span></button>`).join('')}</span>
     ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
     <div class="row"><span class="small"><strong id="new-section-progression-name-${idx}">${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
@@ -2006,8 +2020,8 @@ function renderHome(opts = {}) {
     <div id="new-room"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}>
       <div class="row"><span class="small">部屋の雰囲気（つぎはぎモード用・最大3つまで）</span></div>
       <div class="row">${roomTagCheckboxes('new', newSongFields.tags)}</div>
-      <div class="row"><input id="new-room-note" value="${escHtml(newSongFields.note)}" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
-      <div class="row"><input id="new-room-password" type="password" autocomplete="new-password" maxlength="64" placeholder="部屋のパスワード（任意・4文字以上）" aria-describedby="new-room-password-error" oninput="clearRoomPasswordError('new')" style="flex:1;min-width:220px"></div>
+      <div class="row"><input enterkeyhint="done" id="new-room-note" value="${escHtml(newSongFields.note)}" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
+      <div class="row"><input enterkeyhint="done" id="new-room-password" type="password" autocomplete="new-password" maxlength="64" placeholder="部屋のパスワード（任意・4文字以上）" aria-describedby="new-room-password-error" oninput="clearRoomPasswordError('new')" style="flex:1;min-width:220px"></div>
       <p class="small">パスワードを設定すると鍵付きの非公開部屋になり、知っている人だけ入って担当できます。募集中一覧には鍵付きで表示されます（あとから変更・解除できます）。</p>
       <p class="small field-error" id="new-room-password-error" role="alert" style="display:none"></p>
     </div>
@@ -2772,10 +2786,10 @@ function viewAuth(mode, opts = {}) {
   app.innerHTML = `<div class="card" id="auth-card"><h2>${isReg ? '新規登録' : 'ログイン'}</h2>
   <p class="small">曲を作ったり担当したりするにはログインが必要です。デモの試聴とギャラリーの閲覧はログインなしでできます。</p>
   ${isReg ? '<p class="small">この端末で今まで作った曲・担当は、アカウントに引き継がれます。</p>' : ''}
-  <div class="row"><label class="small">メールアドレス <input id="auth-email" type="email" autocomplete="email" size="28"></label></div>
-  <div class="row"><label class="small">パスワード <input id="auth-password" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" size="28"></label>
+  <div class="row"><label class="small">メールアドレス <input enterkeyhint="done" id="auth-email" type="email" autocomplete="email" size="28"></label></div>
+  <div class="row"><label class="small">パスワード <input enterkeyhint="done" id="auth-password" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" size="28"></label>
   ${isReg ? '<span class="small">8文字以上</span>' : ''}</div>
-  ${isReg ? `<div class="row"><label class="small">表示名 <input id="auth-name" maxlength="30" size="16" value="" aria-describedby="auth-error"></label>
+  ${isReg ? `<div class="row"><label class="small">表示名 <input enterkeyhint="done" id="auth-name" maxlength="30" size="16" value="" aria-describedby="auth-error"></label>
   <span class="small" id="auth-name-count">0/30文字</span>
   <span class="small">みんなに見える名前です（30文字まで。本名でなくてOK。他の人と同じ名前は使えません）</span></div>` : ''}
   <p class="small" id="auth-error" style="color:#c0392b"></p>
@@ -2839,7 +2853,7 @@ function viewForgot(opts = {}) {
   app.innerHTML = `<div class="card" id="forgot-card"><h2>パスワード再設定</h2>
   <p class="small">登録したメールアドレスを入力すると、再設定リンクをメールで送ります（有効期限24時間）。届かない場合は迷惑メールフォルダも確認してください。</p>
   <p class="small">メールが届かない・リンクが使えない場合は、登録したメールアドレスから運営（<a href="mailto:tsugihagi.song@gmail.com">tsugihagi.song@gmail.com</a>）へ連絡してください。再設定リンクをお渡しします。</p>
-  <div class="row"><label class="small">メールアドレス <input id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
+  <div class="row"><label class="small">メールアドレス <input enterkeyhint="done" id="forgot-email" type="email" autocomplete="email" size="28"></label></div>
   <p class="small" id="forgot-msg"></p>
   <div class="row"><button class="primary" onclick="submitForgot()">再設定リンクを送る</button>
   <button onclick="viewAuth('login')">ログインに戻る</button></div></div>`;
@@ -2862,8 +2876,8 @@ function viewResetPassword(token, opts = {}) {
   stopPlay(); currentView = 'auth'; setActiveNav(null);
   app.innerHTML = `<div class="card" id="reset-card"><h2>新しいパスワードの設定</h2>
   <p class="small">新しいパスワードを入力してください（8文字以上）。設定すると、他の端末のログインは切れます。</p>
-  <div class="row"><label class="small">新しいパスワード <input id="reset-password" type="password" autocomplete="new-password" size="28"></label></div>
-  <div class="row"><label class="small">もう一度 <input id="reset-password2" type="password" autocomplete="new-password" size="28"></label></div>
+  <div class="row"><label class="small">新しいパスワード <input enterkeyhint="done" id="reset-password" type="password" autocomplete="new-password" size="28"></label></div>
+  <div class="row"><label class="small">もう一度 <input enterkeyhint="done" id="reset-password2" type="password" autocomplete="new-password" size="28"></label></div>
   <p class="small" id="reset-msg"></p>
   <div class="row"><button class="primary" onclick="submitReset()">パスワードを設定する</button></div></div>`;
   window._resetToken = token;
@@ -2912,12 +2926,12 @@ async function viewAdmin(opts = {}) {
     <p class="small">${mailStatus && mailStatus.configured
       ? '再設定メール：SMTP設定あり（' + escHtml(mailStatus.host || '') + '）'
       : '再設定メール：SMTP未設定のためメール送信は使えません。下の欄から再設定リンクを発行して本人に渡してください（本人確認は登録メールアドレスからの連絡か等で行ってください）。'}</p>
-    <div class="row"><label class="small">対象の登録メールアドレス <input id="admin-reset-email" type="email" size="28"></label>
+    <div class="row"><label class="small">対象の登録メールアドレス <input enterkeyhint="done" id="admin-reset-email" type="email" size="28"></label>
     <button onclick="adminIssueResetLink()">再設定リンクを発行</button>
     ${mailStatus && mailStatus.configured ? '<button onclick="adminTestMail()">テストメールを自分に送る</button>' : ''}</div>
     <p class="small" id="admin-reset-msg"></p>
     <div class="row" id="admin-reset-link-row" style="display:none">
-      <input id="admin-reset-link" readonly size="48" onclick="this.select()">
+      <input enterkeyhint="done" id="admin-reset-link" readonly size="48" onclick="this.select()">
       <button onclick="adminCopyResetLink()">コピー</button>
     </div>
   </div>
@@ -3008,7 +3022,7 @@ function renderRoomPassword(info, opts = {}) {
     <div class="row"><button onclick="backToSongList()">← 戻る</button>
     <h2 style="margin:0">🔒 ${escHtml((info && info.title) || '鍵付き部屋')}</h2></div>
     <p class="small">${info && info.creatorName ? `作成：${escHtml(info.creatorName)} ／ ` : ''}この部屋はパスワードで入れる非公開部屋です。パスワードを知っている人だけ、曲詳細を見てセクションを担当できます。</p>
-    <div class="row"><input id="unlock-room-password" type="password" autocomplete="current-password" maxlength="64"
+    <div class="row"><input enterkeyhint="done" id="unlock-room-password" type="password" autocomplete="current-password" maxlength="64"
       placeholder="部屋のパスワード" aria-describedby="unlock-room-password-error"
       oninput="clearRoomPasswordError('unlock')" onkeydown="if(event.key==='Enter')unlockRoom('${sid}')"
       style="flex:1;min-width:220px">
@@ -3119,7 +3133,7 @@ window.openSong = async (id, opts = {}) => {
     <div class="row"><button onclick="setRecruiting('${s.id}',${!s.recruiting})">${s.recruiting ? '募集を非公開にする' : (s.recruitingAutoClosedAt ? '募集を再開する' : '募集中一覧に公開する')}</button></div>
     <div class="row"><strong>部屋のパスワード：${s.hasRoomPassword ? '設定中（鍵付き非公開部屋）' : '未設定'}</strong></div>
     <p class="small">設定すると、パスワードを知っている人だけ入って担当できます。あなたと既に担当している参加者はパスワードなしで入れます。変更すると、旧パスワードで入った人は入り直しになります。</p>
-    <div class="row"><input id="edit-room-password" type="password" autocomplete="new-password" maxlength="64"
+    <div class="row"><input enterkeyhint="done" id="edit-room-password" type="password" autocomplete="new-password" maxlength="64"
       placeholder="${s.hasRoomPassword ? '新しいパスワード（4文字以上）' : 'パスワード（4文字以上）'}"
       aria-describedby="edit-room-password-error" oninput="clearRoomPasswordError('edit')"
       style="flex:1;min-width:220px">
@@ -3128,7 +3142,7 @@ window.openSong = async (id, opts = {}) => {
     <p class="small field-error" id="edit-room-password-error" role="alert" style="display:none"></p>
     <div class="row"><span class="small">部屋の雰囲気（最大3つまで）</span></div>
     <div class="row">${roomTagCheckboxes('edit', s.roomTags)}</div>
-    <div class="row"><input id="edit-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" value="${escHtml(s.roomNote || '')}" style="flex:1;min-width:220px">
+    <div class="row"><input enterkeyhint="done" id="edit-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" value="${escHtml(s.roomNote || '')}" style="flex:1;min-width:220px">
     <button onclick="saveRoom('${s.id}')">部屋の雰囲気を保存</button></div>
     <div class="row"><strong>人が集まらなかったら</strong></div>
     ${s.sections.some(x => x.assigneeName && !x.mine)
@@ -3144,7 +3158,7 @@ window.openSong = async (id, opts = {}) => {
   ${canChangeBpm ? `<div class="card" id="tempo-settings">
     <strong>テンポを変更</strong>
     <p class="small" style="margin:6px 0">作っている途中は部屋主がテンポを変更できます。答え合わせが終わると変更できなくなります。</p>
-    <div class="row"><label class="small">BPM <input id="edit-bpm" type="number" value="${s.bpm}" min="60" max="200" step="1" style="width:80px" aria-describedby="bpm-error" oninput="clearBpmError()" onkeydown="if(event.key==='Enter')saveBpm('${s.id}')"></label>
+    <div class="row"><label class="small">BPM <input enterkeyhint="done" id="edit-bpm" type="number" value="${s.bpm}" min="60" max="200" step="1" style="width:80px" aria-describedby="bpm-error" oninput="clearBpmError()" onkeydown="if(event.key==='Enter')saveBpm('${s.id}')"></label>
     <button id="save-bpm-btn" onclick="saveBpm('${s.id}')">テンポを変更</button></div>
     <p class="small field-error" id="bpm-error" role="alert" style="display:none"></p>
   </div>` : ''}
