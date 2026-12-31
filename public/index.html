@@ -1699,10 +1699,72 @@ const makeNewSection = (name, bars, preset) => ({ key: ++newSectionKeySeq, name,
 let newSongSections = SECTION_NAMES.map((name,i)=>makeNewSection(name, 4, DEFAULT_SECTION_PRESETS[i]));
 // 部屋主が作成時に担当するセクションの key。null は「まだ決めない」（既定）。
 let newSongOwnerSectionKey = null;
+// 作成フォームの下書き。途中でブラウザを閉じても復元できるよう端末内に保存し、
+// 曲を作り終わったらリセットして次の作成に持ち越さない。
+// 部屋のパスワードは保存しない。
+const NEW_SONG_DRAFT_KEY = 'tsugihagi-new-song-draft-v1';
+let newSongFields = { title: '', bpm: '120', note: '', recruiting: true, tags: [] };
+function saveNewSongDraft() {
+  try {
+    const titleEl = document.getElementById('new-title');
+    if (titleEl) newSongFields = {
+      title: titleEl.value,
+      bpm: document.getElementById('new-bpm')?.value || '120',
+      note: document.getElementById('new-room-note')?.value || '',
+      recruiting: document.getElementById('new-recruiting')?.checked ?? true,
+      tags: [...document.querySelectorAll('.new-room-tag:checked')].map(x => x.value),
+    };
+    localStorage.setItem(NEW_SONG_DRAFT_KEY, JSON.stringify({
+      mode: newSongMode, fields: newSongFields,
+      ownerIndex: newSongSections.findIndex(sec => sec.key === newSongOwnerSectionKey),
+      sections: newSongSections.map(sec => ({ name: sec.name, bars: sec.bars, preset: sec.preset, keyShift: sec.keyShift || 0, chords: [...sec.chords] })),
+    }));
+  } catch (e) { /* 保存できない環境ではそのまま進める */ }
+}
+function resetNewSongForm() {
+  newSongMode = 'tsugihagi';
+  newSongSections = SECTION_NAMES.map((name,i)=>makeNewSection(name, 4, DEFAULT_SECTION_PRESETS[i]));
+  newSongOwnerSectionKey = null;
+  newSongFields = { title: '', bpm: '120', note: '', recruiting: true, tags: [] };
+  try { localStorage.removeItem(NEW_SONG_DRAFT_KEY); } catch (e) {}
+}
+(function restoreNewSongDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(NEW_SONG_DRAFT_KEY) || 'null');
+    if (!d || !Array.isArray(d.sections) || d.sections.length < 1 || d.sections.length > 6) return;
+    const sections = d.sections.map(sec => {
+      if (!BAR_OPTIONS.includes(sec.bars) || !Array.isArray(sec.chords) || sec.chords.length !== sec.bars) return null;
+      if (!sec.chords.every(c => /^[A-G][#b]?m?$/.test(c))) return null;
+      return { key: ++newSectionKeySeq, name: String(sec.name || '').slice(0, 20), bars: sec.bars,
+        preset: PRESETS[sec.preset] ? sec.preset : null,
+        keyShift: Number.isInteger(sec.keyShift) && sec.keyShift >= 0 && sec.keyShift < 12 ? sec.keyShift : 0,
+        chords: [...sec.chords] };
+    });
+    if (sections.some(s => !s)) return;
+    newSongSections = sections;
+    newSongMode = d.mode === 'solo' ? 'solo' : 'tsugihagi';
+    if (d.fields) newSongFields = {
+      title: String(d.fields.title || '').slice(0, 60),
+      bpm: String(d.fields.bpm || '120'),
+      note: String(d.fields.note || '').slice(0, 30),
+      recruiting: d.fields.recruiting !== false,
+      tags: Array.isArray(d.fields.tags) ? d.fields.tags.filter(t => typeof t === 'string').slice(0, 3) : [],
+    };
+    if (Number.isInteger(d.ownerIndex) && newSongSections[d.ownerIndex])
+      newSongOwnerSectionKey = newSongSections[d.ownerIndex].key;
+  } catch (e) { /* 壊れた下書きは無視して初期状態で始める */ }
+})();
+document.addEventListener('input', e => {
+  if (['new-title','new-bpm','new-room-note'].includes(e.target.id)) saveNewSongDraft();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'new-recruiting' || e.target.classList?.contains('new-room-tag')) saveNewSongDraft();
+});
 const newSongOwnerSectionIndex = () => newSongMode === 'tsugihagi'
   ? newSongSections.findIndex(sec => sec.key === newSongOwnerSectionKey) : -1;
 window.selectNewOwnerSection = key => {
   newSongOwnerSectionKey = (key === null || newSongSections.some(sec => sec.key === key)) ? key : null;
+  saveNewSongDraft();
   rerenderNewSongForm();
   const btn = document.querySelector(`[data-new-owner-section="${key === null ? 'none' : key}"]`);
   if (btn) btn.focus({ preventScroll: true });
@@ -1712,6 +1774,7 @@ let chordPickerReturnScroll = null; // シートを開く直前のスクロー�
 const minNewSections = () => newSongMode === 'tsugihagi' ? 2 : 1;
 window.selectNewMode = mode => {
   newSongMode = mode;
+  saveNewSongDraft();
   // モードで最小セクション数と理由表示が変わるため、入力を保って描き直す
   rerenderNewSongForm();
 };
@@ -1738,13 +1801,22 @@ function refreshNewSectionChords(sectionIdx, explicitPreset) {
   });
   const keyName = (KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name;
   const label = document.getElementById('new-preset-label-' + sectionIdx);
-  if (label) label.textContent = `選択中：${presetName}・キー${keyName}（${sec.chords.join(' ')}）`;
+  // カスタム進行ではキー表示を出さない（A A A Aで「キーC」と読めてしまうため）。
+  // 全体をずらす移調機能自体は残し、見出しでそう伝える。
+  if (label) label.textContent = sec.preset
+    ? `選択中：${sec.preset}・キー${keyName}（${sec.chords.join(' ')}）`
+    : `選択中：${presetName}（${sec.chords.join(' ')}）`;
+  const keyLabel = document.getElementById('new-key-label-' + sectionIdx);
+  if (keyLabel) keyLabel.textContent = sec.preset ? 'キー' : '全体をずらす（移調）';
+  saveNewSongDraft();
 }
 function rerenderNewSongForm(focusId) {
   const title=$('#new-title'), bpm=$('#new-bpm'), note=$('#new-room-note'), pw=$('#new-room-password');
   const keep={title:title?title.value:'',bpm:bpm?bpm.value:'120',note:note?note.value:'',pw:pw?pw.value:'',
     recruiting:$('#new-recruiting')?$('#new-recruiting').checked:true,
     tags:[...document.querySelectorAll('.new-room-tag:checked')].map(x=>x.value)};
+  newSongFields = { title: keep.title, bpm: keep.bpm, note: keep.note, recruiting: keep.recruiting, tags: keep.tags };
+  saveNewSongDraft();
   renderHome({preserveScroll:true});
   if($('#new-title'))$('#new-title').value=keep.title;
   if($('#new-bpm'))$('#new-bpm').value=keep.bpm;
@@ -1757,6 +1829,7 @@ function rerenderNewSongForm(focusId) {
 window.updateNewSectionName=(idx,value)=>{
   const sec=newSongSections[idx]; if(!sec) return;
   sec.name=value;
+  saveNewSongDraft();
   // 名前入力中は再描画しない（フォーカスを保つ）ため、担当選択の表示だけ追従させる
   const progressionName=document.getElementById('new-section-progression-name-'+idx);
   if(progressionName) progressionName.textContent=value.trim()||'セクション';
@@ -1887,11 +1960,11 @@ function renderHome(opts = {}) {
     <span class="small">運営用：公式デモ<br>準備中</span>
     <div class="row"><button onclick="viewDemo()">デモ一覧へ</button></div></div>`}
   ${me ? `<div class="card" id="new-song-form"><strong>新しい曲を作る</strong>
-    <div class="row"><input id="new-title" placeholder="曲名" maxlength="60" aria-describedby="new-title-error" oninput="clearTitleError()">
+    <div class="row"><input id="new-title" placeholder="曲名" maxlength="60" value="${escHtml(newSongFields.title)}" aria-describedby="new-title-error" oninput="clearTitleError()">
     <span class="choice-group choice-group-mode" role="group" aria-label="モード">
     <button type="button" class="choice-btn${newSongMode === 'tsugihagi' ? ' on' : ''}" data-new-mode="tsugihagi" aria-pressed="${newSongMode === 'tsugihagi'}" onclick="selectNewMode('tsugihagi')"><span class="choice-main">つぎはぎモード</span><span class="choice-sub">1人1セクション</span></button>
     <button type="button" class="choice-btn${newSongMode === 'solo' ? ' on' : ''}" data-new-mode="solo" aria-pressed="${newSongMode === 'solo'}" onclick="selectNewMode('solo')"><span class="choice-main">ソロモード</span><span class="choice-sub">一人で全部</span></button></span>
-    <label class="small">BPM <input id="new-bpm" type="number" value="120" min="60" max="200" style="width:70px"></label></div>
+    <label class="small">BPM <input id="new-bpm" type="number" value="${escHtml(newSongFields.bpm)}" min="60" max="200" style="width:70px"></label></div>
     <p class="small field-error" id="new-title-error" role="alert" style="display:none"></p>
     <div class="row"><span class="small">構成（セクション${newSongMode === 'tsugihagi' ? '2' : '1'}〜6、各2／4／6／8小節）</span>
     <span class="small">構成：${newSongSections.map(sec=>`${escHtml(sec.name||'セクション')}${sec.bars}小節`).join(' → ')}</span></div>
@@ -1903,8 +1976,8 @@ function renderHome(opts = {}) {
     ${newSongSections.length>1?`<span class="new-section-actions"><button type="button" onclick="moveNewSection(${idx},-1)" ${idx===0?'disabled':''}>↑前へ</button><button type="button" onclick="moveNewSection(${idx},1)" ${idx===newSongSections.length-1?'disabled':''}>↓後ろへ</button><button type="button" onclick="removeNewSection(${idx})" ${newSongSections.length<=minNewSections()?'disabled title="つぎはぎモードは2セクション以上必要です"':''}>削除</button></span>`:''}</div>
     <div class="row"><span class="small"><strong id="new-section-progression-name-${idx}">${escHtml(sec.name||'セクション')}</strong>のコード進行</span>
     <span class="choice-group choice-group-preset" role="group" aria-label="${escHtml(sec.name||'セクション')}のコード進行">${PRESET_ORDER.map(name => `<button type="button" class="choice-btn${sec.preset === name ? ' on' : ''}" data-new-preset-section="${idx}" data-new-preset="${name}" aria-pressed="${sec.preset === name}" onclick="selectNewPreset(${idx},'${name}')"><span class="choice-main">${name}</span><span class="choice-sub">${transposeChords(PRESETS[name], sec.keyShift || 0).join(' ')}</span></button>`).join('')}<span class="choice-custom${sec.preset ? '' : ' on'}" id="new-custom-${idx}" role="status" aria-label="カスタム進行${sec.preset ? '' : '（選択中）'}"><span class="choice-main">カスタム進行</span><span class="choice-sub">手で組み替え</span></span></span>
-    <span class="small" id="new-preset-label-${idx}" role="status">選択中：${sec.preset || inferPresetName(sec.chords)}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）</span></div>
-    <div class="row"><span class="small">キー</span>
+    <span class="small" id="new-preset-label-${idx}" role="status">${sec.preset ? `選択中：${sec.preset}・キー${(KEY_OPTIONS.find(k => k.shift === (sec.keyShift || 0)) || KEY_OPTIONS[0]).name}（${sec.chords.join(' ')}）` : `選択中：${inferPresetName(sec.chords)}（${sec.chords.join(' ')}）`}</span></div>
+    <div class="row"><span class="small" id="new-key-label-${idx}">${sec.preset ? 'キー' : '全体をずらす（移調）'}</span>
     <span class="choice-group choice-group-key" role="group" aria-label="${escHtml(sec.name||'セクション')}のキー">${KEY_OPTIONS.map(k => `<button type="button" class="choice-btn${(sec.keyShift || 0) === k.shift ? ' on' : ''}" data-new-key-section="${idx}" data-new-key="${k.shift}" aria-pressed="${(sec.keyShift || 0) === k.shift}" onclick="selectNewKey(${idx},${k.shift})"><span class="choice-main">${k.name}</span></button>`).join('')}</span></div>
     <div class="new-chords"><span class="small new-chords-label">小節ごとのコード（押すと変えられます）</span>
     <span class="choice-group choice-group-chords" role="group" aria-label="${escHtml(sec.name||'セクション')}の小節ごとのコード" style="--chord-cols:${sec.chords.length};--chord-cols-mobile:${sec.chords.length === 6 ? 3 : Math.min(sec.chords.length, 4)}">${sec.chords.map((chord, bar) => `<button type="button" class="choice-btn" id="new-chord-${idx}-${bar}" aria-label="${escHtml(sec.name||'セクション')} ${bar + 1}小節目のコード ${chord}、押して変更" onclick="openChordPicker(${idx},${bar})"><span class="choice-sub">${bar + 1}小節目</span><span class="choice-main">${chord}</span></button>`).join('')}</span></div></div>`).join('')}
@@ -1913,12 +1986,12 @@ function renderHome(opts = {}) {
     <span class="choice-group choice-group-owner" role="group" aria-label="自分の担当セクション"><button type="button" class="choice-btn${newOwnerIdx < 0 ? ' on' : ''}" data-new-owner-section="none" aria-pressed="${newOwnerIdx < 0}" onclick="selectNewOwnerSection(null)"><span class="choice-main">まだ決めない</span><span class="choice-sub">作成後に担当できます</span></button>${newSongSections.map((sec, idx) => `<button type="button" class="choice-btn${idx === newOwnerIdx ? ' on' : ''}" data-new-owner-section="${sec.key}" aria-pressed="${idx === newOwnerIdx}" aria-label="自分の担当：${escHtml(sec.name.trim() || 'セクション')}（${sec.bars}小節）" onclick="selectNewOwnerSection(${sec.key})"><span class="choice-main">${escHtml(sec.name.trim() || 'セクション')}</span><span class="choice-sub">${idx + 1}番目・${sec.bars}小節</span></button>`).join('')}</span>
     <span class="small" role="status">${newOwnerIdx >= 0 ? `作成と同時に「${escHtml(newSongSections[newOwnerIdx].name.trim() || 'セクション')}」を担当します。未担当は残り${newSongSections.length - 1}セクションです。` : '作成時はどのセクションも未担当です。作成後に自分で担当することもできます。'}</span></div>` : ''}
     <div class="card" id="chord-picker" style="display:none" role="group" aria-label="コード選択"></div>
-    <div class="row" id="new-recruiting-row"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}><label class="small"><input id="new-recruiting" type="checkbox" checked>
+    <div class="row" id="new-recruiting-row"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}><label class="small"><input id="new-recruiting" type="checkbox"${newSongFields.recruiting ? ' checked' : ''}>
     「募集中」一覧に公開する（つぎはぎモードで、知らない人にも担当してもらえます。あとから曲詳細で切り替えられます）</label></div>
     <div id="new-room"${newSongMode === 'tsugihagi' ? '' : ' style="display:none"'}>
       <div class="row"><span class="small">部屋の雰囲気（つぎはぎモード用・最大3つまで）</span></div>
-      <div class="row">${roomTagCheckboxes('new', [])}</div>
-      <div class="row"><input id="new-room-note" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
+      <div class="row">${roomTagCheckboxes('new', newSongFields.tags)}</div>
+      <div class="row"><input id="new-room-note" value="${escHtml(newSongFields.note)}" placeholder="部屋の一言（30文字まで。展開のネタバレは書かないでね）" maxlength="30" style="flex:1;min-width:220px"></div>
       <div class="row"><input id="new-room-password" type="password" autocomplete="new-password" maxlength="64" placeholder="部屋のパスワード（任意・4文字以上）" aria-describedby="new-room-password-error" oninput="clearRoomPasswordError('new')" style="flex:1;min-width:220px"></div>
       <p class="small">パスワードを設定すると鍵付きの非公開部屋になり、知っている人だけ入って担当できます。募集中一覧には鍵付きで表示されます（あとから変更・解除できます）。</p>
       <p class="small field-error" id="new-room-password-error" role="alert" style="display:none"></p>
@@ -2048,8 +2121,8 @@ window.createSong = async () => {
     // 作成できたことに気づけるよう、作成した曲の詳細画面へ移動して
     // 曲名あたり（画面上部）が見える位置にする（ソロ／つぎはぎ共通）。
     songListReturn = 'home';
-    // 次の曲作成に担当選択を持ち越さない（既定の「まだ決めない」に戻す）
-    newSongOwnerSectionKey = null;
+    // 次の曲作成に前回の設定を持ち越さない（下書きも消す）
+    resetNewSongForm();
     upsertSong(s);
     await openSong(s.id, { scrollTop: true });
   } catch(e){
