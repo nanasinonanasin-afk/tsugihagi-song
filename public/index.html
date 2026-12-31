@@ -1014,6 +1014,7 @@ function upsertSong(s) {
   if (i >= 0) songs[i] = s; else songs.unshift(s);
   songsLoadedAt = Date.now();
   updateNavCounts();
+  refreshSiteStats();
   if (typeof currentSong !== 'undefined' && currentSong && currentSong.id === s.id) currentSong = s;
 }
 function removeSongLocal(id) {
