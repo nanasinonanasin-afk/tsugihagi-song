@@ -178,6 +178,13 @@ if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'display_
 if (!db.prepare("PRAGMA table_info(songs)").all().some(c => c.name === 'download_count')) {
   db.exec('ALTER TABLE songs ADD COLUMN download_count INTEGER NOT NULL DEFAULT 0');
 }
+// ダウンロード数は同じ人が同じ曲で何回押しても1回だけ数える
+db.exec(`CREATE TABLE IF NOT EXISTS song_downloads (
+  song_id TEXT NOT NULL,
+  user_token TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (song_id, user_token)
+)`);
 if (!db.prepare("PRAGMA table_info(users)").all().some(c => c.name === 'email_verified')) {
   db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
   db.exec('UPDATE users SET email_verified=1');
@@ -2045,7 +2052,10 @@ const server = http.createServer(async (req, res) => {
           const secs = db.prepare('SELECT assignee_token FROM sections WHERE song_id=?').all(song.id);
           const participant = song.creator_token === token || secs.some(x => x.assignee_token && x.assignee_token === token);
           if (!participant) return send(res, 403, { error: '自分の関わった曲だけダウンロードできます' });
-          db.prepare('UPDATE songs SET download_count=download_count+1 WHERE id=?').run(song.id);
+          const ins = db.prepare('INSERT OR IGNORE INTO song_downloads (song_id, user_token, created_at) VALUES (?,?,?)')
+            .run(song.id, token, Date.now());
+          if (ins.changes > 0)
+            db.prepare('UPDATE songs SET download_count=download_count+1 WHERE id=?').run(song.id);
         }
         return send(res, 200, songView(getSong(song.id), token));
       }
