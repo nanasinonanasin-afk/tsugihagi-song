@@ -1032,7 +1032,7 @@ function refreshSiteStats() {
   siteStatsTimer = setTimeout(() => {
     api('/api/stats').then(st => {
       const el = document.getElementById('site-stats');
-      if (el && st) el.textContent = `🎵 完成した曲 ${st.songs}曲 ／ 参加者 ${st.users}人 ／ ダウンロード ${st.downloads}回`;
+      if (el && st) el.textContent = `🎵 公開された曲 ${st.songs}曲 ／ 参加者 ${st.users}人 ／ ダウンロード ${st.downloads}回`;
     }).catch(() => {});
   }, 800);
 }
