@@ -1736,6 +1736,12 @@ function saveNewSongDraft() {
     }));
   } catch (e) { /* 保存できない環境ではそのまま進める */ }
 }
+window.resetNewSongFormManually = () => {
+  if (!confirm('入力中の設定を全部消して、初期状態に戻しますか？')) return;
+  resetNewSongForm();
+  renderHome({ preserveScroll: true });
+  scrollToOptimal('#new-song-form');
+};
 function resetNewSongForm() {
   newSongMode = 'tsugihagi';
   newSongSections = SECTION_NAMES.map((name,i)=>makeNewSection(name, 4, DEFAULT_SECTION_PRESETS[i]));
@@ -1988,7 +1994,7 @@ function renderHome(opts = {}) {
     <span class="small">依頼して作ってもらった曲ができたら、ここに並びます。</span>
     <span class="small">運営用：公式デモ<br>準備中</span>
     <div class="row"><button onclick="viewDemo()">デモ一覧へ</button></div></div>`}
-  ${me ? `<div class="card" id="new-song-form"><strong>新しい曲を作る</strong>
+  ${me ? `<div class="card" id="new-song-form"><div class="row"><strong>新しい曲を作る</strong><button type="button" onclick="resetNewSongFormManually()">↺ 初期化</button></div>
     <div class="row"><input enterkeyhint="done" id="new-title" placeholder="曲名" maxlength="60" value="${escHtml(newSongFields.title)}" aria-describedby="new-title-error" oninput="clearTitleError()">
     <span class="choice-group choice-group-mode" role="group" aria-label="モード">
     <button type="button" class="choice-btn${newSongMode === 'tsugihagi' ? ' on' : ''}" data-new-mode="tsugihagi" aria-pressed="${newSongMode === 'tsugihagi'}" onclick="selectNewMode('tsugihagi')"><span class="choice-main">つぎはぎモード</span><span class="choice-sub">1人1セクション</span></button>
